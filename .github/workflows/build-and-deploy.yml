@@ -4,6 +4,10 @@ on:
   push:
     branches-ignore:
       - gh-pages
+    paths-ignore:
+      - 'images/**'
+      - '.github/workflows/build-images.yml'
+      - '.github/scripts/*images*.py'
   workflow_dispatch:
 
 concurrency:

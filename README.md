@@ -80,6 +80,29 @@ The `images/dev-desktop/` directory is reserved for a future desktop image.
 Keep credentials out of the metadata and URLs. Visitors can download everything
 in the generated `public/` directory.
 
+## Build Docker images
+
+Add a Dockerfile at `images/<name>/Dockerfile`. Use lowercase letters and digits
+with single hyphens, underscores, or dots between words. Each folder is its own
+Docker build context. For example, test a new desktop locally with
+`docker build images/dev-desktop` after adding its Dockerfile.
+
+On push, [Build changed Docker images](.github/workflows/build-images.yml)
+compares the previous and current Git revisions. A new branch is compared
+with its fork point from the default branch. Each changed folder with a
+Dockerfile gets one parallel build, including changes to scripts and dotfiles.
+Deleted folders and placeholders are skipped. Changes outside an image's
+folder, including updates to a parent image, do not trigger a rebuild.
+
+The default branch publishes successful builds to
+`ghcr.io/upiksaleh/kasm-<name>` with the tags `latest` and `sha-<full-commit-sha>`.
+Other branches only build. Each image has its own build cache. The workflow
+uses `GITHUB_TOKEN` with package write access. Make the package public or
+configure pull credentials in Kasm before adding it to the catalog.
+Deleting a Dockerfile leaves existing GHCR packages intact.
+
+Run `python3 -B .github/scripts/test_changed_images.py` to test image selection.
+
 ## Deploy
 
 ### Self-hosted server
@@ -103,8 +126,9 @@ The workflow uses the Pages URL for asset paths and builds each schema into
 its own directory. The root page redirects to the default schema.
 
 In **Settings → Pages**, select **GitHub Actions** as the source.
-Every push to the default branch (`1.1`) automatically builds all registry
-schemas and deploys them to Pages. Pushes to other branches run `./build.sh`
+Pushes that only change Docker images or their CI files skip Pages.
+Other pushes to the default branch (`1.1`) automatically build all registry
+schemas and deploy them to Pages. Pushes to other branches run `./build.sh`
 to check the changes without publishing. The workflow ignores `gh-pages`.
 
 To redeploy without a new commit, open **Actions → Deploy registry to GitHub Pages

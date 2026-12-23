@@ -1,0 +1,72 @@
+name: Build changed Docker images
+
+on:
+  push:
+    branches-ignore:
+      - gh-pages
+    paths:
+      - 'images/**'
+      - '.github/workflows/build-images.yml'
+      - '.github/scripts/*images*.py'
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.detect.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: python3 -B .github/scripts/test_changed_images.py
+      - id: detect
+        env:
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          images=$(python3 .github/scripts/changed_images.py)
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "Changed images: $images"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
+    concurrency:
+      group: docker-${{ github.ref }}-${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - name: Set image name
+        env:
+          NAME: ${{ matrix.image }}
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kasm-$NAME" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v4
+        if: github.ref_name == github.event.repository.default_branch
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: images/${{ matrix.image }}
+          push: ${{ github.ref_name == github.event.repository.default_branch }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
