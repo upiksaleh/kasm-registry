@@ -22,7 +22,7 @@ assert b"1.1" in fetch("versions.txt").splitlines()
 catalog = json.loads(fetch("1.1/list.json"))
 assert catalog["list_url"] == base
 assert catalog["icon"] == base + "1.1/icon.svg"
-assert fetch("1.1/icon.svg")
+assert fetch("1.1/icon.svg").startswith(b"<svg")
 assert b"Workspace Registry Link" in fetch("1.1/")
 assert catalog["workspacecount"] == len(catalog["workspaces"]) > 0
 versions = set()

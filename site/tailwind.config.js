@@ -7,6 +7,8 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        brand: '#087c73',
+        charcoal: '#20282b',
         app: {
           900: '#5f4c7c',
           800: '#9178bd',

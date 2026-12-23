@@ -25,8 +25,8 @@ module.exports = {
   output: 'export',
   distDir: process.env.SANITIZED_BRANCH ? '../public' : '.next',
   env: {
-    name: 'Local Workspaces',
-    description: 'A community registry for Kasm Workspaces.',
+    name: 'CodeUP Kasm',
+    description: 'A collection of Kasm Workspaces maintained by CodeUP.',
     icon: new URL(schema + '/icon.svg', url).href,
     listUrl: url.href,
     contactUrl: '',
@@ -34,5 +34,7 @@ module.exports = {
   reactStrictMode: true,
   basePath: url.pathname + schema,
   trailingSlash: true,
+  // Next.js treats the dotted schema path as a file and redirects /1.1/ in a loop.
+  skipTrailingSlashRedirect: process.env.NODE_ENV === 'development',
   images: { unoptimized: true },
 }

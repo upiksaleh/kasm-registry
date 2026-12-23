@@ -1,6 +1,6 @@
-# Kasm Workspace Registry
+# CodeUP Kasm Workspace Registry
 
-A self-hosted catalog for Kasm Workspaces, based on the
+The [CodeUP](https://codeup.id/) catalog for Kasm Workspaces is based on the
 [official registry template](https://github.com/kasmtech/workspaces_registry_template/tree/96062db444d1443a54638fdccbc8d2eaf74be49f).
 The catalog uses registry schema 1.1 and includes Firefox as a working example.
 The build produces a static site you can serve with Nginx or GitHub Pages.
@@ -50,9 +50,17 @@ reach the port can read the catalog. Set `REGISTRY_URL` to an address that
 Kasm and the admin browser can reach. Wildcard binds default to loopback
 links when the URL is omitted.
 
-After changing the settings, run `./build.sh` to update the static links,
-then `docker compose up -d` to apply the port mapping. Run `python3 check.py`
-to verify the configured URL, or pass a different base URL explicitly.
+After editing `.env`, rebuild the static links and apply the port mapping.
+
+```sh
+./build.sh
+docker compose up -d
+python3 check.py
+```
+
+`docker compose restart` reuses the existing container configuration.
+If the copy button or icons still point to `127.0.0.1`, check `REGISTRY_URL`
+in `.env`, rebuild, and reload the page.
 
 ## Customize the catalog
 
