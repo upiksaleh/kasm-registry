@@ -1,4 +1,4 @@
-name: Build changed Docker images
+name: Build Kasm images
 
 on:
   push:
@@ -9,112 +9,132 @@ on:
       - '!images/core/*/README.md'
       - '!images/workspaces/*/README.md'
       - '.github/workflows/build-images.yml'
+      - '.github/workflows/build-image-batch.yml'
       - '.github/scripts/*images*.py'
+  schedule:
+    # 03:15 Asia/Makassar. Sunday's check also promotes the tested daily set.
+    - cron: '15 19 * * 0-5'
+    - cron: '15 19 * * 6'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Operation on the default branch
+        options: [check, daily, weekly, rebuild, release]
+        default: check
+      version:
+        description: Kasm version (required for release, empty checks all supported versions)
+        type: string
+      image:
+        description: Image name for rebuild (leave empty for all)
+        type: string
 
 permissions:
   contents: read
 
+# Keep the core, its children and channel promotion in one serialized run.
+concurrency:
+  group: docker-images-${{ github.ref }}
+  queue: max
+
+env:
+  PUBLISH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+  VERSION: ${{ inputs.version }}
+
 jobs:
-  changes:
-    if: ${{ !github.event.deleted }}
+  plan:
+    if: ${{ !github.event.deleted && (github.event_name == 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     outputs:
-      images: ${{ steps.detect.outputs.images }}
+      cores: ${{ steps.detect.outputs.cores }}
+      children: ${{ steps.detect.outputs.children }}
+      promote: ${{ steps.detect.outputs.promote }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - run: python3 -B .github/scripts/test_changed_images.py
+      - name: Test build selection and promotion
+        run: |
+          python3 -B .github/scripts/test_changed_images.py
+          python3 -B .github/scripts/test_release_images.py
+      - &login
+        name: Log in to Docker Hub
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME || 'codeupid' }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: detect
         env:
           BEFORE: ${{ github.event.before }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          images=$(python3 -B .github/scripts/changed_images.py)
-          echo "images=$images" >> "$GITHUB_OUTPUT"
-          echo "Changed images: $images"
+          SCHEDULE: ${{ github.event.schedule }}
+          MODE: ${{ inputs.mode }}
+          IMAGE_NAME: ${{ inputs.image }}
+        run: python3 -B .github/scripts/release_images.py plan
 
-  build:
-    needs: changes
-    if: needs.changes.outputs.images != '[]'
-    runs-on: ubuntu-latest
+  core:
+    needs: plan
+    if: needs.plan.outputs.cores != '[]'
+    name: Core ${{ matrix.batch }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.images) }}
-    concurrency:
-      group: docker-${{ github.ref }}-${{ matrix.image }}
-      queue: max
-    env:
-      IMAGE: codeupid/kasm-${{ matrix.image }}:sha-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        include: ${{ fromJSON(needs.plan.outputs.cores) }}
+    uses: ./.github/workflows/build-image-batch.yml
+    with:
+      images: ${{ matrix.entries }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  workspace:
+    needs: [plan, core]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.core.result == 'success' || needs.core.result == 'skipped') &&
+      needs.plan.outputs.children != '[]'
+    name: Workspace ${{ matrix.batch }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.children) }}
+    uses: ./.github/workflows/build-image-batch.yml
+    with:
+      images: ${{ matrix.entries }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  promote:
+    needs: [plan, core, workspace]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.promote != '' &&
+      (needs.core.result == 'success' || needs.core.result == 'skipped') &&
+      (needs.workspace.result == 'success' || needs.workspace.result == 'skipped')
+    runs-on: ubuntu-latest
+    outputs:
+      catalog: ${{ steps.promote.outputs.catalog }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
-      - name: Resolve the latest Oh My Zsh commit
-        if: matrix.omz
-        shell: bash
-        run: |
-          revision=$(git ls-remote --exit-code https://github.com/ohmyzsh/ohmyzsh.git refs/heads/master | cut -f1)
-          [[ $revision =~ ^[0-9a-f]{40}$ ]]
-          digest=$(curl -fsSL --retry 3 "https://codeload.github.com/ohmyzsh/ohmyzsh/tar.gz/$revision" | sha256sum)
-          echo "Oh My Zsh $revision (${digest%% *})"
-          # Update only the OMZ build input in this job's checkout.
-          printf '%s %s\n' "$revision" "${digest%% *}" > images/features/prompts/oh-my-zsh/version.txt
-      - uses: docker/bake-action@v7
+      - *login
+      - id: promote
+        name: Verify and promote the complete set
         env:
-          CORE: ${{ matrix.core }}
-          WORKSPACE: ${{ matrix.workspace }}
-          VARIANT: ${{ matrix.variant }}
-          STANDALONE: ${{ matrix.image }}
-        with:
-          source: .
-          files: images/docker-bake.hcl
-          targets: ${{ matrix.target }}
-          load: true
-          set: |
-            ${{ matrix.target }}.tags=${{ env.IMAGE }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.revision=${{ github.sha }}
-            ${{ matrix.target }}.cache-from=type=gha,scope=${{ matrix.image }}
-            ${{ matrix.target }}.cache-to=type=gha,scope=${{ matrix.image }},mode=max
-      - name: Test the image
-        if: matrix.target != 'standalone'
-        env:
-          CORE: ${{ matrix.core }}
-          WORKSPACE: ${{ matrix.workspace }}
-          VARIANT: ${{ matrix.variant }}
-        run: |
-          if [[ -n "$WORKSPACE" ]]; then
-            "images/workspaces/$WORKSPACE/test.sh" "$CORE" "$VARIANT" "$IMAGE"
-          else
-            "images/core/$CORE/test.sh" "$IMAGE"
-          fi
-      - name: Smoke test the desktop
-        if: matrix.target != 'standalone'
-        run: images/common/smoke-test.sh "$IMAGE"
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v4
-        if: github.ref_name == github.event.repository.default_branch
-        with:
-          username: ${{ vars.DOCKERHUB_USERNAME || 'codeupid' }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Publish the tested build
-        if: github.ref_name == github.event.repository.default_branch
-        run: docker push "$IMAGE"
-      - name: Promote the current build to latest
-        if: github.ref_name == github.event.repository.default_branch
-        env:
+          PROMOTE: ${{ needs.plan.outputs.promote }}
           GH_TOKEN: ${{ github.token }}
-          NAME: ${{ matrix.image }}
         run: |
           git -c credential.helper='!gh auth git-credential' fetch --no-tags origin "$GITHUB_REF"
-          current=$(python3 -B .github/scripts/changed_images.py --can-promote "$NAME")
-          if [[ $current == true ]]; then
-            docker tag "$IMAGE" "${IMAGE%:*}:latest"
-            docker push "${IMAGE%:*}:latest"
-          else
-            echo "Skipping latest because the branch moved past this build of $NAME."
-          fi
+          python3 -B .github/scripts/release_images.py promote
+
+  catalog:
+    needs: promote
+    if: ${{ !cancelled() && needs.promote.result == 'success' && needs.promote.outputs.catalog == 'true' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/build-and-deploy.yml

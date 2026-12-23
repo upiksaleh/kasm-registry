@@ -1,30 +1,24 @@
+import Link from 'next/link'
 import { useRouter } from 'next/router'
+import icons from '../../public/icons/index.json'
 
-function Workspace({ Component, pageProps, workspace }) {
-    const router = useRouter()
+export default function Workspace({ workspace }) {
+  const { basePath } = useRouter()
+  const { friendly_name, image_src, categories } = workspace
+  const { feature, separateBadge } = icons[image_src] || {}
 
-    const viewexample = (workspace) => {
-        router.push({
-            pathname: '/new/[workspace]',
-            query: { workspace: btoa(workspace.friendly_name)}
-        })
-    }
-
-    return (
-        <div onClick={() => viewexample(workspace)} className="w-[245px] h-[88px] transition-all relative cursor-pointer group flex p-2 items-center justify-center bg-slate-100/90 shadow rounded hover:shadow-xl hover:bg-gradient-to-r hover:from-charcoal hover:to-brand hover:text-white">
-            <div className="w-full h-full">
-                <div className="show-grid flex h-full items-center">
-                    <div className="kasmcard-img flex h-full mx-4 items-center justify-center">
-                        <img alt="" className="w-[50px] max-h-[66px]" src={`${router.basePath}/icons/${workspace.image_src}`} />
-                    </div>
-                    <div className="kasmcard-detail settingPad">
-                        <h5 className="text-base">{ workspace.friendly_name }</h5>
-                        <p className="text-xs opacity-50">{ workspace.categories && workspace.categories[0] || 'Unknown' }</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    )
+  return (
+    <Link href={`/new/${encodeURIComponent(btoa(friendly_name))}/`}
+      className="flex w-[264px] min-h-[88px] items-center gap-3 rounded bg-slate-100/90 px-4 py-3 shadow transition-all hover:shadow-xl hover:bg-gradient-to-r hover:from-charcoal hover:to-brand hover:text-white">
+      <img alt="" className="w-11 h-11 object-contain shrink-0" src={`${basePath}/icons/${image_src}`} />
+      <span>
+        <span className="block text-base leading-5">{friendly_name}</span>
+        <span className="mt-1 flex items-center gap-1.5 text-xs">
+          {feature && <img src={`${basePath}/icons/features/${feature}.png`} alt="" className="w-4 h-4 object-contain" />}
+          <span className="opacity-70">{categories?.[0] || 'Unknown'}</span>
+        </span>
+      </span>
+      {separateBadge && <img alt="" className="w-4 h-4 ml-auto" src={`${basePath}/icon.svg`} />}
+    </Link>
+  )
 }
-
-export default Workspace

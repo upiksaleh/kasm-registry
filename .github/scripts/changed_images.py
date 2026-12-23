@@ -1,4 +1,4 @@
-import argparse
+import hashlib
 import json
 import os
 import re
@@ -14,42 +14,49 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
+def batches(rows):
+    # Each reusable workflow expands a separate matrix of at most 256 jobs.
+    return [{"batch": i // 256 + 1, "entries": json.dumps(rows[i:i + 256], separators=(",", ":"))}
+            for i in range(0, len(rows), 256)]
+
+
 def changed_images(before, after):
     paths = git("diff", "--name-only", "--no-renames", "-z", before, after, "--", "images/")
     return select_images(paths)
 
 
-def can_promote(image, built, tip):
+def superseded(built, tip):
     ancestry = subprocess.run(["git", "merge-base", "--is-ancestor", built, tip])
     if ancestry.returncode == 1:
-        return False
+        return None
     ancestry.check_returncode()
     # Count later changes even if another push reverted them before this job ran.
     paths = git("log", "--first-parent", "--diff-merges=first-parent", "--format=",
                 "--name-only", "--no-renames", "-z", f"{built}..{tip}", "--", "images/")
-    return all(row["image"] != image for row in select_images(paths))
+    return {row["image"] for row in select_images(paths)}
 
 
-def select_images(paths):
-    changed = set(os.fsdecode(paths).split("\0"))
+def can_promote(image, built, tip):
+    newer = superseded(built, tip)
+    return newer is not None and image not in newer
+
+
+def discover_images():
+    """Describe build inputs once for selection, releases and Docker Hub overviews."""
     root = Path("images")
     targets = {}
     shared = ["images/docker-bake.hcl", "images/.dockerignore", "images/common/"]
 
-    def add(name, target, inputs, **args):
+    def add(name, target, inputs, features=None, **args):
         for part in (name, *args.values()):
             if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", part):
                 raise ValueError(f"Invalid image name: {part!r}")
         if name in targets:
             raise ValueError(f"Duplicate image name: {name!r}")
-        prefixes = tuple(path for path in inputs if path.endswith("/"))
-        targets[name] = None
-        # Standalone Dockerfiles can copy their entire context, including documentation.
-        docs = {prefix + "README.md" for prefix in prefixes} if target != "standalone" else set()
-        if any(path in inputs or path.startswith(prefixes) for path in changed - docs):
-            targets[name] = {"image": name, "target": target, **args}
-            if "images/features/prompts/oh-my-zsh/" in inputs:
-                targets[name]["omz"] = True
+        row = {"image": name, "target": target, **args}
+        if features:
+            row["features"] = features
+        targets[name] = (row, inputs)
 
     for dockerfile in root.glob("*/Dockerfile"):
         if dockerfile.is_file() and dockerfile.resolve() == dockerfile.absolute():
@@ -73,26 +80,67 @@ def select_images(paths):
         if not dockerfile.is_file() or dockerfile.is_symlink():
             raise ValueError(f"Missing or invalid {dockerfile}")
         common, extra = resolve_features(root, workspace.name, core.name, variant)
-        inputs = [
-            *cores[core.name], str(dockerfile), f"{dockerfile}.dockerignore",
-            f"{workspace}/features.txt", f"{workspace}/test.sh",
-            str(manifest), "images/resolve_features.py",
-            *(f"images/features/{feature}/" for feature in common + extra),
-        ]
-        add(f"{core.name}-{workspace.name}-{variant}", "workspace", inputs,
-            core=core.name, workspace=workspace.name, variant=variant)
+        inputs = [*cores[core.name], f"{workspace}/", str(manifest),
+                  "images/resolve_features.py", "images/test-features.sh",
+                  *(f"images/features/{feature}/" for feature in common + extra)]
+        name = f"{core.name}-{workspace.name}-{variant}"
+        add(name, "workspace", inputs, common + extra, core=core.name, workspace=workspace.name, variant=variant)
 
-    return [targets[name] for name in sorted(targets) if targets[name]]
+    return [targets[name] for name in sorted(targets)]
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--can-promote", metavar="IMAGE", help="Check the built image against FETCH_HEAD")
-    args = parser.parse_args()
-    if args.can_promote:
-        print(json.dumps(can_promote(args.can_promote, "HEAD", "FETCH_HEAD")))
-        sys.exit()
+def recipe_file(row):
+    root = Path("images")
+    if row["target"] == "workspace":
+        return root / "workspaces" / row["workspace"] / "variants" / row["core"] / (row["variant"] + ".txt")
+    if row["target"] == "core":
+        return root / "core" / row["core"] / "Dockerfile"
+    return root / row["image"] / "Dockerfile"
 
+
+def image_metadata(row):
+    if row["target"] == "core":
+        title = row["core"].replace("-", " ").title() + " Core"
+    elif row["target"] == "workspace":
+        title = f"{row['core']} {row['workspace']} ({row['variant']})".replace("-", " ").title()
+    else:
+        title = row["image"].replace("-", " ").title()
+    fields = {}
+    for line in recipe_file(row).read_text().splitlines():
+        match = re.fullmatch(r"# (title|description): (.+)", line)
+        if match:
+            fields[match[1]] = match[2].strip()
+    title = fields.get("title", title)
+    return title, fields.get("description", f"{title} for Kasm Workspaces.")
+
+
+def select_images(paths=None):
+    # Use the same dependency graph for push selection and scheduled comparisons.
+    if paths is None:
+        entries = git("ls-tree", "-rz", "HEAD", "--", "images/").split(b"\0")
+        tree = {os.fsdecode(entry.split(b"\t", 1)[1]): entry for entry in entries if entry}
+        changed = tree.keys()
+    else:
+        changed = set(os.fsdecode(paths).split("\0"))
+    selected = []
+    for row, inputs in discover_images():
+        prefixes = tuple(path for path in inputs if path.endswith("/"))
+        ignored = set()
+        if row["target"] != "standalone":
+            ignored = {prefix + "README.md" for prefix in prefixes}
+        # A workspace shares all its assets except the other variant manifests.
+        variants = f"images/workspaces/{row['workspace']}/variants/" if "workspace" in row else None
+        matches = [path for path in changed - ignored if path in inputs or (
+            path.startswith(prefixes) and not (variants and path.startswith(variants)))]
+        if paths is None:
+            records = b"\0".join(tree[path] for path in sorted(matches))
+            row["recipe"] = hashlib.sha256(records).hexdigest()
+        if paths is None or matches or (row["target"] != "standalone" and "images/versions.json" in changed):
+            selected.append(row)
+    return selected
+
+
+def push_images():
     before = os.environ["BEFORE"]
     default = os.environ["DEFAULT_BRANCH"]
     if before == "0" * 40:
@@ -103,4 +151,8 @@ if __name__ == "__main__":
     elif subprocess.call(["git", "cat-file", "-e", before]) != 0:
         # A force push can leave the previous tip outside the checkout history.
         git("fetch", "--no-tags", "origin", before)
-    print(json.dumps(changed_images(before, "HEAD")))
+    return changed_images(before, "HEAD")
+
+
+if __name__ == "__main__":
+    print(json.dumps(push_images()))

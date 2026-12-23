@@ -1,9 +1,27 @@
 """Resolve workspace features for Docker, CI selection and runtime tests."""
 
 import argparse
+import json
+import os
 import re
 import shutil
 from pathlib import Path
+
+
+def feature_source(folder):
+    path = folder / "source.json"
+    if not path.exists() and not path.is_symlink():
+        return None
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"Invalid source: {path}")
+    data = json.loads(path.read_text())
+    if (not isinstance(data, dict) or data.get("type") != "github-archive"
+            or not isinstance(data.get("repository"), str) or not isinstance(data.get("ref"), str)
+            or not re.fullmatch(r"[\w-]+/[\w-][\w.-]*", data.get("repository", ""), re.ASCII)
+            or not re.fullmatch(r"[\w][\w./-]*", data.get("ref", ""), re.ASCII)
+            or ".." in data["ref"]):
+        raise ValueError(f"Invalid GitHub archive source: {path}")
+    return data["repository"], data["ref"]
 
 
 def resolve_features(root, workspace, core, variant):
@@ -27,6 +45,10 @@ def resolve_features(root, workspace, core, variant):
         setup = root / "features" / feature / "setup.sh"
         if not setup.is_file() or setup.resolve() != setup.absolute():
             raise ValueError(f"Missing or invalid {setup} required by {source}")
+        for name in ("test.sh", "version.txt"):
+            path = setup.with_name(name)
+            if path.is_symlink() or (path.exists() and not path.is_file()):
+                raise ValueError(f"Invalid feature file: {path}")
         visiting.append(feature)
         for line in setup.read_text().splitlines():
             line = line.strip()
@@ -73,9 +95,21 @@ if __name__ == "__main__":
     for feature in shared + extra:
         print(feature)
     if args.stage:
+        pins = json.loads(os.environ.get("FEATURE_VERSIONS") or "{}")
+        if not isinstance(pins, dict) or set(pins).difference(shared + extra):
+            parser.error("FEATURE_VERSIONS must map selected features to version pins")
         for layer, features in (("shared", shared), ("variant", extra)):
             target = args.stage / layer
             target.mkdir(parents=True)
             (target / "order.txt").write_text("".join(f"{name}\n" for name in features))
             for feature in features:
-                shutil.copytree(root / "features" / feature, target / feature, symlinks=True)
+                folder = root / "features" / feature
+                source = feature_source(folder)
+                dest = target / feature
+                shutil.copytree(folder, dest, symlinks=True)
+                (dest / "test.sh").unlink(missing_ok=True)
+                if feature in pins:
+                    pin = pins[feature]
+                    if not source or not isinstance(pin, str) or not re.fullmatch(r"[0-9a-f]{40} [0-9a-f]{64}", pin):
+                        parser.error(f"Invalid archive pin for {feature}")
+                    (dest / "version.txt").write_text(pin + "\n")

@@ -26,9 +26,16 @@ assert fetch("1.1/icon.svg").startswith(b"<svg")
 assert b"Workspace Registry Link" in fetch("1.1/")
 assert catalog["workspacecount"] == len(catalog["workspaces"]) > 0
 versions = set()
+channels = set()
 for workspace in catalog["workspaces"]:
     assert len(workspace["sha"]) == 40
     assert fetch("1.1/icons/" + workspace["image_src"])
     versions.update(item["version"] for item in workspace["compatibility"])
+    for entry in workspace["compatibility"]:
+        if "available_tags" in entry:
+            assert entry["image"].rsplit(":", 1)[1] in entry["available_tags"]
+            channels.update(entry["available_tags"])
+assert set(catalog["channels"]) == channels
+assert catalog["default_channel"] in (channels or {None})
 assert sorted(versions) == json.loads(fetch("1.1/versions.json"))["versions"]
 print("Registry URL, catalog, versions, and workspace icons verified.")

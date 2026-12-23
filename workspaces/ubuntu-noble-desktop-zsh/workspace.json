@@ -1,0 +1,28 @@
+{
+  "friendly_name": "Ubuntu Noble (Zsh)",
+  "description": "An XFCE desktop with Git, SSH and Zsh using Ubuntu's recommended shell configuration.",
+  "image_src": "ubuntu-noble-desktop-zsh.png",
+  "icon": {
+    "source": "workspaces/terminal.svg",
+    "feature": "zsh"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/kasm-ubuntu-noble-desktop-zsh:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "1.19.0"
+      ],
+      "uncompressed_size_mb": 4981
+    }
+  ]
+}

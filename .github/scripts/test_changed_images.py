@@ -1,9 +1,17 @@
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from changed_images import can_promote, changed_images, git, resolve_features
+from changed_images import batches, can_promote, changed_images, git, resolve_features, select_images
+
+
+assert batches([]) == []
+matrix = [{"image": f"workspace-{i}"} for i in range(258)]
+groups = [json.loads(batch["entries"]) for batch in batches(matrix)]
+assert [len(group) for group in groups] == [256, 2]
+assert groups[0] + groups[1] == matrix
 
 
 def snapshot():
@@ -77,7 +85,8 @@ with TemporaryDirectory() as repo:
          "core": "ubuntu-noble", "workspace": "desktop", "variant": v}
         for v in ("zsh", "zsh-omz")
     ]
-    children[1]["omz"] = True
+    children[0]["features"] = ["shells/zsh"]
+    children[1]["features"] = ["shells/zsh", "prompts/oh-my-zsh"]
     assert changed_images(before, snapshot()) == children
     assert resolve_features(Path("images"), "desktop", "ubuntu-noble", "zsh-omz") == (
         [], ["shells/zsh", "prompts/oh-my-zsh"]
@@ -87,6 +96,8 @@ with TemporaryDirectory() as repo:
         ("features/shells/fish/setup.sh", []),
         ("features/shells/zsh/setup.sh", children),
         ("features/tools/helm/setup.sh", []),
+        ("features/shells/zsh/test.sh", children),
+        ("features/prompts/oh-my-zsh/source.json", children[1:]),
         ("features/tools/kubectl/setup.sh", []),
         ("features/tools/terraform/setup.sh", []),
         ("features/prompts/oh-my-zsh/setup.sh", children[1:]),
@@ -101,8 +112,11 @@ with TemporaryDirectory() as repo:
         ("core/ubuntu-noble/test.sh", [noble, *children]),
         ("common/entrypoint.sh", [other, noble, *children]),
         ("common/smoke-test.sh", [other, noble, *children]),
+        ("versions.json", [other, noble, *children]),
         ("resolve_features.py", children),
         ("workspaces/desktop/test.sh", children),
+        ("workspaces/desktop/files/theme", children),
+        ("test-features.sh", children),
         ("workspaces/desktop/Dockerfile.dockerignore", children),
         ("workspaces/desktop/variants/ubuntu-noble/zsh.txt.bak", []),
     ):
@@ -115,16 +129,24 @@ with TemporaryDirectory() as repo:
     # Promotion runs from the original checkout after fetching the current branch.
     target = children[1]["image"]
     built = revision()
+    git("update-ref", "HEAD", built)
+    recipes = {r["image"]: r["recipe"] for r in select_images()}
     assert can_promote(target, built, built)
     (workspace / "README.md").write_text("Documentation only\n")
     plain.write_text("shells/fish\n")
     unrelated = revision(built)
+    git("update-ref", "HEAD", unrelated)
+    changed_recipes = {r["image"] for r in select_images() if recipes[r["image"]] != r["recipe"]}
+    assert changed_recipes == {children[0]["image"]}
     assert can_promote(target, built, unrelated)
     assert not can_promote(children[0]["image"], built, unrelated)
     plain.write_text("shells/zsh\n")
     original = zsh.read_text()
     zsh.write_text(original + "# New shell\n")
     newer = revision(unrelated)
+    git("update-ref", "HEAD", newer)
+    changed_recipes = {r["image"] for r in select_images() if recipes[r["image"]] != r["recipe"]}
+    assert changed_recipes == {children[0]["image"], target}
     zsh.write_text(original)
     reverted = revision(newer)
     assert not can_promote(target, built, newer)
@@ -137,7 +159,7 @@ with TemporaryDirectory() as repo:
 
     before = snapshot()
     plain.write_text("shells/zsh\nshells/fish\n")
-    assert changed_images(before, snapshot()) == children[:1]
+    assert changed_images(before, snapshot()) == [dict(children[0], features=["shells/zsh", "shells/fish"])]
     before = snapshot()
     Path("images/core/other/Dockerfile").unlink()
     plain.write_text("shells/zsh\n")
@@ -147,10 +169,13 @@ with TemporaryDirectory() as repo:
     before = snapshot()
     setup("defaults/prompt", "# deps: prompts/oh-my-zsh shells/zsh\n")
     omz.write_text("# Shell preferences\ndefaults/prompt  # includes OMZ\n")
+    children[1]["features"].append("defaults/prompt")
     assert changed_images(before, snapshot()) == children[1:]
     before = snapshot()
     common.write_text("tools/helm\nshells/zsh\n")
     plain.write_text("")
+    for child in children:
+        child["features"].insert(0, "tools/helm")
     assert changed_images(before, snapshot()) == children
     assert resolve_features(Path("images"), "desktop", "ubuntu-noble", "zsh-omz") == (
         ["tools/helm", "shells/zsh"], ["prompts/oh-my-zsh", "defaults/prompt"]

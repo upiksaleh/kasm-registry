@@ -1,15 +1,15 @@
 #!/bin/bash
 # deps: shells/zsh
 set -eu
-if [[ -z ${OMZ_REVISION:-} && -z ${OMZ_SHA256:-} ]]; then
-    read -r OMZ_REVISION OMZ_SHA256 < "$(dirname "$0")/version.txt"
-fi
-if [[ ! ${OMZ_REVISION:-} =~ ^[0-9a-f]{40}$ || ! ${OMZ_SHA256:-} =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Expected both OMZ_REVISION and OMZ_SHA256 in lowercase hex." >&2
+dir=$(dirname "$0")
+read -r revision checksum < "$dir/version.txt"
+if [[ ! $revision =~ ^[0-9a-f]{40}$ || ! $checksum =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Expected a pinned commit and SHA-256 in version.txt." >&2
     exit 1
 fi
-curl -fsSL --retry 3 "https://codeload.github.com/ohmyzsh/ohmyzsh/tar.gz/$OMZ_REVISION" -o /tmp/omz.tar.gz
-echo "$OMZ_SHA256  /tmp/omz.tar.gz" | sha256sum -c -
+repository=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["repository"])' < "$dir/source.json")
+curl -fsSL --retry 3 "https://codeload.github.com/$repository/tar.gz/$revision" -o /tmp/omz.tar.gz
+echo "$checksum  /tmp/omz.tar.gz" | sha256sum -c -
 mkdir /opt/oh-my-zsh
 tar --no-same-owner --no-same-permissions -xzf /tmp/omz.tar.gz -C /opt/oh-my-zsh --strip-components=1
 rm /tmp/omz.tar.gz

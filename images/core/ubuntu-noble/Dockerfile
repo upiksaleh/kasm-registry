@@ -1,4 +1,6 @@
-FROM kasmweb/core-ubuntu-noble:1.19.0
+ARG KASM_TAG=1.19.0
+# description: Ubuntu Noble XFCE desktop and base image with Bash and configurable user settings.
+FROM kasmweb/core-ubuntu-noble:${KASM_TAG}
 
 USER root
 ENV HOME=/root

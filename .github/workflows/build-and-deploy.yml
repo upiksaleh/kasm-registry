@@ -4,13 +4,16 @@ on:
   push:
     branches-ignore:
       - gh-pages
-    paths-ignore:
-      - 'images/**'
-      - '.github/workflows/build-images.yml'
-      - '.github/scripts/*images*.py'
-      - '.github/workflows/sync-dockerhub-readmes.yml'
-      - '.github/scripts/*dockerhub_readmes.py'
+    paths:
+      - '**'
+      - '!images/**'
+      - 'images/versions.json'
+      - '!.github/workflows/build-image*.yml'
+      - '!.github/scripts/*images*.py'
+      - '!.github/workflows/sync-dockerhub-*.yml'
+      - '!.github/scripts/*dockerhub_readmes.py'
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -31,6 +34,7 @@ jobs:
         if: github.ref_name == github.event.repository.default_branch
         id: pages
       - run: npm ci --prefix processing
+      - run: npm test --prefix processing
       - run: npm ci --prefix site
       - name: Check branch build
         if: github.ref_name != github.event.repository.default_branch

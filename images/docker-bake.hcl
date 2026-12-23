@@ -1,16 +1,19 @@
 variable "CORE" {
   default = "ubuntu-noble"
 }
+variable "KASM_TAG" {
+  default = null
+}
+variable "CORE_IMAGE" {
+  default = "target:core"
+}
 variable "WORKSPACE" {
   default = "desktop"
 }
 variable "VARIANT" {
   default = "zsh"
 }
-variable "OMZ_REVISION" {
-  default = null
-}
-variable "OMZ_SHA256" {
+variable "FEATURE_VERSIONS" {
   default = null
 }
 
@@ -21,20 +24,20 @@ group "default" {
 target "core" {
   context = "images"
   dockerfile = "core/${CORE}/Dockerfile"
+  args = { KASM_TAG = KASM_TAG }
   tags = ["codeupid/kasm-core-${CORE}:local"]
 }
 
 target "workspace" {
   context = "images"
   dockerfile = "workspaces/${WORKSPACE}/Dockerfile"
-  contexts = { codeup-core = "target:core" }
+  contexts = { codeup-core = CORE_IMAGE }
   args = {
     BASE_IMAGE = "codeup-core"
     CORE = CORE
     WORKSPACE = WORKSPACE
     VARIANT = VARIANT
-    OMZ_REVISION = OMZ_REVISION
-    OMZ_SHA256 = OMZ_SHA256
+    FEATURE_VERSIONS = FEATURE_VERSIONS
   }
   tags = ["codeupid/kasm-${CORE}-${WORKSPACE}-${VARIANT}:local"]
 }

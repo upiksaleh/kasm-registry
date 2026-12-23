@@ -2,6 +2,9 @@
   "friendly_name": "Firefox",
   "description": "Browse the web in an isolated Firefox session.",
   "image_src": "firefox.png",
+  "icon": {
+    "source": "applications/firefox.png"
+  },
   "categories": [
     "Browser"
   ],

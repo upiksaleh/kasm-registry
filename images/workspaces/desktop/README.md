@@ -1,8 +1,8 @@
-# CodeUP Ubuntu Noble Desktop
+# Ubuntu Noble Desktop
 
-Both desktops run XFCE and Zsh on Ubuntu Noble for Kasm Workspaces 1.19.
+These XFCE desktops run on Ubuntu Noble for Kasm Workspaces 1.19.
 They inherit XFCE Terminal, Git, SSH and curl from the
-[CodeUP core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/core/ubuntu-noble).
+[Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/core/ubuntu-noble).
 
 | Docker Hub repository | Shell configuration |
 | --- | --- |
@@ -12,13 +12,14 @@ They inherit XFCE Terminal, Git, SSH and curl from the
 ## Try a published image
 
 Set a unique `VNC_PW` in your shell. The example uses Oh My Zsh. For plain
-Zsh, use the first repository in the table. Replace `:latest` with `:local`
-for a local build. Pin a tested image digest for repeatable deployments.
+Zsh, use the first repository in the table. Replace `:1.19.0-rolling-weekly`
+with `:local` for a local build. See the [release channels](https://github.com/upiksaleh/kasm-registry/blob/1.1/README.md#release-channels)
+for daily updates, stable releases and rollback.
 
 ```sh
 docker run --rm --shm-size=512m -p 127.0.0.1:6901:6901 \
   -e VNC_PW="${VNC_PW:?Set VNC_PW first}" \
-  codeupid/kasm-ubuntu-noble-desktop-zsh-omz:latest
+  codeupid/kasm-ubuntu-noble-desktop-zsh-omz:1.19.0-rolling-weekly
 ```
 
 Open [KasmVNC](https://127.0.0.1:6901/), sign in as `kasm_user` with that
@@ -27,7 +28,7 @@ password and press **Ctrl+Alt+T** in a new profile to open a terminal.
 ## Build from source
 
 Use the [build and test commands](https://github.com/upiksaleh/kasm-registry/blob/1.1/README.md#build-docker-images).
-Bake builds both recipes from the local checkout. To build directly against
+Bake uses the local core by default. Publishing jobs use a tested core pinned by digest. To build directly against
 an existing parent, run this from the repository root.
 
 ```sh
@@ -39,21 +40,28 @@ docker build -f images/workspaces/desktop/Dockerfile \
 
 ## Oh My Zsh builds
 
-CI resolves `master` to a full commit ID for selected images that include
-`prompts/oh-my-zsh`, including indirect dependencies. It hashes the archive
-and updates [version.txt](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/version.txt)
-in the job's checkout. The setup script verifies its download against that
-digest. This checks that the two downloads match. CI trusts the current
-upstream commit.
+CI resolves `master` once per workflow when an image with `prompts/oh-my-zsh`
+is selected. All selected variants use that commit and archive checksum.
+The setup script verifies its download against the CI checksum. This checks
+that the two downloads match. CI trusts the current upstream commit.
 
-Local builds use the checked-in commit and digest by default.
-To reproduce the OMZ selection from a CI run, set both `OMZ_REVISION` and
-`OMZ_SHA256` from the build log in the Bake environment, or pass them as
-`--build-arg` values to `docker build`.
+Local builds use the [checked-in commit and digest](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/version.txt) by default.
+To reproduce a CI build, copy the revision and checksum from the job summary
+into the generic `FEATURE_VERSIONS` JSON argument. Use a single space
+between the two hex values.
+
+```sh
+FEATURE_VERSIONS='{"prompts/oh-my-zsh":"<commit> <sha256>"}' \
+  VARIANT=zsh-omz docker buildx bake -f images/docker-bake.hcl --load workspace
+```
+
+For direct Docker builds, pass the same JSON as `--build-arg FEATURE_VERSIONS`.
+The old feature-specific build arguments have been retired. Runtime
+`CODEUP_OMZ_THEME` is unchanged.
 
 ## Configure Kasm
 
-Both variants keep the Linux account `kasm-user` and start Zsh. Desktop
+The two Zsh variants start with the Linux account `kasm-user`. Desktop
 uses `CODEUP_SHELL=auto`. At startup the initializer selects Zsh if installed,
 then Fish, then Bash. Set `CODEUP_SHELL` to
 `bash`, `zsh` or `fish` to request a specific installed shell. An unavailable
@@ -134,3 +142,38 @@ invalid names and dependency cycles fail validation.
 Docker mounts only the selected feature directories for each setup layer.
 The scripts and build inputs stay out of the final image. Preview the order
 from the repository root with `python3 images/resolve_features.py desktop ubuntu-noble zsh-omz`.
+
+### Optional source and test files
+
+Place a `source.json` beside `setup.sh` for a feature that tracks a GitHub
+branch. For example, the [Oh My Zsh source](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/source.json)
+uses this format.
+
+```json
+{
+  "type": "github-archive",
+  "repository": "ohmyzsh/ohmyzsh",
+  "ref": "master"
+}
+```
+
+The planner resolves the branch and computes the archive checksum once.
+The resolver writes `<commit> <sha256>` to a temporary `version.txt` in the
+selected feature directory during the build. Commit a fallback file for
+local builds. The installer must check the archive against that checksum.
+Simple package installers only need `setup.sh`.
+
+Add a Bash `test.sh` beside the installer to check a feature. The runner
+sources each selected test in a subshell in dependency order. Its `profile`
+helper runs the supplied checks in a fresh, network-isolated container as
+the desktop user after account and profile setup. Use the `image` variable
+for additional container scenarios. For example, a tool test can run
+
+```bash
+profile <<'CHECK'
+helm version --short
+CHECK
+```
+
+Run `./images/test-features.sh desktop ubuntu-noble zsh-omz` from the
+repository root. An optional fourth argument selects an existing image tag.

@@ -1,0 +1,46 @@
+name: Sync Docker Hub overview batch
+
+on:
+  workflow_call:
+    inputs:
+      repositories:
+        required: true
+        type: string
+    secrets:
+      DOCKERHUB_README_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        repository: ${{ fromJSON(inputs.repositories) }}
+    concurrency:
+      group: dockerhub-readme-${{ matrix.repository }}
+    steps:
+      # Even a retry of a single job must use the current README and short description.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - id: metadata
+        env:
+          REPOSITORY: ${{ matrix.repository }}
+        run: |
+          metadata=$(python3 -B .github/scripts/dockerhub_readmes.py "$REPOSITORY")
+          echo "json=$metadata" >> "$GITHUB_OUTPUT"
+      - name: Update codeupid/${{ matrix.repository }}
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_README_USERNAME || vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_README_TOKEN }}
+          repository: codeupid/${{ matrix.repository }}
+          readme-filepath: ${{ fromJSON(steps.metadata.outputs.json).readme }}
+          short-description: ${{ fromJSON(steps.metadata.outputs.json).description }}

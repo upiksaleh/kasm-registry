@@ -1,91 +1,70 @@
-const fs = require("fs");
-const glob = require("glob");
-const { hashElement } = require("folder-hash");
-const nextConfig = require("../site/next.config.js")
+const fs = require('node:fs')
+const path = require('node:path')
+const glob = require('glob')
+const { hashElement } = require('folder-hash')
+const { createHash } = require('node:crypto')
+const { defaultChannel, publishedChannels } = require('./channels')
+const { renderIcon } = require('./icons')
+const { env } = require('../site/next.config.js')
 
-const dir = "./public";
+async function build() {
+  const workspaces = []
+  const channels = new Set()
+  const versions = new Set()
+  const icons = {}
+  const names = new Set()
+  fs.mkdirSync('public/icons/features', { recursive: true })
 
-if (!fs.existsSync(dir)) {
-	fs.mkdirSync(dir);
+  for (const file of glob.sync('workspaces/*/workspace.json').sort()) {
+    const folder = path.dirname(file)
+    const workspace = JSON.parse(fs.readFileSync(file))
+    const { image_src: filename, friendly_name: name } = workspace
+    if (Object.hasOwn(icons, filename) || names.has(name)) {
+      throw new Error(`Duplicate workspace name or icon in ${file}`)
+    }
+    const { image, separateBadge, feature, mark } = await renderIcon(folder, workspace)
+    delete workspace.icon
+    names.add(name)
+    const compatibility = await Promise.all(workspace.compatibility.map(item => publishedChannels(item)))
+    workspace.compatibility = compatibility.filter(Boolean)
+    icons[filename] = workspace.compatibility.length ? { separateBadge, feature } : undefined
+    if (!workspace.compatibility.length) {
+      console.log(name + ' skipped until the weekly image is public')
+      continue
+    }
+
+    const hash = await hashElement(folder, { algo: 'sha1', encoding: 'hex' })
+    // Shared artwork and available tags can change independently of this folder.
+    workspace.sha = createHash('sha1').update(hash.hash).update(image)
+      .update(mark || '').update(JSON.stringify(workspace.compatibility)).digest('hex')
+    for (const entry of workspace.compatibility) {
+      for (const tag of entry.available_tags || []) channels.add(tag)
+      versions.add(entry.version)
+    }
+    fs.writeFileSync('public/icons/' + filename, image)
+    if (feature) fs.writeFileSync(`public/icons/features/${feature}.png`, mark)
+    workspaces.push(workspace)
+    console.log(name + ' added')
+  }
+
+  const catalog = {
+    name: env.name || 'Unknown store',
+    workspacecount: workspaces.length,
+    icon: env.icon || null,
+    description: env.description || null,
+    list_url: env.listUrl || null,
+    contact_url: env.contactUrl || null,
+    modified: Date.now(),
+    workspaces,
+    channels: [...channels],
+    default_channel: defaultChannel(channels)
+  }
+  fs.writeFileSync('public/icons/index.json', JSON.stringify(icons))
+  fs.writeFileSync('public/list.json', JSON.stringify(catalog))
+  fs.writeFileSync('public/versions.json', JSON.stringify({ versions: [...versions].sort() }))
 }
-if (!fs.existsSync(dir + "/icons")) {
-	fs.mkdirSync(dir + "/icons");
-}
 
-glob("workspaces/*/workspace.json", async function (err, files) {
-	if (err) {
-		console.log(
-			"cannot read the folder, something goes wrong with glob",
-			err
-		);
-	}
-
-	let workspacetotal = files.length;
-	let workspaces = [];
-	let promises = [];
-
-	const options = {
-		algo: "sha1",
-		encoding: "hex",
-	};
-
-	let channels = new Set()
-	let versions = new Set()
-
-	for (const file of files) {
-		//files.forEach(async function(file) {
-
-		let folder = file.replace("/workspace.json", "");
-
-		let hash = await hashElement(folder, options);
-		let filedata = fs.readFileSync(file);
-
-		let parsed = JSON.parse(filedata);
-		parsed.sha = hash.hash;
-		console.log(parsed.friendly_name + ' added')
-		parsed.compatibility.forEach((element, index) => {
-			if ('available_tags' in element) {
-				element.available_tags.forEach((el) => {
-					channels.add(el)
-				})
-			}
-			if ('version' in element) {
-				versions.add(element.version)
-			}
-		})
-		workspaces.push(parsed);
-
-		if (fs.existsSync(folder + "/" + parsed.image_src)) {
-			let imagedata = fs.readFileSync(folder + "/" + parsed.image_src);
-			fs.writeFileSync(dir + "/icons/" + parsed.image_src, imagedata);
-		} else {
-			throw new Error("missing file: " + folder + "/" + parsed.image_src);
-		}
-
-	}
-
-	let json = {
-		name: nextConfig.env.name || 'Unknown store',
-		workspacecount: workspacetotal,
-		icon: nextConfig.env.icon || null,
-		description: nextConfig.env.description || null,
-		list_url: nextConfig.env.listUrl || null,
-		contact_url: nextConfig.env.contactUrl || null,
-		modified: Date.now(),
-		workspaces: workspaces,
-		channels: [...channels],
-		default_channel: 'develop'
-	};
-
-	if (channels.size === 0) {
-		json.default_channel = null
-	}
-
-	let data = JSON.stringify(json);
-
-	fs.writeFileSync(dir + "/list.json", data);
-	fs.writeFileSync(dir + "/versions.json", JSON.stringify({
-		versions: [...versions].sort()
-	}));
-
-});
+build().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})

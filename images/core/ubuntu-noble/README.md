@@ -1,19 +1,22 @@
-# CodeUP Ubuntu Noble Core
+# Ubuntu Noble Core
 
 `codeupid/kasm-core-ubuntu-noble` provides an XFCE desktop for Kasm Workspaces
 1.19. Run it with Bash or extend it to build a
 [Desktop workspace](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/workspaces/desktop).
-It inherits Git, Bash, sudo and XFCE Terminal from `kasmweb/core-ubuntu-noble:1.19.0`.
+In the registry, this Bash desktop appears as **Ubuntu Noble (Minimal)**.
+It inherits Git, Bash, sudo and XFCE Terminal from `kasmweb/core-ubuntu-noble`.
+Local builds default to Kasm 1.19.0. CI pins each rolling parent by digest.
 
 ## Try the published image
 
 Set a unique `VNC_PW` in your shell first. For a local build, replace
-`:latest` with `:local`. Pin a tested image digest for repeatable deployments.
+`:1.19.0-rolling-weekly` with `:local`. See the [release channels](https://github.com/upiksaleh/kasm-registry/blob/1.1/README.md#release-channels)
+for daily updates, stable releases and rollback.
 
 ```sh
 docker run --rm --shm-size=512m -p 127.0.0.1:6901:6901 \
   -e VNC_PW="${VNC_PW:?Set VNC_PW first}" \
-  codeupid/kasm-core-ubuntu-noble:latest
+  codeupid/kasm-core-ubuntu-noble:1.19.0-rolling-weekly
 ```
 
 Open [KasmVNC](https://127.0.0.1:6901/) and log in as `kasm_user` with that
