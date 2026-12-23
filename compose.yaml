@@ -1,0 +1,9 @@
+services:
+  registry:
+    image: nginx:stable-alpine
+    ports:
+      - target: 80
+        host_ip: "${REGISTRY_BIND:-127.0.0.1}"
+        published: "${REGISTRY_PORT:-8088}"
+    volumes:
+      - ./public:/usr/share/nginx/html:ro

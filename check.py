@@ -1,0 +1,34 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+from urllib.request import urlopen
+
+if len(sys.argv) > 1:
+    base = sys.argv[1].rstrip("/") + "/"
+else:
+    base = subprocess.check_output(
+        ["node", "-p", "require('./site/next.config.js').env.listUrl"],
+        cwd=Path(__file__).parent, text=True,
+    ).strip()
+
+
+def fetch(path):
+    with urlopen(base + path, timeout=10) as response:
+        return response.read()
+
+
+assert b"1.1" in fetch("versions.txt").splitlines()
+catalog = json.loads(fetch("1.1/list.json"))
+assert catalog["list_url"] == base
+assert catalog["icon"] == base + "1.1/icon.svg"
+assert fetch("1.1/icon.svg")
+assert b"Workspace Registry Link" in fetch("1.1/")
+assert catalog["workspacecount"] == len(catalog["workspaces"]) > 0
+versions = set()
+for workspace in catalog["workspaces"]:
+    assert len(workspace["sha"]) == 40
+    assert fetch("1.1/icons/" + workspace["image_src"])
+    versions.update(item["version"] for item in workspace["compatibility"])
+assert sorted(versions) == json.loads(fetch("1.1/versions.json"))["versions"]
+print("Registry URL, catalog, versions, and workspace icons verified.")

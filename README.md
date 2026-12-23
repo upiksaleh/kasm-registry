@@ -1,0 +1,110 @@
+# Kasm Workspace Registry
+
+A self-hosted catalog for Kasm Workspaces, based on the
+[official registry template](https://github.com/kasmtech/workspaces_registry_template/tree/96062db444d1443a54638fdccbc8d2eaf74be49f).
+The catalog uses registry schema 1.1 and includes Firefox as a working example.
+The build produces a static site you can serve with Nginx or GitHub Pages.
+Kasm agents pull the container images separately.
+
+## Run locally
+
+Install Node.js 24, npm, Docker with Compose, and Python 3. Run these commands
+from the repository root.
+
+```sh
+npm ci --prefix processing
+npm ci --prefix site
+./build.sh
+docker compose up -d
+```
+
+With the default settings, open [the local registry](http://127.0.0.1:8088/) once Nginx is ready.
+Run `python3 check.py` to verify the catalog, version files, and icons.
+The local script `./build.sh` builds schema 1.1 from your working tree without
+a Git remote. Run it again after editing the catalog. Stop the server with
+`docker compose down`.
+
+### Configure the address and port
+
+To customize the defaults, copy [`.env.example`](.env.example) to `.env` in
+the repository root. Both Docker Compose and the local build read this file.
+Exported shell variables take precedence. Git ignores `.env`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REGISTRY_BIND` | `127.0.0.1` | Host IP where Docker publishes the registry |
+| `REGISTRY_PORT` | `8088` | Host port mapped to Nginx port 80 |
+| `REGISTRY_URL` | Derived from the bind IP and port | Base URL embedded in the catalog and the **Workspace Registry Link** button |
+
+For a different local port, change only `REGISTRY_PORT`. For LAN access,
+replace the example IP below with your server's address.
+
+```dotenv
+REGISTRY_BIND=0.0.0.0
+REGISTRY_PORT=9090
+REGISTRY_URL=http://192.168.1.50:9090/
+```
+
+`0.0.0.0` publishes the registry on all IPv4 interfaces. Anyone who can
+reach the port can read the catalog. Set `REGISTRY_URL` to an address that
+Kasm and the admin browser can reach. Wildcard binds default to loopback
+links when the URL is omitted.
+
+After changing the settings, run `./build.sh` to update the static links,
+then `docker compose up -d` to apply the port mapping. Run `python3 check.py`
+to verify the configured URL, or pass a different base URL explicitly.
+
+## Customize the catalog
+
+1. Copy [workspaces/Firefox/](workspaces/Firefox/) to a new folder under `workspaces/`.
+2. Replace the [Firefox icon](https://registry.kasmweb.com/1.1/icons/firefox.png)
+   and set `image_src` in `workspace.json` to the new filename.
+3. Update the display name, description, categories, architectures, and Docker
+   registry. For each supported Kasm version, set the image tag and
+   uncompressed size in MB under `compatibility`.
+4. Make sure your Kasm agents can pull the image. Rebuild and verify the catalog.
+
+Edit [site/next.config.js](site/next.config.js) to change the registry name
+and description. See the [frontend guide](site/README.md) for live development.
+
+The `processing/` scripts generate metadata from the workspace folders.
+The `images/dev-desktop/` directory is reserved for a future desktop image.
+Keep credentials out of the metadata and URLs. Visitors can download everything
+in the generated `public/` directory.
+
+## Deploy
+
+### Self-hosted server
+
+Configure an HTTPS reverse proxy on the Docker host to forward requests to
+the published address (default `127.0.0.1:8088`). Replace the example URL with the address your Kasm server
+can reach.
+
+```sh
+REGISTRY_URL=https://registry.example.org/ ./build.sh
+docker compose up -d
+python3 check.py https://registry.example.org/
+```
+
+### GitHub Pages
+
+The Pages workflow runs the [official multi-branch script](https://github.com/kasmtech/workspaces_registry_template/blob/96062db444d1443a54638fdccbc8d2eaf74be49f/build_all_branches.sh).
+Use a schema branch such as `1.1` as the default branch. Each remote branch
+named `<major>.<minor>` must contain a complete registry for that schema.
+The workflow uses the Pages URL for asset paths and builds each schema into
+its own directory. The root page redirects to the default schema.
+
+1. In the GitHub repository, open **Settings → Pages** and select **GitHub Actions** as the source.
+2. Open **Actions → Deploy registry to GitHub Pages → Run workflow** and select the default branch.
+3. Run the workflow again whenever you want to publish updates.
+
+Use `./build.sh` for local development. The Pages script runs
+`git checkout --force` between builds and can discard uncommitted changes.
+Only run it in a disposable checkout.
+
+## Add the registry to Kasm
+
+In the Kasm admin console, open **Workspaces → Workspace Registry → Add New**.
+Enter the deployed registry's base URL, such as `https://registry.example.org/`.
+Omit the `1.1/` suffix. Inside a Kasm container, `127.0.0.1` points to the
+container itself.
