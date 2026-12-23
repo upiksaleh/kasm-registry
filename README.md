@@ -102,9 +102,13 @@ named `<major>.<minor>` must contain a complete registry for that schema.
 The workflow uses the Pages URL for asset paths and builds each schema into
 its own directory. The root page redirects to the default schema.
 
-1. In the GitHub repository, open **Settings → Pages** and select **GitHub Actions** as the source.
-2. Open **Actions → Deploy registry to GitHub Pages → Run workflow** and select the default branch.
-3. Run the workflow again whenever you want to publish updates.
+In **Settings → Pages**, select **GitHub Actions** as the source.
+Every push to the default branch (`1.1`) automatically builds all registry
+schemas and deploys them to Pages. Pushes to other branches run `./build.sh`
+to check the changes without publishing. The workflow ignores `gh-pages`.
+
+To redeploy without a new commit, open **Actions → Deploy registry to GitHub Pages
+→ Run workflow** and select the default branch.
 
 Use `./build.sh` for local development. The Pages script runs
 `git checkout --force` between builds and can discard uncommitted changes.

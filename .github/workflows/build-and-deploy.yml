@@ -1,6 +1,13 @@
 name: Deploy registry to GitHub Pages
 
-on: workflow_dispatch
+on:
+  push:
+    branches-ignore:
+      - gh-pages
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
 
 permissions:
   contents: read
@@ -11,16 +18,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - uses: actions/configure-pages@v5
+        if: github.ref_name == github.event.repository.default_branch
         id: pages
       - run: npm ci --prefix processing
       - run: npm ci --prefix site
+      - name: Check branch build
+        if: github.ref_name != github.event.repository.default_branch
+        run: ./build.sh
       - name: Build registry schemas
+        if: github.ref_name == github.event.repository.default_branch
         shell: bash
         env:
           REGISTRY_URL: ${{ steps.pages.outputs.base_url }}
@@ -39,10 +49,12 @@ jobs:
           export SANITIZED_BRANCH=''
           sh -e ./build_all_branches.sh
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref_name == github.event.repository.default_branch
         with:
           path: public
 
   deploy:
+    if: github.ref_name == github.event.repository.default_branch
     needs: build
     runs-on: ubuntu-latest
     environment: github-pages
