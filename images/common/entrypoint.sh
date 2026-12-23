@@ -1,0 +1,79 @@
+#!/bin/bash
+set -euo pipefail
+
+fail() {
+    echo "codeup-init: $1" >&2
+    exit 1
+}
+
+resolve_username() {
+    local LC_ALL=C username=$CODEUP_USERNAME
+    if [[ $username == auto ]]; then
+        [[ -n ${KASM_USER:-} ]] || fail "CODEUP_USERNAME=auto requires KASM_USER at startup."
+        username=${KASM_USER%%@*}
+        username=${username,,}
+        username=${username//[^a-z0-9_-]/_}
+    fi
+    [[ $username =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "Invalid CODEUP_USERNAME."
+    printf '%s' "$username"
+}
+
+[[ $EUID == 0 ]] || fail "Account setup requires root. Remove the Docker user override."
+[[ -x /dockerstartup/kasm_default_profile.sh ]] || fail "Missing Kasm core startup scripts."
+export HOME=/root
+username=$(resolve_username)
+if [[ $CODEUP_SHELL == auto ]]; then
+    if [[ -x /usr/bin/zsh ]]; then
+        CODEUP_SHELL=zsh
+    elif [[ -x /usr/bin/fish ]]; then
+        CODEUP_SHELL=fish
+    else
+        CODEUP_SHELL=bash
+    fi
+fi
+case $CODEUP_SHELL in
+    zsh|fish) export SHELL=/usr/bin/$CODEUP_SHELL ;;
+    bash) export SHELL=/bin/bash ;;
+    *) fail "CODEUP_SHELL must be auto, bash, zsh or fish." ;;
+esac
+[[ -x $SHELL ]] || fail "Selected shell is not installed."
+[[ $CODEUP_SUDO == true || $CODEUP_SUDO == false ]] || fail "CODEUP_SUDO must be true or false."
+if [[ -f /opt/oh-my-zsh/oh-my-zsh.sh ]]; then
+    export CODEUP_OMZ_THEME=${CODEUP_OMZ_THEME:-robbyrussell}
+    [[ $CODEUP_OMZ_THEME =~ ^[a-zA-Z0-9_+-]+$ && -f /opt/oh-my-zsh/themes/$CODEUP_OMZ_THEME.zsh-theme ]] ||
+        fail "CODEUP_OMZ_THEME must name an installed Oh My Zsh theme."
+else
+    unset CODEUP_OMZ_THEME
+fi
+
+# Keep Kasm's numeric IDs and home path for mounts, profile sync and audio.
+current=$(id -nu 1000)
+[[ $(id -g "$current") == 1000 ]] || fail "Expected primary GID 1000."
+if [[ $username != "$current" ]]; then
+    if getent passwd "$username" >/dev/null || getent group "$username" >/dev/null; then
+        fail "Username or group already exists."
+    fi
+    usermod -l "$username" "$current"
+    groupmod -n "$username" "$(id -ng "$username")"
+fi
+usermod -s "$SHELL" "$username"
+
+if [[ $CODEUP_SUDO == true ]]; then
+    echo '#1000 ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/codeup
+    chmod 0440 /etc/sudoers.d/codeup
+    visudo -cf /etc/sudoers.d/codeup
+else
+    rm -f /etc/sudoers.d/codeup
+fi
+
+# Container-local Git defaults leave existing profile and repository settings intact.
+if [[ -n ${CODEUP_GIT_NAME:-} ]]; then
+    git config --system user.name "$CODEUP_GIT_NAME"
+fi
+if [[ -n ${CODEUP_GIT_EMAIL:-} ]]; then
+    git config --system user.email "$CODEUP_GIT_EMAIL"
+fi
+
+export HOME=/home/kasm-user USER=$username LOGNAME=$username
+cd "$HOME"
+exec setpriv --reuid=1000 --regid=1000 --init-groups "$@"

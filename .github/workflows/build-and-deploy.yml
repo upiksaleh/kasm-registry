@@ -8,6 +8,8 @@ on:
       - 'images/**'
       - '.github/workflows/build-images.yml'
       - '.github/scripts/*images*.py'
+      - '.github/workflows/sync-dockerhub-readmes.yml'
+      - '.github/scripts/*dockerhub_readmes.py'
   workflow_dispatch:
 
 concurrency:

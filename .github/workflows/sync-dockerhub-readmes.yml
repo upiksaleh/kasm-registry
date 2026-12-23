@@ -1,0 +1,71 @@
+name: Sync Docker Hub READMEs
+
+on:
+  push:
+    branches-ignore:
+      - gh-pages
+    paths:
+      - 'images/core/*/README.md'
+      - 'images/workspaces/*/README.md'
+      - '.github/scripts/*dockerhub_readmes.py'
+      - '.github/workflows/sync-dockerhub-readmes.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    if: ${{ !github.event.deleted && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.select.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -B .github/scripts/test_dockerhub_readmes.py
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+          CONFIGURED: ${{ secrets.DOCKERHUB_README_TOKEN != '' && (vars.DOCKERHUB_README_USERNAME || vars.DOCKERHUB_USERNAME) != '' }}
+        run: |
+          targets=$(python3 -B .github/scripts/dockerhub_readmes.py)
+          if [[ "$targets" != '[]' && "$CONFIGURED" != true ]]; then
+            echo "::warning::Set DOCKERHUB_README_TOKEN and DOCKERHUB_README_USERNAME to sync Docker Hub descriptions."
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+            targets='[]'
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  sync:
+    needs: select
+    if: needs.select.outputs.targets != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        repository: ${{ fromJSON(needs.select.outputs.targets) }}
+    concurrency:
+      group: dockerhub-readme-${{ matrix.repository }}
+    steps:
+      # Even a retry of a single job must use the current README and short description.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - id: metadata
+        env:
+          REPOSITORY: ${{ matrix.repository }}
+        run: |
+          metadata=$(python3 -B .github/scripts/dockerhub_readmes.py "$REPOSITORY")
+          echo "json=$metadata" >> "$GITHUB_OUTPUT"
+      - name: Update codeupid/${{ matrix.repository }}
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_README_USERNAME || vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_README_TOKEN }}
+          repository: codeupid/${{ matrix.repository }}
+          readme-filepath: ${{ fromJSON(steps.metadata.outputs.json).readme }}
+          short-description: ${{ fromJSON(steps.metadata.outputs.json).description }}

@@ -1,0 +1,19 @@
+FROM kasmweb/core-ubuntu-noble:1.19.0
+
+USER root
+ENV HOME=/root
+WORKDIR /
+
+RUN --mount=type=bind,source=common/configure-xfce.py,target=/tmp/configure-xfce.py \
+    python3 /tmp/configure-xfce.py && \
+    printf '%s\n' 'PS1="\u:\w$ "' >> /home/kasm-default-profile/.bashrc
+COPY --chmod=755 common/entrypoint.sh /opt/codeup-kasm/bin/codeup-init
+
+ENV HOME=/home/kasm-user \
+    CODEUP_USERNAME=kasm-user \
+    CODEUP_SHELL=bash \
+    CODEUP_SUDO=false
+
+# Only the account setup runs as root. Kasm starts as UID 1000.
+ENTRYPOINT ["/opt/codeup-kasm/bin/codeup-init", "/dockerstartup/kasm_default_profile.sh", "/dockerstartup/vnc_startup.sh", "/dockerstartup/kasm_startup.sh"]
+CMD ["--wait"]
