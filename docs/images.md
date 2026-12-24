@@ -70,12 +70,17 @@ under **Settings → Secrets and variables → Actions**.
 
 | Setting | Type | Value |
 | --- | --- | --- |
-| `DOCKERHUB_TOKEN` | Secret | Token with pull and push access to the image repositories |
-| `DOCKERHUB_USERNAME` | Variable | Personal token owner's Docker ID. Defaults to `codeupid` for an organization token |
-| `DOCKERHUB_README_TOKEN` | Secret | Separate personal token for overview sync with Read, Write and Delete permissions |
-| `DOCKERHUB_README_USERNAME` | Variable | Docker ID with repository Admin access. Defaults to `DOCKERHUB_USERNAME` |
+| `DOCKERHUB_TOKEN` | Secret | Image publishing token and default token for README sync |
+| `DOCKERHUB_USERNAME` | Variable | Token owner's Docker ID. Image builds default to `codeupid` for an organization token |
+| `DOCKERHUB_README_TOKEN` | Secret | Optional token override for README sync |
+| `DOCKERHUB_README_USERNAME` | Variable | Optional Docker ID override for README sync |
 
-The last two settings apply to [description sync](#docker-hub-descriptions).
+Image publishing needs pull and push access. For [README sync](#docker-hub-descriptions),
+the [description action](https://github.com/peter-evans/dockerhub-description/tree/1b9a80c056b620d92cedb9d9b5a223409c68ddfa)
+requires a personal token with Read, Write and Delete permissions and a Docker ID
+with Admin access to the target repositories. Set the README overrides to use
+a separate account or keep the publishing token limited to pull and push.
+
 For private images, configure pull credentials in Kasm.
 
 ## Selective builds
@@ -159,17 +164,19 @@ a new Kasm release, test the upstream tags and runtime before updating
 publishes the README next to each core or standalone Dockerfile. A workspace
 README covers all its variants. Recipes without a README skip sync.
 
-For the initial sync, run the workflow manually on the default branch.
-Later pushes update affected repositories. A manifest edit selects its own
-variant. A shared README edit selects every variant that uses it. Edits made
-on Docker Hub are overwritten. Missing credentials skip automatic sync with
-a warning and fail manual runs.
+Pushes to the default branch update affected repositories. A manifest edit
+selects its own variant. A shared README edit selects every variant that uses it.
+Changing the sync workflow or running it manually refreshes all overviews.
+This overwrites edits made directly on Docker Hub.
+
+When there are updates, missing credentials or insufficient permissions fail
+the workflow on both push and manual runs. A rejected override fails the sync
+without retrying with the publishing token.
 
 Override the generated title and description with `# title:` and `# description:`
 in a variant manifest. For core and standalone images, put these comments in
-the Dockerfile. The [description action](https://github.com/peter-evans/dockerhub-description/tree/1b9a80c056b620d92cedb9d9b5a223409c68ddfa)
-uses a separate token. The repository limits overviews to 25,000 bytes and
-short descriptions to 100 bytes.
+the Dockerfile. The repository limits overviews to 25,000 bytes and short
+descriptions to 100 bytes.
 
 ## Test the workflows locally
 

@@ -35,13 +35,14 @@ jobs:
       - id: select
         env:
           BEFORE: ${{ github.event.before }}
-          CONFIGURED: ${{ secrets.DOCKERHUB_README_TOKEN != '' && (vars.DOCKERHUB_README_USERNAME || vars.DOCKERHUB_USERNAME) != '' }}
+          CONFIGURED: >-
+            ${{ (secrets.DOCKERHUB_README_TOKEN || secrets.DOCKERHUB_TOKEN) != '' &&
+                (vars.DOCKERHUB_README_USERNAME || vars.DOCKERHUB_USERNAME) != '' }}
         run: |
           targets=$(python3 -B .github/scripts/dockerhub_readmes.py)
           if [[ "$targets" != '[]' && "$CONFIGURED" != true ]]; then
-            echo "::warning::Set DOCKERHUB_README_TOKEN and DOCKERHUB_README_USERNAME to sync Docker Hub descriptions."
-            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
-            targets='[]'
+            echo "::error::Docker Hub README sync requires the DOCKERHUB_USERNAME variable and DOCKERHUB_TOKEN secret or their DOCKERHUB_README_* overrides."
+            exit 1
           fi
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
@@ -58,4 +59,4 @@ jobs:
     with:
       repositories: ${{ matrix.entries }}
     secrets:
-      DOCKERHUB_README_TOKEN: ${{ secrets.DOCKERHUB_README_TOKEN }}
+      DOCKERHUB_README_TOKEN: ${{ secrets.DOCKERHUB_README_TOKEN || secrets.DOCKERHUB_TOKEN }}

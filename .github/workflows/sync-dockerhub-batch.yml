@@ -37,6 +37,7 @@ jobs:
           metadata=$(python3 -B .github/scripts/dockerhub_readmes.py "$REPOSITORY")
           echo "json=$metadata" >> "$GITHUB_OUTPUT"
       - name: Update codeupid/${{ matrix.repository }}
+        id: update
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
         with:
           username: ${{ vars.DOCKERHUB_README_USERNAME || vars.DOCKERHUB_USERNAME }}
@@ -44,3 +45,7 @@ jobs:
           repository: codeupid/${{ matrix.repository }}
           readme-filepath: ${{ fromJSON(steps.metadata.outputs.json).readme }}
           short-description: ${{ fromJSON(steps.metadata.outputs.json).description }}
+      - name: Explain Docker Hub access requirements
+        if: failure() && steps.update.outcome == 'failure'
+        run: |
+          echo "::notice::If Docker Hub denied access, check that the Docker ID owns the token, has repository Admin access, and the token allows Read, Write and Delete."
