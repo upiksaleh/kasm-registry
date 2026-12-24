@@ -1,0 +1,109 @@
+# Registry setup and deployment
+
+The [CodeUP](https://codeup.id/about) registry uses schema 1.1 of the
+[official Kasm template](https://github.com/kasmtech/workspaces_registry_template/tree/96062db444d1443a54638fdccbc8d2eaf74be49f).
+The site serves a static catalog. Kasm agents pull images from Docker Hub.
+
+Start with the [local setup](../README.md#run-locally). Run commands from the
+repository root. Use Python 3 for `check.py`.
+
+## Network settings
+
+Copy [`.env.example`](../.env.example) to `.env` to change the defaults.
+Both the site build and Docker Compose read this file. Shell variables take precedence.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REGISTRY_BIND` | `127.0.0.1` | Host IP for the published Docker port |
+| `REGISTRY_PORT` | `8088` | Port on the host |
+| `REGISTRY_URL` | Derived from the IP and port | Base URL for Kasm, the copy button and icons |
+
+For LAN access, replace the example IP with your server's address.
+
+```dotenv
+REGISTRY_BIND=0.0.0.0
+REGISTRY_PORT=9090
+REGISTRY_URL=http://192.168.1.50:9090/
+```
+
+`0.0.0.0` exposes the port on all IPv4 interfaces. With a wildcard bind, generated
+links default to loopback unless you set `REGISTRY_URL`. Choose a URL reachable
+from both the Kasm server and your browser. Omit the schema suffix `1.1/`.
+
+After changing the address or port, regenerate the links and apply the port mapping.
+
+```sh
+./build.sh
+docker compose up -d
+python3 check.py
+```
+
+`docker compose restart` keeps the previous mapping. To stop the server, run
+`docker compose down`.
+
+## Catalog entries
+
+Edit [`site/next.config.js`](../site/next.config.js) to set the registry name and
+description. See [frontend development](../site/README.md) for live reload.
+
+1. Copy [`workspaces/firefox/`](../workspaces/firefox/) to a lowercase, hyphenated
+   folder under [`workspaces/`](../workspaces/). Give it a unique `friendly_name`.
+2. Set the description, categories, architectures and Docker registry in
+   `workspace.json`. For each supported Kasm series, supply a pullable image
+   tag and its uncompressed size in decimal MB. Verify the image on a Kasm agent.
+3. Choose a [shared icon](../assets/icons/README.md). Set `image_src` to the folder
+   name plus the source extension. For a local icon, omit `icon` and put the file
+   named by `image_src` beside `workspace.json`.
+
+The [Zsh desktop](../workspaces/ubuntu-noble-desktop-zsh/workspace.json) shares
+its Ubuntu icon with the other desktop variants.
+
+```json
+{
+  "image_src": "ubuntu-noble-desktop-zsh.png",
+  "icon": { "source": "distros/ubuntu.png" }
+}
+```
+
+The [generator](../processing/processjson.js) copies the original icon and removes
+`icon` from the exported entry. Shared icon changes update each affected workspace
+hash. Everything in `public/` is downloadable. Keep credentials out of metadata and URLs.
+
+### Channel selection
+
+The [channel filter](../processing/channels.js) checks public Docker Hub tags
+for each CodeUP desktop during the build. It requires a Linux amd64 weekly image
+and lists daily and stable tags only when available. A missing repository hides
+the entry. Other lookup errors stop the build. Firefox uses its declared tags.
+
+Run `npm test --prefix processing` to check channel and icon handling offline.
+Run `./build.sh` again when entries, icons or available channels change.
+
+## Deploy
+
+### Self-hosted server
+
+Point an HTTPS reverse proxy at the published Docker port, which defaults to
+`127.0.0.1:8088`. Use the public base URL for the build and verification.
+
+```sh
+REGISTRY_URL=https://registry.example.org/ ./build.sh
+docker compose up -d
+python3 check.py https://registry.example.org/
+```
+
+### GitHub Pages
+
+1. Choose **Settings → Pages → GitHub Actions** as the source.
+2. Set a schema branch such as `1.1` as the default. Each remote branch named
+   `<major>.<minor>` must contain a complete registry for its schema.
+3. Push a catalog change to the default branch or run **Actions → Deploy registry
+   to GitHub Pages → Run workflow** on that branch.
+
+The [workflow](../.github/workflows/build-and-deploy.yml) sets the Pages URL,
+builds each schema and redirects the root to the default schema. Other branches
+run a local build check. It ignores `gh-pages` and image-only changes, except
+[`images/versions.json`](../images/versions.json).
+
+**Use `./build.sh` locally.** The [multi-branch script](../build_all_branches.sh)
+runs `git checkout --force` and can discard local edits. Run it only in a disposable checkout.

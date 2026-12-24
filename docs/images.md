@@ -1,0 +1,174 @@
+# Building and publishing images
+
+Ubuntu Noble desktops inherit XFCE from the core and target Kasm 1.19 on Linux amd64.
+See [account settings](../images/core/ubuntu-noble/README.md#configure-a-session) and
+[shell configuration](../images/workspaces/desktop/README.md#configure-kasm) for runtime options.
+
+| Image | Docker Hub repository | Default shell |
+| --- | --- | --- |
+| Core | `codeupid/kasm-core-ubuntu-noble` | Bash |
+| Desktop | `codeupid/kasm-ubuntu-noble-desktop-zsh` | Zsh |
+| Desktop with Oh My Zsh | `codeupid/kasm-ubuntu-noble-desktop-zsh-omz` | Zsh |
+
+## Build and test
+
+Run these commands from the repository root with Docker Buildx, Python 3.9+
+and OpenSSL. [Bake](../images/docker-bake.hcl) builds from the local checkout
+and tags each image `:local`. The core can stay local throughout testing.
+
+```sh
+docker buildx bake -f images/docker-bake.hcl --load core
+./images/core/ubuntu-noble/test.sh
+./images/common/smoke-test.sh codeupid/kasm-core-ubuntu-noble:local
+
+for variant in zsh zsh-omz; do
+  VARIANT="$variant" docker buildx bake -f images/docker-bake.hcl --load workspace
+  ./images/workspaces/desktop/test.sh ubuntu-noble "$variant"
+  ./images/test-features.sh desktop ubuntu-noble "$variant"
+  ./images/common/smoke-test.sh "codeupid/kasm-ubuntu-noble-desktop-$variant:local"
+done
+```
+
+The [smoke test](../images/common/smoke-test.sh) verifies the desktop user's
+identity and capabilities, XFCE startup and authenticated KasmVNC access.
+It uses a random password, publishes no host ports and removes its container.
+
+| Bake variable | Default | Purpose |
+| --- | --- | --- |
+| `CORE` | `ubuntu-noble` | Name under [`images/core/`](../images/core/) |
+| `WORKSPACE` | `desktop` | Name under [`images/workspaces/`](../images/workspaces/) |
+| `VARIANT` | `zsh` | Variant name, such as `zsh-omz` |
+| `KASM_TAG` | `1.19.0` for Noble | Upstream tag, such as `1.19.0-rolling-daily` |
+| `CORE_IMAGE` | `target:core` | Local or published parent for a workspace |
+
+To pin a published parent, set
+`CORE_IMAGE=docker-image://docker.io/codeupid/kasm-core-ubuntu-noble@sha256:<digest>`.
+
+## Add a variant
+
+Create `images/workspaces/<workspace>/variants/<core>/<variant>.txt` with one
+feature per line. A `fish.txt` containing `shells/fish` selects the Fish setup
+and tests. Shared features belong in the workspace's `features.txt`.
+
+The [Oh My Zsh variant](../images/workspaces/desktop/variants/ubuntu-noble/zsh-omz.txt)
+lists only `prompts/oh-my-zsh`. Its [setup script](../images/features/prompts/oh-my-zsh/setup.sh)
+declares `# deps: shells/zsh`, so Zsh runs first. Check the order without Docker.
+
+```sh
+python3 images/resolve_features.py desktop ubuntu-noble zsh-omz
+```
+
+See [adding features](../images/workspaces/desktop/README.md#add-a-feature) for
+setup scripts, source pins and tests. CI discovers variants automatically.
+Create `codeupid/kasm-<core>-<workspace>-<variant>` on Docker Hub before publishing.
+[Adding a catalog entry](registry.md#catalog-entries) is a separate step.
+
+## Docker Hub access
+
+Create the target repositories under `codeupid`. Set these values in GitHub
+under **Settings → Secrets and variables → Actions**.
+
+| Setting | Type | Value |
+| --- | --- | --- |
+| `DOCKERHUB_TOKEN` | Secret | Token with pull and push access to the image repositories |
+| `DOCKERHUB_USERNAME` | Variable | Personal token owner's Docker ID. Defaults to `codeupid` for an organization token |
+| `DOCKERHUB_README_TOKEN` | Secret | Separate personal token for overview sync with Read, Write and Delete permissions |
+| `DOCKERHUB_README_USERNAME` | Variable | Docker ID with repository Admin access. Defaults to `DOCKERHUB_USERNAME` |
+
+The last two settings apply to [description sync](#docker-hub-descriptions).
+For private images, configure pull credentials in Kasm.
+
+## Selective builds
+
+[Build Kasm images](../.github/workflows/build-images.yml) checks the files
+changed by a push. New branches use the fork point from the default branch.
+
+| Changed input | Affected builds |
+| --- | --- |
+| Core or its tests | That core and its variants |
+| Shared startup or smoke tests | All cores and their variants |
+| Workspace files outside `variants/` | Every variant of that workspace |
+| Variant manifest | That variant |
+| Feature | All direct and indirect users. An unused feature selects none |
+| Feature resolver or test runner | All workspace variants |
+| Standalone image directory | That standalone image |
+| Bake file | All images |
+
+The [selector](../.github/scripts/changed_images.py) excludes top-level README
+files in core, workspace, common and feature directories. Nested assets count
+as build inputs. Standalone images use `images/<name>/Dockerfile`.
+
+On the default branch the [planner](../.github/scripts/release_images.py)
+compares source, version, recipe files and parent digest with each published
+image. A changed core builds and passes tests first. Its workspaces then build
+in parallel against that digest. Other branches test against the local checkout.
+
+At **03:15 Asia/Makassar** daily, CI checks upstream Linux amd64 digests and
+retries missing images. Unchanged inputs skip builds. Package updates alone
+do not trigger a build. Daily jobs refresh installation layers. CI resolves
+each selected GitHub archive once per repository and branch. Local builds use
+[checked-in versions](../images/workspaces/desktop/README.md#oh-my-zsh-builds).
+
+Build and overview jobs run in batches of up to 256, with four jobs at a time.
+Image runs queue by branch and check for newer changes before publishing.
+
+## Release channels
+
+| Tag | Source |
+| --- | --- |
+| `develop` | Selected development builds using Kasm's weekly parent |
+| `1.19.0-rolling-daily` | Tested builds using Kasm's daily parent |
+| `1.19.0-rolling-weekly` | Sunday's promotion of the complete tested daily set |
+| `latest` | Weekly digest for the default Kasm version |
+| `1.19.0-previous` | The preceding weekly digest for each changed repository |
+| `1.19.0` | Manual promotion of weekly. A different existing digest blocks the release |
+
+Promotion reuses tested manifests. A failed image blocks the release. For a
+repeatable deployment, pin the digest from the job summary. To roll back,
+check that the versioned `previous` tag exists in the affected repository.
+CI records the commit in image labels and creates no per-run SHA tags.
+
+### Manual runs
+
+Choose **Actions → Build Kasm images → Run workflow** on the default branch.
+
+| Mode | When to use it |
+| --- | --- |
+| `check` | Check development and daily inputs for changes or missing images |
+| `daily` | Check daily builds for one supported version or all versions |
+| `weekly` | Check daily builds and promote the verified set. Use for the first publication |
+| `release` | Promote weekly to a specific version. An exact version such as `1.19.0` is required |
+| `rebuild` | Force a development build. Specify an image such as `ubuntu-noble-desktop-zsh` or leave blank for all. Rebuilding a core includes its variants |
+
+First publication of a weekly or stable tag refreshes [GitHub Pages](registry.md#github-pages).
+For a self-hosted registry, rerun `./build.sh` when adding a channel. To support
+a new Kasm release, test the upstream tags and runtime before updating
+[`images/versions.json`](../images/versions.json), the core's default tag and catalog entries.
+
+## Docker Hub descriptions
+
+[Sync Docker Hub READMEs](../.github/workflows/sync-dockerhub-readmes.yml)
+publishes the README next to each core or standalone Dockerfile. A workspace
+README covers all its variants. Recipes without a README skip sync.
+
+For the initial sync, run the workflow manually on the default branch.
+Later pushes update affected repositories. A manifest edit selects its own
+variant. A shared README edit selects every variant that uses it. Edits made
+on Docker Hub are overwritten. Missing credentials skip automatic sync with
+a warning and fail manual runs.
+
+Override the generated title and description with `# title:` and `# description:`
+in a variant manifest. For core and standalone images, put these comments in
+the Dockerfile. The [description action](https://github.com/peter-evans/dockerhub-description/tree/1b9a80c056b620d92cedb9d9b5a223409c68ddfa)
+uses a separate token. The repository limits overviews to 25,000 bytes and
+short descriptions to 100 bytes.
+
+## Test the workflows locally
+
+These checks require no registry credentials.
+
+```sh
+python3 -B .github/scripts/test_changed_images.py
+python3 -B .github/scripts/test_release_images.py
+python3 -B .github/scripts/test_dockerhub_readmes.py
+```
