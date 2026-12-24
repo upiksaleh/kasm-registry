@@ -26,6 +26,12 @@
       "uncompressed_size_mb": 3588
     }
   ],
+  "run_config": {
+    "user": "root",
+    "environment": {
+      "CODEUP_FORM_SUDO": "true"
+    }
+  },
   "launch_config": {
     "file_mapping": {
       "destination": "/dockerstartup/codeup_launch_form.json",
@@ -99,6 +105,29 @@
         "placeholder": null,
         "help": "Used for commits unless your profile already sets an email.",
         "options": [],
+        "validator_regex": null,
+        "validator_regex_description": null,
+        "display_if": null
+      },
+      {
+        "key": "CODEUP_SUDO",
+        "label": "Sudo access",
+        "value": "false",
+        "input_type": "select",
+        "required": false,
+        "allow_saving": true,
+        "placeholder": null,
+        "help": "Allow root commands without a password inside this session.",
+        "options": [
+          {
+            "label": "Disabled",
+            "value": "false"
+          },
+          {
+            "label": "Enabled",
+            "value": "true"
+          }
+        ],
         "validator_regex": null,
         "validator_regex_description": null,
         "display_if": null
