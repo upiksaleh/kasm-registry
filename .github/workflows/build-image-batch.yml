@@ -74,7 +74,7 @@ jobs:
           no-cache: ${{ matrix.tag != 'develop' || github.event.inputs.mode == 'rebuild' }}
           set: |
             ${{ matrix.target }}.platform=linux/${{ matrix.arch }}
-            ${{ matrix.target }}.output=${{ env.PUBLISH == 'true' && 'type=image,push-by-digest=true,name-canonical=true,push=true' || 'type=docker' }}
+            ${{ matrix.target }}.output=${{ env.PUBLISH == 'true' && 'type=image,oci-mediatypes=true,push-by-digest=true,name-canonical=true,push=true' || 'type=docker' }}
             ${{ matrix.target }}.tags=${{ steps.prepare.outputs.image }}
             ${{ matrix.target }}.labels.org.opencontainers.image.title=${{ steps.prepare.outputs.title }}
             ${{ matrix.target }}.labels.org.opencontainers.image.vendor=CodeUP
@@ -102,7 +102,6 @@ jobs:
             [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
             IMAGE="$IMAGE@$DIGEST"
             docker pull --platform "linux/$ARCH" "$IMAGE"
-            printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/$RECORD"
           fi
           [[ "$(dpkg --print-architecture)" == "$ARCH" ]]
           [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" == "linux/$ARCH" ]]
@@ -122,7 +121,16 @@ jobs:
             "images/core/$CORE/test.sh" "$IMAGE"
           fi
           images/common/smoke-test.sh "$IMAGE"
-      - name: Record the tested digest
+      - name: Measure the tested image
+        env:
+          IMAGE: ${{ steps.verify.outputs.image }}
+        run: |
+          size=$(node processing/get_image_sizes.js "$IMAGE")
+          echo "Uncompressed layers for $RECORD: $size MB" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$PUBLISH" == true ]]; then
+            printf '%s %s\n' "${IMAGE##*@}" "$size" > "$RUNNER_TEMP/$RECORD"
+          fi
+      - name: Record the tested digest and size
         if: env.PUBLISH == 'true'
         uses: actions/upload-artifact@v7
         with:

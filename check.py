@@ -35,6 +35,7 @@ for workspace in catalog["workspaces"]:
     assert fetch("1.1/icons/" + workspace["image_src"])
     versions.update(item["version"] for item in workspace["compatibility"])
     for entry in workspace["compatibility"]:
+        assert type(entry["uncompressed_size_mb"]) is int and entry["uncompressed_size_mb"] > 0
         if "available_tags" in entry:
             assert entry["image"].rsplit(":", 1)[1] in entry["available_tags"]
             channels.update(entry["available_tags"])

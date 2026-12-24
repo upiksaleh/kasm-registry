@@ -33,10 +33,13 @@ async function build() {
     }
 
     const hash = await hashElement(folder, { algo: 'sha1', encoding: 'hex' })
-    // Shared artwork and available tags can change independently of this folder.
+    // Shared artwork, tags and measured sizes can change independently of this folder.
     workspace.sha = createHash('sha1').update(hash.hash).update(image)
       .update(JSON.stringify(workspace.compatibility)).update(JSON.stringify(workspace.architecture)).digest('hex')
     for (const entry of workspace.compatibility) {
+      if (!Number.isSafeInteger(entry.uncompressed_size_mb) || entry.uncompressed_size_mb < 1) {
+        throw new Error(`Invalid uncompressed size for ${entry.image}`)
+      }
       for (const tag of entry.available_tags || []) channels.add(tag)
       versions.add(entry.version)
     }

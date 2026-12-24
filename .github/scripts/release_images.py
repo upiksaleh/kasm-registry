@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple, Optional
 
 from changed_images import batches, can_promote, git, image_metadata, push_images, select_images
 from resolve_features import feature_source
@@ -18,6 +19,7 @@ from resolve_features import feature_source
 OCI = "org.opencontainers.image."
 RECIPE = "io.codeup.kasm.recipe"
 CHANNEL = "io.codeup.kasm.channel"
+SIZE_MB = "io.codeup.kasm.uncompressed-size-mb"
 SOURCE = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.environ.get(
     "GITHUB_REPOSITORY", "upiksaleh/kasm-registry")
 IMAGETOOLS = ["docker", "buildx", "imagetools"]
@@ -65,6 +67,18 @@ def digest(value):
     return value
 
 
+class Member(NamedTuple):
+    digest: str
+    labels: dict
+    size_mb: Optional[int] = None
+
+
+def size_mb(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[1-9][0-9]{0,8}", value):
+        raise ValueError(f"Invalid uncompressed image size in MB: {value!r}")
+    return int(value)
+
+
 def platforms(manifest):
     values = {}
     for item in manifest["manifests"]:
@@ -74,7 +88,8 @@ def platforms(manifest):
             continue
         if arch in values:
             raise ValueError(f"Duplicate linux/{arch} manifest")
-        values[arch] = digest(item["digest"])
+        size = item.get("annotations", {}).get(SIZE_MB)
+        values[arch] = (digest(item["digest"]), size_mb(size) if size is not None else None)
     return values
 
 
@@ -84,7 +99,7 @@ def upstream(ref):
     for arch in ARCHES:
         if arch not in values:
             raise ValueError(f"No linux/{arch} manifest for {ref}")
-    return values
+    return {arch: value for arch, (value, _) in values.items()}
 
 
 def published(ref, optional=False):
@@ -98,14 +113,14 @@ def published(ref, optional=False):
         members = platforms(manifest)
     else:
         arch = configs["architecture"]
-        members = {arch: value}
+        members = {arch: (value, None)}
         configs = {f"linux/{arch}": configs}
     result = {}
-    for arch, member in members.items():
+    for arch, (member, size) in members.items():
         config = configs.get(f"linux/{arch}", {})
         if arch not in ARCHES or config.get("os") != "linux" or config.get("architecture") != arch:
             raise ValueError(f"Unexpected platform for {ref}: {arch}")
-        result[arch] = (member, config["config"].get("Labels") or {})
+        result[arch] = Member(member, config["config"].get("Labels") or {}, size)
     return value, result
 
 
@@ -152,7 +167,7 @@ def stable_recipes(rows, version, approve):
             continue
         if not members:
             raise ValueError(f"No recognized stable platforms: {name}:{version}")
-        labels = [item[1] for item in members.values()]
+        labels = [item.labels for item in members.values()]
         if any(label.get(OCI + "source") != SOURCE or label.get(OCI + "version") != version for label in labels):
             raise ValueError(f"Unexpected stable image owner or version: {name}:{version}")
         if any(label.get(CHANNEL) != version for label in labels):
@@ -176,7 +191,7 @@ def stable_recipes(rows, version, approve):
         revision = revisions.get(name, families.get(row["core"], head))
         frozen = released_recipes(revision).get(name) if revision != head else row
         if name in revisions:
-            if not frozen or any(label.get(RECIPE) != frozen["recipe"] for _, label in old[name].values()):
+            if not frozen or any(item.labels.get(RECIPE) != frozen["recipe"] for item in old[name].values()):
                 raise ValueError(f"Stable recipe does not match its Git revision: {name}:{version}")
         if approve and (name not in revisions or frozen["recipe"] != row["recipe"]):
             frozen, revision = row, head
@@ -203,13 +218,13 @@ def plan_channel(rows, version, channel, selected=None, force=False, approve=Fal
         existing = stable[core["image"]] if tag == version else published(ref, optional=True)[1]
         rebuild = set()
         for arch in ARCHES:
-            current, labels = existing.get(arch, (None, {}))
-            if (not matches(labels, core["recipe"], version, parents[arch], core.get("revision"))
+            current = existing.get(arch)
+            if (not current or not matches(current.labels, core["recipe"], version, parents[arch], core.get("revision"))
                     or (force and core["image"] in selected)):
                 rebuild.add(arch)
                 jobs.append(dict(core, tag=tag, arch=arch, version=version, base=base, digest=parents[arch]))
             else:
-                summary(f"Reuse `{ref}` on {arch} at `{current}`")
+                summary(f"Reuse `{ref}` on {arch} at `{current.digest}`")
         for row in children:
             chosen = selected is None or row["image"] in selected
             if not chosen and not rebuild:
@@ -217,10 +232,10 @@ def plan_channel(rows, version, channel, selected=None, force=False, approve=Fal
             child = f"{repo(row)}:{tag}"
             variants = stable[row["image"]] if tag == version else published(child, optional=True)[1]
             for arch in ARCHES:
-                parent = "" if arch in rebuild else existing[arch][0]
-                _, labels = variants.get(arch, (None, {}))
-                if (parent and not (force and chosen)
-                        and matches(labels, row["recipe"], version, parent, row.get("revision"))):
+                parent = "" if arch in rebuild else existing[arch].digest
+                current = variants.get(arch)
+                if (parent and current and not (force and chosen)
+                        and matches(current.labels, row["recipe"], version, parent, row.get("revision"))):
                     summary(f"Skip `{child}` on {arch} (unchanged recipe and parent)")
                     continue
                 job = dict(row, tag=tag, arch=arch, version=version, base=ref, digest=parent,
@@ -308,9 +323,10 @@ def resolve_sources(jobs):
             row.setdefault("pins", {})[name] = pins[source]
 
 
-def tested_digest(image, tag, arch):
+def tested_image(image, tag, arch):
     path = Path(os.environ["RUNNER_TEMP"]) / "tested" / f"{tag}-{arch}-{image}"
-    return digest(path.read_text().strip())
+    value, size = path.read_text().split()
+    return digest(value), size_mb(size)
 
 
 def prepare(row):
@@ -348,12 +364,12 @@ def prepare(row):
         arch = row["arch"]
         staged = not parent
         if staged:
-            parent = tested_digest("core-" + row["core"], row["tag"], arch)
+            parent, _ = tested_image("core-" + row["core"], row["tag"], arch)
         _, members = published(f"{base.rsplit(':', 1)[0]}@{parent}")
-        current, labels = members.get(arch, (None, {}))
-        if (current != parent
-                or not matches(labels, row["core_recipe"], row["version"], row["upstream"], row.get("core_revision"))
-                or (staged and not row.get("core_revision") and labels.get(OCI + "revision") != os.environ["GITHUB_SHA"])):
+        current = members.get(arch)
+        if (not current or current.digest != parent
+                or not matches(current.labels, row["core_recipe"], row["version"], row["upstream"], row.get("core_revision"))
+                or (staged and not row.get("core_revision") and current.labels.get(OCI + "revision") != os.environ["GITHUB_SHA"])):
             raise ValueError(f"Expected the verified {arch} core for this build: {base}")
     output("digest", parent)
     if row["target"] == "workspace":
@@ -366,10 +382,22 @@ def prepare(row):
 def verify(row, members, version, parents):
     if set(members) != set(ARCHES):
         raise ValueError(f"Incomplete platform set for {row['image']}")
-    for arch, (_, labels) in members.items():
+    for arch, member in members.items():
+        labels = member.labels
         parent = parents[arch] if parents else digest(labels.get(OCI + "base.digest", ""))
         if not matches(labels, row["recipe"], version, parent, row.get("revision")):
             raise ValueError(f"Missing or inconsistent tested image: {row['image']} ({arch})")
+
+
+def catalog_sizes(members):
+    return {arch: member.size_mb for arch, member in members.items()}
+
+
+def legacy_size(repository, member, arch):
+    # A reused platform from before size tracking needs one measurement by immutable digest.
+    ref = f"{repository}@{member.digest}"
+    subprocess.run(["docker", "pull", "--platform", f"linux/{arch}", ref], check=True)
+    return size_mb(subprocess.check_output(["node", "processing/get_image_sizes.js", ref], text=True).strip())
 
 
 def publish(rows, targets, approve=False):
@@ -401,32 +429,39 @@ def publish(rows, targets, approve=False):
                 # Full rebuilds only need the old index to detect new catalog choices.
                 _, current = published(ref, optional=full_build)
                 members.update(current)
-            if managed and set(members) != set(ARCHES):
-                refresh = True
+            previous = catalog_sizes(members)
             for arch in arches:
-                value = tested_digest(name, tag, arch)
+                value, size = tested_image(name, tag, arch)
                 _, part = published(f"{repository}@{value}")
-                actual, labels = part.get(arch, (None, {}))
-                if actual != value or labels.get(OCI + "revision") != row.get("revision", os.environ["GITHUB_SHA"]):
+                current = part.get(arch)
+                revision = row.get("revision", os.environ["GITHUB_SHA"])
+                if not current or current.digest != value or current.labels.get(OCI + "revision") != revision:
                     raise ValueError(f"Unexpected build for {ref} on {arch}")
-                members[arch] = part[arch]
+                members[arch] = current._replace(size_mb=size)
             if row["target"] == "core":
                 parents = upstream(parent_ref(row["core"], version, tag))
-                cores[row["core"]] = {arch: val for arch, (val, _) in members.items()}
+                cores[row["core"]] = {arch: item.digest for arch, item in members.items()}
             elif row["target"] == "workspace":
                 parents = cores[row["core"]]
             else:
                 parents = dict.fromkeys(ARCHES, "")
             verify(row, members, version, parents)
             if arches:
-                pending.append((ref, repository, {arch: members[arch][0] for arch in ARCHES}))
+                sizes = catalog_sizes(members)
+                for arch in ARCHES:
+                    if sizes[arch] is None:
+                        sizes[arch] = legacy_size(repository, members[arch], arch)
+                refresh |= managed and previous != sizes
+                pending.append((ref, repository, {arch: (members[arch].digest, sizes[arch]) for arch in ARCHES}))
 
     for ref, repository, values in pending:
-        subprocess.run([*IMAGETOOLS, "create", "-t", ref,
-                        *(f"{repository}@{value}" for value in values.values())], check=True)
+        command = [*IMAGETOOLS, "create", "-t", ref]
+        for arch, (value, size) in values.items():
+            command.extend(["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"])
+        subprocess.run(command, check=True)
         manifest = json.loads(inspect(ref, "{{json .Manifest}}"))
         if platforms(manifest) != values:
-            raise RuntimeError(f"Platform digest mismatch after publishing {ref}")
+            raise RuntimeError(f"Platform digest or size mismatch after publishing {ref}")
         summary(f"Published `{ref}` at `{digest(manifest['digest'])}`")
     return refresh
 
@@ -444,7 +479,7 @@ def promote_weekly(rows, version):
     source, target = version + "-rolling-daily", version + "-rolling-weekly"
     cores = {}
     previous, updates = [], []
-    added = False
+    refresh = False
     # Validate the entire set before moving any public release tag.
     for row in sorted(rows, key=lambda r: r["target"]):
         if row["target"] == "standalone":
@@ -454,10 +489,9 @@ def promote_weekly(rows, version):
         value, members = published(ref)
         verify(row, members, version, None if row["target"] == "core" else cores[row["core"]])
         if row["target"] == "core":
-            cores[row["core"]] = {arch: val for arch, (val, _) in members.items()}
+            cores[row["core"]] = {arch: item.digest for arch, item in members.items()}
         old, old_members = published(f"{repository}:{target}", optional=True)
-        if set(old_members) != set(members):
-            added = True
+        refresh |= catalog_sizes(old_members) != catalog_sizes(members)
         if old != value:
             if old:
                 previous.append((repository, version + "-previous", digest(old)))
@@ -469,7 +503,7 @@ def promote_weekly(rows, version):
         alias(*change)
     if not updates:
         summary(f"Skip `{target}` (all digests already current)")
-    return added
+    return refresh
 
 
 if __name__ == "__main__":

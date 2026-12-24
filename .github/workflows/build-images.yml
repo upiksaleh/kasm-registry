@@ -11,6 +11,7 @@ on:
       - '.github/workflows/build-images.yml'
       - '.github/workflows/build-image-batch.yml'
       - '.github/scripts/*images*.py'
+      - 'processing/get_image_sizes*.js'
   schedule:
     # 03:15 Asia/Makassar. Sunday's check also promotes the tested daily set.
     - cron: '15 19 * * 0-5'
@@ -56,6 +57,7 @@ jobs:
           fetch-depth: 0
       - name: Test build selection and promotion
         run: |
+          node --test processing/get_image_sizes.test.js
           python3 -B .github/scripts/test_changed_images.py
           python3 -B .github/scripts/test_release_images.py
       - &login
@@ -124,7 +126,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - *login
-      - name: Collect tested digests
+      - name: Collect tested digests and sizes
         if: needs.plan.outputs.targets != '{}'
         uses: actions/download-artifact@v8
         with:

@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 import release_images as release
 
 
+Member = release.Member
 check = TestCase()
 release.summary = Mock()
 version = release.DEFAULT
@@ -27,6 +28,7 @@ amd, arm = release.ARCHES
 base, parent, child, other, new, index = ["sha256:" + c * 64 for c in "123456"]
 sources = {amd: base, arm: other}
 parents = {amd: parent, arm: child}
+sizes = {amd: 3554, arm: 3299}
 
 
 def labels(row, digest, revision="old"):
@@ -40,7 +42,8 @@ def ref(row, tag=daily):
 
 
 def descriptor(arch, value):
-    return {"platform": {"os": "linux", "architecture": arch}, "digest": value}
+    return {"platform": {"os": "linux", "architecture": arch}, "digest": value,
+            "annotations": {release.SIZE_MB: str(sizes.get(arch, 1))}}
 
 
 def config(arch):
@@ -56,9 +59,9 @@ with patch.object(release, "inspect", return_value=json.dumps(manifest)):
     assert release.upstream("core") == parents
 with patch.object(release, "inspect", return_value=json.dumps([manifest, configs])):
     value, members = release.published("core")
-    assert value == index and members[arm] == (child, labels(core, other))
+    assert value == index and members[arm] == Member(child, labels(core, other), sizes[arm])
 with patch.object(release, "inspect", return_value=json.dumps([{"digest": parent}, config(amd)])):
-    assert release.published("legacy") == (parent, {amd: (parent, labels(core, base))})
+    assert release.published("legacy") == (parent, {amd: Member(parent, labels(core, base))})
 with patch.object(release, "inspect", return_value=json.dumps([manifest, {"linux/amd64": config(arm)}])):
     with check.assertRaisesRegex(ValueError, "Unexpected platform"):
         release.published("wrong")
@@ -67,11 +70,14 @@ with patch.object(release, "inspect", return_value=json.dumps({"manifests": [des
         release.upstream("core")
 with check.assertRaisesRegex(ValueError, "Duplicate"):
     release.platforms({"manifests": [descriptor(amd, parent)] * 2})
+with patch.dict(manifest["manifests"][0]["annotations"], {release.SIZE_MB: "0"}):
+    with check.assertRaisesRegex(ValueError, "Invalid uncompressed"):
+        release.platforms(manifest)
 
 state = {
-    ref(core): (index, {a: (parents[a], labels(core, sources[a])) for a in release.ARCHES}),
-    ref(plain): (child, {a: (child, labels(plain, parents[a])) for a in release.ARCHES}),
-    ref(omz): (other, {a: (other, labels(omz, parents[a])) for a in release.ARCHES}),
+    ref(core): (index, {a: Member(parents[a], labels(core, sources[a]), sizes[a]) for a in release.ARCHES}),
+    ref(plain): (child, {a: Member(child, labels(plain, parents[a]), sizes[a]) for a in release.ARCHES}),
+    ref(omz): (other, {a: Member(other, labels(omz, parents[a]), sizes[a]) for a in release.ARCHES}),
 }
 
 
@@ -95,7 +101,7 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
         assert [r["image"] for r in release.plan_channel(rows, version, "daily")] == [omz["image"]] * 2
 
     # An existing single-platform release needs only the missing platform.
-    legacy = {key: (parts[amd][0], {amd: parts[amd]}) for key, (_, parts) in state.items()}
+    legacy = {key: (parts[amd].digest, {amd: parts[amd]}) for key, (_, parts) in state.items()}
     with patch.dict(state, legacy):
         jobs = release.plan_channel(rows, version, "daily")
         assert [(r["image"], r["arch"]) for r in jobs] == [(r["image"], arm) for r in rows]
@@ -113,12 +119,16 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
         record = tested / f"{daily}-{arm}-core-test"
         with check.assertRaises(FileNotFoundError):
             release.prepare(jobs[1])
-        record.write_text(new)
+        for bad in (new, new + " -1", new + " 0", new + " 1.3", new + " 120 MB"):
+            record.write_text(bad)
+            with check.assertRaises(ValueError):
+                release.prepare(jobs[1])
+        record.write_text(f"{new} {sizes[arm]}\n")
         candidate = f"{release.repo(core)}@{new}"
-        state[candidate] = (new, {arm: (new, labels(core, new))})
+        state[candidate] = (new, {arm: Member(new, labels(core, new))})
         with check.assertRaisesRegex(ValueError, "verified arm64 core"):
             release.prepare(jobs[1])
-        state[candidate] = (new, {arm: (new, labels(core, new, "current"))})
+        state[candidate] = (new, {arm: Member(new, labels(core, new, "current"))})
         release.prepare(jobs[1])
         output.assert_any_call("context", f"docker-image://docker.io/{release.repo(core)}@{new}")
         targets = {daily: {core["image"]: [arm], plain["image"]: [arm]}}
@@ -131,29 +141,40 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
                 descriptor(amd, parent), descriptor(arm, new)]})
             assert not release.publish(rows, targets)
             create.assert_called_once_with([*release.IMAGETOOLS, "create", "-t", ref(core),
-                                            f"{release.repo(core)}@{parent}", candidate], check=True)
-            inspect.return_value = json.dumps(manifest)
-            with check.assertRaisesRegex(RuntimeError, "Platform digest mismatch"):
-                release.publish(rows, targets)
+                "--annotation", f"manifest-descriptor[linux/{amd}]:{release.SIZE_MB}={sizes[amd]}",
+                f"{release.repo(core)}@{parent}",
+                "--annotation", f"manifest-descriptor[linux/{arm}]:{release.SIZE_MB}={sizes[arm]}", candidate], check=True)
+            with patch.dict(state[ref(core)][1], {amd: Member(parent, labels(core, base))}), \
+                    patch.object(release, "legacy_size", return_value=sizes[amd]) as measure:
+                assert release.publish(rows, targets)
+                measure.assert_called_once_with(release.repo(core), state[ref(core)][1][amd], amd)
+            wrong_size = descriptor(arm, new)
+            wrong_size["annotations"][release.SIZE_MB] = "1"
+            for bad in (descriptor(arm, child), wrong_size):
+                inspect.return_value = json.dumps({"digest": index, "manifests": [descriptor(amd, parent), bad]})
+                with check.assertRaisesRegex(RuntimeError, "digest or size mismatch"):
+                    release.publish(rows, targets)
         del state[candidate]
 
 
 # Refresh the catalog for new tags and newly supported CPUs, but not for digest changes.
 with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "published", side_effect=read), \
         patch.object(release, "upstream", return_value=sources), patch.object(release.subprocess, "run"), \
-        patch.object(release, "tested_digest", side_effect=lambda _, tag, arch: parents[arch]), \
+        patch.object(release, "tested_image", side_effect=lambda _, tag, arch: (parents[arch], sizes[arch])), \
         patch.object(release, "inspect", return_value=json.dumps(manifest)):
     candidates = {f"{release.repo(core)}@{parents[a]}": (parents[a], {
-        a: (parents[a], labels(core, sources[a], "current"))
+        a: Member(parents[a], labels(core, sources[a], "current"))
     }) for a in release.ARCHES}
     for tag in ("develop", daily):
         with patch.dict(state, candidates, clear=True):
             assert release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})
-            members = {amd: (parent, labels(core, base))}
+            members = {amd: Member(parent, labels(core, base), sizes[amd])}
             state[ref(core, tag)] = (parent, members)
             assert release.publish([core], {tag: {core["image"]: [arm]}})
-            members[arm] = (other, labels(core, other))
+            members[arm] = Member(other, labels(core, other), sizes[arm])
             assert not release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})
+            members[arm] = members[arm]._replace(size_mb=4500)
+            assert release.publish([core], {tag: {core["image"]: [arm]}})
 
 
 def move(repo, name, value):
@@ -163,10 +184,10 @@ def move(repo, name, value):
 with patch.object(release, "published", side_effect=read), \
         patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
         patch.object(release, "alias", side_effect=move) as alias:
-    with patch.dict(state, {ref(omz): (child, {amd: (child, labels(omz, parent))})}):
+    with patch.dict(state, {ref(omz): (child, {amd: Member(child, labels(omz, parent))})}):
         with check.assertRaisesRegex(ValueError, "Incomplete"):
             release.promote_weekly(rows, version)
-    with patch.dict(state, {ref(omz): (child, {a: (child, labels(omz, parent)) for a in release.ARCHES})}):
+    with patch.dict(state, {ref(omz): (child, {a: Member(child, labels(omz, parent)) for a in release.ARCHES})}):
         with check.assertRaisesRegex(ValueError, "inconsistent"):
             release.promote_weekly(rows, version)
     alias.assert_not_called()
@@ -177,10 +198,10 @@ with patch.object(release, "published", side_effect=read), \
     assert not release.promote_weekly(rows, version)
     alias.assert_not_called()
     # The weekly tag already exists, but adding arm64 still requires a Pages refresh.
-    state[ref(core, weekly)] = (parent, {amd: (parent, labels(core, base))})
+    state[ref(core, weekly)] = (parent, {amd: Member(parent, labels(core, base), sizes[amd])})
     assert release.promote_weekly(rows, version)
     assert state[ref(core, version + "-previous")][0] == parent
-    state[ref(omz)] = (new, {a: (new, labels(omz, parents[a])) for a in release.ARCHES})
+    state[ref(omz)] = (new, {a: Member(new, labels(omz, parents[a]), sizes[a]) for a in release.ARCHES})
     assert not release.promote_weekly(rows, version)
     assert read(ref(omz, version + "-previous"))[0] == other
     assert read(ref(omz, "latest"))[0] == new
@@ -234,8 +255,8 @@ stable = {}
 for row in rows:
     value, parts = read(ref(row))
     stable[ref(row, version)] = (value, {
-        arch: (member, {**info, release.CHANNEL: version, release.OCI + "revision": first})
-        for arch, (member, info) in parts.items()
+        arch: member._replace(labels={**member.labels, release.CHANNEL: version, release.OCI + "revision": first})
+        for arch, member in parts.items()
     })
 with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=sources) as source, \
@@ -247,13 +268,15 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
     assert all(job["base"] == ref(core, version) for job in jobs if job["target"] == "workspace")
     # First publication refreshes Pages, and stable never targets a rolling tag.
     candidates = {f"{release.repo(core)}@{parents[a]}": (parents[a], {
-        a: (parents[a], {**labels(core, sources[a], current), release.CHANNEL: version})
+        a: Member(parents[a], {**labels(core, sources[a], current), release.CHANNEL: version})
     }) for a in release.ARCHES}
     targets = {version: {core["image"]: list(release.ARCHES)}}
-    with patch.dict(state, candidates), patch.object(release, "tested_digest", side_effect=lambda _, tag, a: parents[a]), \
+    with patch.dict(state, candidates), patch.object(release, "tested_image", side_effect=lambda _, tag, a: (parents[a], sizes[a])), \
             patch.object(release.subprocess, "run") as create, patch.object(release, "inspect", return_value=json.dumps(manifest)):
         assert release.publish([core], targets)
-        create.assert_called_once_with([*release.IMAGETOOLS, "create", "-t", ref(core, version), *candidates], check=True)
+        create.assert_called_once()
+        command = create.call_args.args[0]
+        assert ref(core, version) in command and set(candidates).issubset(command)
         create.reset_mock()
         source.return_value = {amd: new, arm: other}
         with check.assertRaisesRegex(ValueError, "inconsistent"):
@@ -266,7 +289,7 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         output.assert_any_call("kasm_tag", version + "@" + base)
         output.assert_any_call("snapshot", "19700101T000000Z")
         with patch.dict(state, {f"{release.repo(core)}@{parent}": (parent, stable[ref(core, version)][1])}), \
-                patch.object(release, "tested_digest", return_value=parent):
+                patch.object(release, "tested_image", return_value=(parent, sizes[amd])):
             release.prepare(dict(jobs[-2], core_revision=first, pins={"unreleased": "ignored"}))
             pin = Path("images/features/prompts/oh-my-zsh/version.txt").read_text().strip()
             output.assert_any_call("versions", {"prompts/oh-my-zsh": pin})
@@ -286,7 +309,7 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         assert all(j["revision"] == first for j in jobs)
         assert jobs[0]["digest"] == new and jobs[2]["core_revision"] == first
         source.return_value = sources
-        with patch.dict(state[ref(core, version)][1][amd][1], {release.CHANNEL: daily}):
+        with patch.dict(state[ref(core, version)][1][amd].labels, {release.CHANNEL: daily}):
             with check.assertRaisesRegex(ValueError, "legacy"):
                 release.plan_channel(rows, version, "stable")
             migrated = release.plan_channel(rows, version, "stable", approve=True)
@@ -298,7 +321,7 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         for field, bad, error in [(release.OCI + "source", "other", "owner"),
                                   (release.CHANNEL, daily, "legacy"), (release.RECIPE, "changed", "recipe"),
                                   (release.OCI + "revision", current, "revisions")]:
-            with patch.dict(state[ref(omz, version)][1][arm][1], {field: bad}):
+            with patch.dict(state[ref(omz, version)][1][arm].labels, {field: bad}):
                 with check.assertRaisesRegex(ValueError, error):
                     release.plan_channel(rows, version, "stable")
 

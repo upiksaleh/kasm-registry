@@ -88,7 +88,28 @@ architecture list across all versions of a workspace. Each offered channel must
 support that entire list. A missing tag is omitted. Other lookup errors stop the build.
 
 Run `npm test --prefix processing` to check channel and icon handling offline.
-Run `./build.sh` again when entries, icons or available channels change.
+Run `./build.sh` again when entries, icons, channels or sizes change.
+
+### Image sizes
+
+Kasm uses one `uncompressed_size_mb` estimate per compatibility entry. For
+`codeupid` images the generator reads the published OCI indexes and takes the
+largest measurement across the offered channels and architectures. Tags without
+measurements and third-party images use the estimate in `workspace.json`.
+
+To measure an image already on the Docker host, run the following command.
+
+```sh
+node processing/get_image_sizes.js codeupid/kasm-core-ubuntu-noble:local
+```
+
+The [helper](../processing/get_image_sizes.js) sums the bytes in
+[Docker image history](https://docs.docker.com/reference/cli/docker/image/history/)
+and rounds up once to decimal MB. This excludes the compressed copy kept by
+[containerd](https://docs.docker.com/engine/storage/containerd/#disk-space-usage).
+With multiple image references it prints the largest result. With no arguments
+it fills only zero estimates in workspace files using locally available images.
+It never pulls or removes Docker data.
 
 ## Deploy
 

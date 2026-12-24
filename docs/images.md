@@ -119,9 +119,11 @@ Stable and local builds use
    assigning a tag. The runner pulls that digest for runtime and smoke tests.
    Each workspace uses its tested core for the same architecture. Other branches
    build and test locally on the runner.
-3. After all required jobs pass, CI verifies the tested digests and any reused
-   platforms, then publishes one image index per tag. Failed tests leave existing
-   tags in place. The same pull command works on both architectures.
+3. After testing, each runner records the digest and [uncompressed size](registry.md#image-sizes).
+   CI verifies all platforms and publishes one OCI index per tag. Each platform
+   descriptor carries `io.codeup.kasm.uncompressed-size-mb`. A reused platform
+   keeps its measurement. CI pulls a legacy digest once if its size is missing.
+   Failed tests leave existing tags in place.
 
 Check the platforms on a published tag with
 `docker buildx imagetools inspect codeupid/kasm-core-ubuntu-noble:1.19.0-rolling-weekly`.
@@ -170,10 +172,9 @@ Choose **Actions → Build Kasm images → Run workflow** on the default branch.
 | `release` | Approve current recipes for one exact stable version, such as `1.19.0` |
 | `rebuild` | Force a development build. Specify an image such as `ubuntu-noble-desktop-zsh` or leave blank for all. Rebuilding a core includes its variants |
 
-CI refreshes [GitHub Pages](registry.md#github-pages) when it first publishes a
-stable, weekly, daily or development tag or adds a platform. A digest change alone
-keeps the existing catalog. Self-hosted registries need a new `./build.sh` run
-when the [available channels](registry.md#channel-selection) change. To support
+CI refreshes [GitHub Pages](registry.md#github-pages) when a channel, platform
+or measured size changes. A digest change alone keeps the existing catalog.
+For a self-hosted registry, rerun `./build.sh` after catalog changes. To support
 a new Kasm release, test the upstream tags and runtime before updating
 [`images/versions.json`](../images/versions.json), the core's default tag and catalog entries.
 
