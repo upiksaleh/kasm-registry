@@ -5,6 +5,7 @@ import CreatableSelect from 'react-select/creatable';
 import Select from 'react-select';
 import { useRouter } from 'next/router'
 import allworkspaces from '../../../public/list.json'
+import { applySettings, imageFeatures, readSettings, settingErrors } from '../../lib/codeup-settings'
 
 
 export async function getStaticPaths() {
@@ -60,6 +61,11 @@ export default function New({ workspace }) {
   }
 
   const [combined, setCombined] = useState(defaultState)
+  const [settings, setSettings] = useState({})
+  const image = combined.compatibility?.[selectedVersion.current]?.image ?? combined.name
+  const features = imageFeatures(image)
+  const errors = features ? settingErrors(settings, image) : {}
+  const output = applySettings(combined, settings, image)
 
   const router = useRouter()
   // const { workspace } = router.query
@@ -74,6 +80,7 @@ export default function New({ workspace }) {
       setIcon(null)
       setInlineImage(null)
       setCombined(defaultState)
+      setSettings({})
     }
     else if (workspace && workspace[0]) {
       const { sha, ...workspaceDetails } = allworkspaces.workspaces.find(el => el.friendly_name === atob(workspace[0]))
@@ -104,18 +111,12 @@ export default function New({ workspace }) {
       setInlineImage(`${router.basePath}/icons/${workspaceDetails.image_src}`)
 
       setCombined({
-        ...combined,
+        ...defaultState,
         ...workspaceDetails
       })
+      setSettings(readSettings(workspaceDetails))
     }
   }, [workspace])
-
-  const displayWorkspace = () => {
-    return {
-      ...combined,
-      // categories: JSON.stringify(combined.categories)
-    }
-  }
 
   const customStyles = {
     control: (base, state) => ({
@@ -188,7 +189,7 @@ export default function New({ workspace }) {
     var JSZip = require("jszip");
     const zip = new JSZip()
     const folder = zip.folder(combined.friendly_name)
-    folder.file('workspace.json', JSON.stringify(combined, null, 2))
+    folder.file('workspace.json', JSON.stringify(output, null, 2))
     if (icon) {
       folder.file(combined.image_src, icon.file)
     }
@@ -229,6 +230,34 @@ export default function New({ workspace }) {
     }
 
     setCombined(updateWorkspace)
+  }
+
+  const updateSetting = (key, value) => setSettings({ ...settings, [key]: value })
+
+  const settingInput = (key, label, help, type = 'text') => (
+    <>
+      <label htmlFor={key} className='mb-2 font-medium'>{label}</label>
+      <input id={key} type={type} value={settings[key] || ''} onChange={(event) => updateSetting(key, event.target.value)} aria-invalid={Boolean(errors[key])} aria-describedby={key + '_help'} className={'mb-2 p-2 rounded-lg bg-slate-100 border border-solid ' + (errors[key] ? 'border-red-700' : 'border-slate-400')} />
+      <p id={key + '_help'} className={'mb-6 ' + (errors[key] ? 'text-red-800' : 'opacity-70')}>{errors[key] || help}</p>
+    </>
+  )
+
+  const settingSelect = (key, label, help, choices) => {
+    const items = [{ value: '', label: 'Image default' }, ...choices]
+    return (
+      <>
+        <label htmlFor={key} className='mb-2 font-medium'>{label}</label>
+        <Select
+          instanceId={key}
+          inputId={key}
+          options={items}
+          onChange={(item) => updateSetting(key, item.value)}
+          styles={customStyles}
+          value={items.find(item => item.value === (settings[key] || '')) || items[0]}
+        />
+        <p className='mb-6 mt-2 opacity-70'>{help}</p>
+      </>
+    )
   }
 
   const options = [
@@ -283,7 +312,7 @@ export default function New({ workspace }) {
 
             <label className='mb-2 font-medium'>Docker Image</label>
             <input ref={name} name="name" onChange={handleChange} className='mb-2 p-2 rounded-lg bg-slate-100 border border-solid border-slate-400' />
-            <p className='mb-6 opacity-70'>Enter the Docker image and tag, such as <code className='text-xs p-1 px-2 rounded bg-white/40'>kasmweb/filezilla:develop</code></p>
+            <p className='mb-6 opacity-70'>Enter the Docker image and tag, such as <code className='text-xs p-1 px-2 rounded bg-white/40'>kasmweb/filezilla:develop</code>. Images under <code>codeupid/kasm-</code> show more settings below.</p>
 
             <label className='mb-2 font-medium'>Architecture</label>
             <Select
@@ -300,12 +329,34 @@ export default function New({ workspace }) {
             />
             <p className='mb-6 mt-2 opacity-70'>Select the architectures supported by the image.</p>
 
+            {features && (
+              <>
+                <h2 className='text-lg font-medium mt-4 mb-2'>Session Defaults</h2>
+                <p className='mb-6 opacity-70'>
+                  These values are saved under <code>run_config</code> and apply to every user. Blank fields keep the image default.
+                  {combined.launch_config && ' Users can change them in the launch form when they start a session, except sudo access.'}
+                </p>
+                {settingInput('CODEUP_USERNAME', 'Linux Username', <>Enter a name, or <code>auto</code> to use each person&apos;s Kasm username.</>)}
+                {settingSelect('CODEUP_SHELL', 'Shell', 'Choose from the shells installed in this image.', [
+                  { value: 'auto', label: 'Automatic' },
+                  ...features.shells.map(shell => ({ value: shell, label: shell[0].toUpperCase() + shell.slice(1) }))
+                ])}
+                {features.themes && settingInput('CODEUP_OMZ_THEME', 'Oh My Zsh Theme', <>Enter a bundled theme, such as <code>robbyrussell</code>.</>)}
+                {settingSelect('CODEUP_SUDO', 'Sudo Access', 'Allow passwordless root access inside the container only for trusted users.', [
+                  { value: 'false', label: 'Disabled' },
+                  { value: 'true', label: 'Enabled' }
+                ])}
+                {settingInput('CODEUP_GIT_NAME', 'Git Name', 'Leave blank unless every user shares one Git identity.')}
+                {settingInput('CODEUP_GIT_EMAIL', 'Git Email', 'This address is public if you publish the registry.', 'email')}
+              </>
+            )}
+
           </div>
         </div>
         <div className='w-full lg:w-1/2 p-16 bg-slate-100'>
           <Workspace workspace={combined} icon={icon} inlineImage={inlineImage} />
-          <pre className='my-8 overflow-y-auto text-xs'>{JSON.stringify(displayWorkspace(), null, 2)}</pre>
-          <button onClick={downloadZip} className='p-4 relative z-10 px-5 bg-brand border-t border-white/20 border-solid hover:bg-charcoal transition m-2 rounded items-center text-white/70 flex cursor-pointer'>Download</button>
+          <pre className='my-8 overflow-y-auto text-xs'>{JSON.stringify(output, null, 2)}</pre>
+          <button onClick={downloadZip} disabled={Object.keys(errors).length > 0} className='p-4 relative z-10 px-5 bg-brand border-t border-white/20 border-solid hover:bg-charcoal transition m-2 rounded items-center text-white/70 flex cursor-pointer disabled:opacity-50 disabled:pointer-events-none'>Download</button>
         </div>
       </div>
     </div>
