@@ -396,3 +396,45 @@ with TemporaryDirectory() as tmp:
     env["FEATURE_VERSIONS"] = json.dumps({"tools/example": "bad"})
     invalid = subprocess.run([*args, Path(tmp) / "invalid"], env=env, capture_output=True)
     assert invalid.returncode != 0 and b"Invalid archive pin" in invalid.stderr
+
+# A stable build restores its released recipe after the current scripts have loaded their own copy.
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    shutil.copytree("images", root / "images")
+    git = ["git", "-C", tmp, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+
+    def commit():
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-qm", "Fixture"], check=True)
+        return subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+
+    subprocess.run([*git, "init", "-q"], check=True)
+    resolver = root / "images/resolve_features.py"
+    versions = root / "images/versions.json"
+    latest = resolver.read_text(), versions.read_text()
+    resolver.write_text("raise ImportError('An older resolver')\n")
+    versions.write_text("{}\n")
+    released = commit()
+    resolver.write_text(latest[0])
+    versions.write_text(latest[1])
+    (root / "images/common/added-later.sh").touch()
+    head = commit()
+    # Load the resolver from the fixture, as CI loads it from its own checkout.
+    scripts = root / ".github/scripts"
+    shutil.copytree(Path(release.__file__).parent, scripts)
+    env = dict(os.environ, GITHUB_SHA=head, GITHUB_OUTPUT=str(root / "output"), PUBLISH="false")
+    env.pop("GITHUB_STEP_SUMMARY", None)
+    recipe = subprocess.check_output([sys.executable, "-B", "-c", (
+        "import sys; sys.path.insert(0, '.github/scripts'); from release_images import released_recipes; "
+        f"print(released_recipes('{released}')['core-ubuntu-noble']['recipe'])")], cwd=tmp, env=env, text=True).strip()
+    job = dict(image="core-ubuntu-noble", target="core", core="ubuntu-noble", tag=version, version=version,
+               arch=amd, revision=released, recipe=recipe)
+    prepare = [sys.executable, "-B", str(scripts / "release_images.py"), "prepare"]
+    subprocess.run(prepare, check=True, cwd=tmp, env=dict(env, JOB=json.dumps(job)), capture_output=True)
+    assert resolver.read_text().startswith("raise ImportError") and versions.read_text() == "{}\n"
+    assert not (root / "images/common/added-later.sh").exists()
+    # A retry starts from a new checkout. Unknown revisions never reach the build.
+    subprocess.run([*git, "reset", "-q", "--hard"], check=True)
+    untrusted = subprocess.run(prepare, cwd=tmp, env=dict(env, JOB=json.dumps(dict(job, revision="HEAD~1"))),
+                               capture_output=True, text=True)
+    assert untrusted.returncode and "Untrusted stable recipe" in untrusted.stderr

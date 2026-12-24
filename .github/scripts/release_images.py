@@ -141,12 +141,16 @@ def parent_ref(core, version, tag):
     return f"kasmweb/core-{core}:{tag}"
 
 
-@lru_cache(maxsize=None)
-def released_recipes(revision):
-    """Read only recipe files from the default branch's history. Keep CI code current."""
+def check_revision(revision):
     if (not re.fullmatch(r"[0-9a-f]{40}", revision)
             or git("merge-base", revision, "HEAD").decode().strip() != revision):
         raise ValueError(f"Untrusted stable recipe revision: {revision!r}")
+
+
+@lru_cache(maxsize=None)
+def released_recipes(revision):
+    """Read only recipe files from the default branch's history. Keep CI code current."""
+    check_revision(revision)
     with TemporaryDirectory() as folder:
         subprocess.run(["tar", "-x", "-C", folder], input=git("archive", revision, "images"), check=True)
         rows = select_images(revision=revision, root=Path(folder) / "images")
@@ -330,6 +334,10 @@ def tested_image(image, tag, arch):
 
 
 def prepare(row):
+    if row.get("revision", os.environ["GITHUB_SHA"]) != os.environ["GITHUB_SHA"]:
+        # The current resolver and versions are already loaded. An older copy may not suit these scripts.
+        check_revision(row["revision"])
+        git("restore", "--source=" + row["revision"], "--worktree", "--", "images/")
     title, description = image_metadata(row)
     output("title", title)
     output("description", description)

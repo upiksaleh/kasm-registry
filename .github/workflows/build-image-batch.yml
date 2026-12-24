@@ -30,13 +30,6 @@ jobs:
         with:
           fetch-depth: ${{ matrix.revision && '0' || '1' }}
           persist-credentials: false
-      - name: Restore the released image recipes
-        if: matrix.revision && matrix.revision != github.sha
-        env:
-          REVISION: ${{ matrix.revision }}
-        run: |
-          git merge-base --is-ancestor "$REVISION" HEAD
-          git restore --source="$REVISION" --worktree -- images/
       - name: Log in to Docker Hub
         if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
@@ -50,6 +43,7 @@ jobs:
         with:
           name: tested-${{ matrix.tag }}-${{ matrix.arch }}-core-${{ matrix.core }}
           path: ${{ runner.temp }}/tested
+      # Stable builds also restore the released images/ here, for the build and tests below.
       - id: prepare
         env:
           JOB: ${{ toJSON(matrix) }}
