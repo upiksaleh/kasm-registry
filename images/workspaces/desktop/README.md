@@ -68,11 +68,12 @@ then Fish, then Bash. Set `CODEUP_SHELL` to
 `bash`, `zsh` or `fish` to request a specific installed shell. An unavailable
 explicit choice stops startup.
 The following Docker Run Config Override selects a bundled Oh My Zsh theme
-on the `zsh-omz` image. The theme also applies when you start Zsh manually
+on the `zsh-omz` image. The initializer [needs root](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#configure-a-session). The theme also applies when you start Zsh manually
 from Bash. The plain variant ignores `CODEUP_OMZ_THEME`.
 
 ```json
 {
+  "user": "root",
   "environment": {
     "CODEUP_OMZ_THEME": "agnoster"
   }
