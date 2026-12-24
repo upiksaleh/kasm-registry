@@ -55,5 +55,7 @@ See the [image guide](docs/images.md) for variants, tests and Docker Hub setup.
 
 ### Release channels
 
-The registry defaults to `1.19.0-rolling-weekly` for Ubuntu desktops.
+In **Workspace Registry**, refresh the registry and select a
+[channel](docs/registry.md#channel-selection) before installing a workspace.
+The default is `1.19.0-rolling-weekly`.
 [Compare tags and rollback options](docs/images.md#release-channels).

@@ -129,13 +129,31 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
             targets = {daily: {core["image"]: [arm]}}
             inspect.return_value = json.dumps({"digest": index, "manifests": [
                 descriptor(amd, parent), descriptor(arm, new)]})
-            release.publish(rows, targets)
+            assert not release.publish(rows, targets)
             create.assert_called_once_with([*release.IMAGETOOLS, "create", "-t", ref(core),
                                             f"{release.repo(core)}@{parent}", candidate], check=True)
             inspect.return_value = json.dumps(manifest)
             with check.assertRaisesRegex(RuntimeError, "Platform digest mismatch"):
                 release.publish(rows, targets)
         del state[candidate]
+
+
+# Refresh the catalog for new tags and newly supported CPUs, but not for digest changes.
+with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "published", side_effect=read), \
+        patch.object(release, "upstream", return_value=sources), patch.object(release.subprocess, "run"), \
+        patch.object(release, "tested_digest", side_effect=lambda _, tag, arch: parents[arch]), \
+        patch.object(release, "inspect", return_value=json.dumps(manifest)):
+    candidates = {f"{release.repo(core)}@{parents[a]}": (parents[a], {
+        a: (parents[a], labels(core, sources[a], "current"))
+    }) for a in release.ARCHES}
+    for tag in ("develop", daily):
+        with patch.dict(state, candidates, clear=True):
+            assert release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})
+            members = {amd: (parent, labels(core, base))}
+            state[ref(core, tag)] = (parent, members)
+            assert release.publish([core], {tag: {core["image"]: [arm]}})
+            members[arm] = (other, labels(core, other))
+            assert not release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})
 
 
 def move(repo, name, value):

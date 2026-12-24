@@ -170,8 +170,10 @@ Choose **Actions → Build Kasm images → Run workflow** on the default branch.
 | `release` | Approve current recipes for one exact stable version, such as `1.19.0` |
 | `rebuild` | Force a development build. Specify an image such as `ubuntu-noble-desktop-zsh` or leave blank for all. Rebuilding a core includes its variants |
 
-Adding a weekly or stable tag or changing its platforms refreshes [GitHub Pages](registry.md#github-pages).
-For a self-hosted registry, rerun `./build.sh` after those changes. To support
+CI refreshes [GitHub Pages](registry.md#github-pages) when it first publishes a
+stable, weekly, daily or development tag or adds a platform. A digest change alone
+keeps the existing catalog. Self-hosted registries need a new `./build.sh` run
+when the [available channels](registry.md#channel-selection) change. To support
 a new Kasm release, test the upstream tags and runtime before updating
 [`images/versions.json`](../images/versions.json), the core's default tag and catalog entries.
 

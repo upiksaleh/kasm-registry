@@ -17,21 +17,42 @@
     {
       "version": "1.16.x",
       "image": "kasmweb/firefox:1.16.1",
+      "available_tags": [
+        "1.16.1",
+        "1.16.1-rolling-weekly",
+        "1.16.1-rolling-daily"
+      ],
       "uncompressed_size_mb": 2680
     },
     {
       "version": "1.17.0",
       "image": "kasmweb/firefox:1.17.0",
+      "available_tags": [
+        "1.17.0",
+        "1.17.0-rolling-weekly",
+        "1.17.0-rolling-daily"
+      ],
       "uncompressed_size_mb": 2967
     },
     {
       "version": "1.18.x",
       "image": "kasmweb/firefox:1.18.0",
+      "available_tags": [
+        "1.18.0",
+        "1.18.0-rolling-weekly",
+        "1.18.0-rolling-daily"
+      ],
       "uncompressed_size_mb": 2967
     },
     {
       "version": "1.19.x",
       "image": "kasmweb/firefox:1.19.0",
+      "available_tags": [
+        "1.19.0",
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
       "uncompressed_size_mb": 1335
     }
   ]

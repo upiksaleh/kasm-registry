@@ -71,14 +71,21 @@ hash. Everything in `public/` is downloadable. Keep credentials out of metadata 
 
 ### Channel selection
 
-The [channel filter](../processing/channels.js) checks each desktop's weekly
-image on Docker Hub. The catalog lists the declared Linux architectures present
-in every available weekly version. Kasm uses one architecture list per workspace,
-so the filter offers daily and stable tags only when they support that whole list.
+In **Workspaces → Workspace Registry**, refresh the registry. Choose a default
+channel for the registry or select one on a workspace before installation.
+For [installed workspaces](https://docs.kasm.com/docs/1.19.0/how-to/workspaces-sessions/container-workspace/workspaces#containers),
+edit **Docker Image** to change the tag. Refreshing the registry preserves existing installations.
 
-An amd64-only weekly image stays visible on amd64 during migration. A missing
-weekly image hides that version. Other lookup errors stop the build.
-Firefox keeps its own architecture and version settings.
+For each Kasm version, set [`available_tags`](https://docs.kasm.com/docs/1.19.0/how-to/workspaces-sessions/container-workspace/workspace-registry#schema)
+in `workspace.json`. The registry defaults to weekly. Stable, weekly and daily
+use versioned tags. Only the [default Kasm version](../images/versions.json)
+offers `develop`. The `latest` and `-previous` aliases stay on Docker Hub.
+
+The [channel filter](../processing/channels.js) checks Docker Hub at build time.
+The tag in `image` determines whether a version appears and which Linux architectures
+it supports. Ubuntu desktops use weekly and Firefox uses stable. Kasm shares one
+architecture list across all versions of a workspace. Each offered channel must
+support that entire list. A missing tag is omitted. Other lookup errors stop the build.
 
 Run `npm test --prefix processing` to check channel and icon handling offline.
 Run `./build.sh` again when entries, icons or available channels change.

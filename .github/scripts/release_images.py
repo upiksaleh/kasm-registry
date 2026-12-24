@@ -393,12 +393,16 @@ def publish(rows, targets, approve=False):
             repository = repo(row)
             ref = f"{repository}:{tag}"
             members = {}
+            full_build = set(arches) == set(ARCHES)
+            managed = row["target"] != "standalone"
             if tag == version:
                 members.update(stable[name])
-                refresh |= set(members) != set(ARCHES)
-            elif set(arches) != set(ARCHES):
-                _, current = published(ref)
+            elif not full_build or (managed and not refresh):
+                # Full rebuilds only need the old index to detect new catalog choices.
+                _, current = published(ref, optional=full_build)
                 members.update(current)
+            if managed and set(members) != set(ARCHES):
+                refresh = True
             for arch in arches:
                 value = tested_digest(name, tag, arch)
                 _, part = published(f"{repository}@{value}")

@@ -28,7 +28,7 @@ async function build() {
     names.add(name)
     const workspace = await publishedWorkspace(definition)
     if (!workspace) {
-      console.log(name + ' skipped until the weekly image is public')
+      console.log(name + ' skipped because no compatible image is available')
       continue
     }
 
