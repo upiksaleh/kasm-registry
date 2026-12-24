@@ -20,3 +20,17 @@ if docker run --rm --network none --entrypoint /opt/codeup-kasm/bin/codeup-init 
     echo "Unexpectedly accepted invalid theme" >&2
     exit 1
 fi
+
+# Users can pick an installed theme and shell in the launch form.
+answers=$(mktemp)
+trap 'rm -f "$answers"' EXIT
+chmod 644 "$answers"
+echo '{"CODEUP_OMZ_THEME": "bira", "CODEUP_SHELL": "bash"}' > "$answers"
+profile -v "$answers:/dockerstartup/codeup_launch_form.json:ro" -e CODEUP_OMZ_THEME=agnoster <<'CHECK'
+[[ $SHELL == /bin/bash && $CODEUP_OMZ_THEME == bira ]]
+zsh -ic '[[ $ZSH_THEME == bira ]]'
+CHECK
+echo '{"CODEUP_OMZ_THEME": "../../etc/passwd", "CODEUP_SHELL": "fish"}' > "$answers"
+profile -v "$answers:/dockerstartup/codeup_launch_form.json:ro" -e CODEUP_OMZ_THEME=agnoster <<'CHECK'
+[[ $SHELL == /usr/bin/zsh && $CODEUP_OMZ_THEME == agnoster ]]
+CHECK

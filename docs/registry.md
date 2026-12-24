@@ -69,6 +69,25 @@ The [generator](../processing/processjson.js) copies the original icon and remov
 `icon` from the exported entry. Shared icon changes update each affected workspace
 hash. Everything in `public/` is downloadable. Keep credentials out of metadata and URLs.
 
+### Session settings
+
+Open a CodeUP image on the site's **New** page to set its `CODEUP_*` defaults. The
+page writes them to `run_config.environment` in the downloaded `workspace.json` and
+keeps other `run_config` values. It offers only the shells and themes in the image.
+Values in a published catalog are public.
+
+The Ubuntu entries also carry a `launch_config` with the
+[form users see](../images/core/ubuntu-noble/README.md#launch-form) when they start a
+session. Kasm's own registry publishes `launch_config` for its VPN desktops. The
+[registry schema](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-registry)
+does not list the field, so check **Launch Config** after installing a workspace.
+If it is empty, paste the `launch_config` object from that entry's `workspace.json`.
+Do the same for workspaces installed before the form was added.
+
+Images built before the form was added ignore the answers. After changing the form
+reader, publish the [channels](images.md#release-channels) you offer. Keep the form
+in step with the image, because `npm test --prefix processing` checks both.
+
 ### Channel selection
 
 In **Workspaces → Workspace Registry**, refresh the registry. Choose a default

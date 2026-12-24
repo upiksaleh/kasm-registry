@@ -10,6 +10,7 @@ RUN --mount=type=bind,source=common/configure-xfce.py,target=/tmp/configure-xfce
     python3 /tmp/configure-xfce.py && \
     printf '%s\n' 'PS1="\u:\w$ "' >> /home/kasm-default-profile/.bashrc
 COPY --chmod=755 common/entrypoint.sh /opt/codeup-kasm/bin/codeup-init
+COPY --chmod=644 common/launch-form.py /opt/codeup-kasm/bin/launch-form.py
 
 ENV HOME=/home/kasm-user \
     CODEUP_USERNAME=kasm-user \

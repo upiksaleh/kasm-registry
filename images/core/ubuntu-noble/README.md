@@ -46,6 +46,7 @@ Start a new session after changing the settings.
 | `CODEUP_SHELL` | `bash` | Sets the login shell and session `SHELL`. The core defaults to Bash. `auto` tries Zsh, Fish and Bash in that order. Explicitly requesting an unavailable shell stops startup. |
 | `CODEUP_SUDO` | `false` | Set to `true` only for trusted users. It grants passwordless root access inside the container. |
 | `CODEUP_GIT_NAME`, `CODEUP_GIT_EMAIL` | Unset | Container-wide Git defaults. Existing user and repository settings take precedence. |
+| `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
 
 With `CODEUP_USERNAME=auto`, the entrypoint reads `KASM_USER` at startup.
@@ -53,6 +54,32 @@ It drops the domain, lowercases the local part, and replaces unsupported
 characters with underscores. For example, `Dev.User@example.com` becomes
 `dev_user`. Missing identity, invalid names, and account conflicts stop
 startup. Use a fixed name for staged sessions where assignment happens later.
+
+## Launch form
+
+The CodeUP registry entries include a [Kasm launch form](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form).
+Users can choose a Linux username, Git name and Git email before a session starts.
+The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme.
+Blank fields and **Workspace default** keep the values from Docker Run Config Override.
+
+Kasm saves the answers in `/dockerstartup/codeup_launch_form.json`. The initializer
+reads only these five keys and checks them like the variables above.
+
+- `CODEUP_USERNAME`
+- `CODEUP_SHELL`
+- `CODEUP_OMZ_THEME`
+- `CODEUP_GIT_NAME`
+- `CODEUP_GIT_EMAIL`
+
+`CODEUP_SUDO` stays with the administrator. Other keys are ignored. The form also
+rejects names that appear in a sudo rule, such as `admin`. A rejected answer is
+logged and the workspace value is used. Without the file, or with a damaged one,
+the session starts with the workspace settings.
+
+If answers never apply, check the container log for `codeup-init`. When it shows no
+message about the form, the file may arrive after startup. Set `CODEUP_FORM_WAIT`
+to `10` to wait for it. To fix the settings for all users, clear **Launch Config**
+in the workspace.
 
 ## Session and profile behavior
 
