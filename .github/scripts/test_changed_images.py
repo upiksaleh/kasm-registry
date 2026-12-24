@@ -131,15 +131,16 @@ with TemporaryDirectory() as repo:
     built = revision()
     git("update-ref", "HEAD", built)
     recipes = {r["image"]: r["recipe"] for r in select_images()}
-    assert can_promote(target, built, built)
+    assert can_promote({target}, built, built)
     (workspace / "README.md").write_text("Documentation only\n")
     plain.write_text("shells/fish\n")
     unrelated = revision(built)
     git("update-ref", "HEAD", unrelated)
     changed_recipes = {r["image"] for r in select_images() if recipes[r["image"]] != r["recipe"]}
     assert changed_recipes == {children[0]["image"]}
-    assert can_promote(target, built, unrelated)
-    assert not can_promote(children[0]["image"], built, unrelated)
+    assert can_promote({target}, built, unrelated)
+    assert not can_promote(None, built, unrelated)
+    assert not can_promote({target, children[0]["image"]}, built, unrelated)
     plain.write_text("shells/zsh\n")
     original = zsh.read_text()
     zsh.write_text(original + "# New shell\n")
@@ -149,13 +150,13 @@ with TemporaryDirectory() as repo:
     assert changed_recipes == {children[0]["image"], target}
     zsh.write_text(original)
     reverted = revision(newer)
-    assert not can_promote(target, built, newer)
-    assert not can_promote(target, built, reverted)
-    assert not can_promote(target, reverted, built)
+    assert not can_promote({target}, built, newer)
+    assert not can_promote({target}, built, reverted)
+    assert not can_promote({target}, reverted, built)
     omz.unlink()
     removed = revision(built)
     omz.write_text("prompts/oh-my-zsh\n")
-    assert not can_promote(target, built, removed)
+    assert not can_promote({target}, built, removed)
 
     before = snapshot()
     plain.write_text("shells/zsh\nshells/fish\n")

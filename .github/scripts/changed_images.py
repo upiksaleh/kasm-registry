@@ -36,9 +36,9 @@ def superseded(built, tip):
     return {row["image"] for row in select_images(paths)}
 
 
-def can_promote(image, built, tip):
+def can_promote(images, built, tip):
     newer = superseded(built, tip)
-    return newer is not None and image not in newer
+    return newer is not None and (not newer if images is None else newer.isdisjoint(images))
 
 
 def discover_images():

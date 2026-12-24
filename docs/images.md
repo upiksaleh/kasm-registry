@@ -1,6 +1,6 @@
 # Building and publishing images
 
-Ubuntu Noble desktops inherit XFCE from the core and target Kasm 1.19 on Linux amd64.
+Ubuntu Noble desktops inherit XFCE from the core and target Kasm 1.19 on Linux amd64 and arm64.
 See [account settings](../images/core/ubuntu-noble/README.md#configure-a-session) and
 [shell configuration](../images/workspaces/desktop/README.md#configure-kasm) for runtime options.
 
@@ -14,7 +14,7 @@ See [account settings](../images/core/ubuntu-noble/README.md#configure-a-session
 
 Run these commands from the repository root with Docker Buildx, Python 3.9+
 and OpenSSL. [Bake](../images/docker-bake.hcl) builds from the local checkout
-and tags each image `:local`. The core can stay local throughout testing.
+and tags each image `:local` for the Docker host's architecture.
 
 ```sh
 docker buildx bake -f images/docker-bake.hcl --load core
@@ -98,19 +98,27 @@ The [selector](../.github/scripts/changed_images.py) excludes top-level README
 files in core, workspace, common and feature directories. Nested assets count
 as build inputs. Standalone images use `images/<name>/Dockerfile`.
 
-On the default branch the [planner](../.github/scripts/release_images.py)
-compares source, version, recipe files and parent digest with each published
-image. A changed core builds and passes tests first. Its workspaces then build
-in parallel against that digest. Other branches test against the local checkout.
-
-At **03:15 Asia/Makassar** daily, CI checks upstream Linux amd64 digests and
-retries missing images. Unchanged inputs skip builds. Package updates alone
-do not trigger a build. Daily jobs refresh installation layers. CI resolves
-each selected GitHub archive once per repository and branch. Local builds use
+At **03:15 Asia/Makassar** daily, the [planner](../.github/scripts/release_images.py)
+checks the source, version, recipe and parent digest separately for each platform.
+An ARM64 parent change rebuilds only the ARM64 core and its descendants. Missing
+platforms are built independently. Package updates alone do not trigger builds.
+CI resolves each selected GitHub archive once per run. Local builds use
 [checked-in versions](../images/workspaces/desktop/README.md#oh-my-zsh-builds).
 
-Build and overview jobs run in batches of up to 256, with four jobs at a time.
-Image runs queue by branch and check for newer changes before publishing.
+## Multi-platform publishing
+
+1. [Native runners](../.github/workflows/build-image-batch.yml) build Linux amd64
+   on `ubuntu-24.04` and arm64 on `ubuntu-24.04-arm`, with separate caches.
+2. On the default branch, Buildx uploads each manifest **by digest** without
+   assigning a tag. The runner pulls that digest for runtime and smoke tests.
+   Each workspace uses its tested core for the same architecture. Other branches
+   build and test locally on the runner.
+3. After all required jobs pass, CI verifies the tested digests and any reused
+   platforms, then publishes one image index per tag. Failed tests leave existing
+   tags in place. The same pull command works on both architectures.
+
+Check the platforms on a published tag with
+`docker buildx imagetools inspect codeupid/kasm-core-ubuntu-noble:1.19.0-rolling-weekly`.
 
 ## Release channels
 
@@ -123,7 +131,7 @@ Image runs queue by branch and check for newer changes before publishing.
 | `1.19.0-previous` | The preceding weekly digest for each changed repository |
 | `1.19.0` | Manual promotion of weekly. A different existing digest blocks the release |
 
-Promotion reuses tested manifests. A failed image blocks the release. For a
+Promotion verifies both architectures and reuses the entire tested index. For a
 repeatable deployment, pin the digest from the job summary. To roll back,
 check that the versioned `previous` tag exists in the affected repository.
 CI records the commit in image labels and creates no per-run SHA tags.
@@ -140,8 +148,8 @@ Choose **Actions → Build Kasm images → Run workflow** on the default branch.
 | `release` | Promote weekly to a specific version. An exact version such as `1.19.0` is required |
 | `rebuild` | Force a development build. Specify an image such as `ubuntu-noble-desktop-zsh` or leave blank for all. Rebuilding a core includes its variants |
 
-First publication of a weekly or stable tag refreshes [GitHub Pages](registry.md#github-pages).
-For a self-hosted registry, rerun `./build.sh` when adding a channel. To support
+Adding a weekly or stable tag or changing its platforms refreshes [GitHub Pages](registry.md#github-pages).
+For a self-hosted registry, rerun `./build.sh` after those changes. To support
 a new Kasm release, test the upstream tags and runtime before updating
 [`images/versions.json`](../images/versions.json), the core's default tag and catalog entries.
 

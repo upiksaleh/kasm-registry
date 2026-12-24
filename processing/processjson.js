@@ -3,7 +3,7 @@ const path = require('node:path')
 const glob = require('glob')
 const { hashElement } = require('folder-hash')
 const { createHash } = require('node:crypto')
-const { defaultChannel, publishedChannels } = require('./channels')
+const { defaultChannel, publishedWorkspace } = require('./channels')
 const { readIcon } = require('./icons')
 const { env } = require('../site/next.config.js')
 
@@ -17,18 +17,17 @@ async function build() {
 
   for (const file of glob.sync('workspaces/*/workspace.json').sort()) {
     const folder = path.dirname(file)
-    const workspace = JSON.parse(fs.readFileSync(file))
-    const { image_src: filename, friendly_name: name } = workspace
+    const definition = JSON.parse(fs.readFileSync(file))
+    const { image_src: filename, friendly_name: name } = definition
     if (filenames.has(filename) || names.has(name)) {
       throw new Error(`Duplicate workspace name or icon in ${file}`)
     }
-    const image = readIcon(folder, workspace)
-    delete workspace.icon
+    const image = readIcon(folder, definition)
+    delete definition.icon
     filenames.add(filename)
     names.add(name)
-    const compatibility = await Promise.all(workspace.compatibility.map(item => publishedChannels(item)))
-    workspace.compatibility = compatibility.filter(Boolean)
-    if (!workspace.compatibility.length) {
+    const workspace = await publishedWorkspace(definition)
+    if (!workspace) {
       console.log(name + ' skipped until the weekly image is public')
       continue
     }
@@ -36,7 +35,7 @@ async function build() {
     const hash = await hashElement(folder, { algo: 'sha1', encoding: 'hex' })
     // Shared artwork and available tags can change independently of this folder.
     workspace.sha = createHash('sha1').update(hash.hash).update(image)
-      .update(JSON.stringify(workspace.compatibility)).digest('hex')
+      .update(JSON.stringify(workspace.compatibility)).update(JSON.stringify(workspace.architecture)).digest('hex')
     for (const entry of workspace.compatibility) {
       for (const tag of entry.available_tags || []) channels.add(tag)
       versions.add(entry.version)

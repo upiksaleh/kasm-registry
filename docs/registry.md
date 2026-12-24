@@ -71,10 +71,14 @@ hash. Everything in `public/` is downloadable. Keep credentials out of metadata 
 
 ### Channel selection
 
-The [channel filter](../processing/channels.js) checks public Docker Hub tags
-for each CodeUP desktop during the build. It requires a Linux amd64 weekly image
-and lists daily and stable tags only when available. A missing repository hides
-the entry. Other lookup errors stop the build. Firefox uses its declared tags.
+The [channel filter](../processing/channels.js) checks each desktop's weekly
+image on Docker Hub. The catalog lists the declared Linux architectures present
+in every available weekly version. Kasm uses one architecture list per workspace,
+so the filter offers daily and stable tags only when they support that whole list.
+
+An amd64-only weekly image stays visible on amd64 during migration. A missing
+weekly image hides that version. Other lookup errors stop the build.
+Firefox keeps its own architecture and version settings.
 
 Run `npm test --prefix processing` to check channel and icon handling offline.
 Run `./build.sh` again when entries, icons or available channels change.

@@ -29,6 +29,9 @@ versions = set()
 channels = set()
 for workspace in catalog["workspaces"]:
     assert len(workspace["sha"]) == 40
+    architectures = workspace["architecture"]
+    assert architectures and set(architectures) <= {"amd64", "arm64"}
+    assert len(architectures) == len(set(architectures))
     assert fetch("1.1/icons/" + workspace["image_src"])
     versions.update(item["version"] for item in workspace["compatibility"])
     for entry in workspace["compatibility"]:

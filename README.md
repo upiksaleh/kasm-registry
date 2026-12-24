@@ -11,15 +11,16 @@ https://upiksaleh.github.io/kasm-registry/
 
 ## Workspaces
 
-| Workspace | Kasm | Platform |
+| Workspace | Kasm | Target platforms |
 | --- | --- | --- |
 | Firefox | 1.16.x, 1.17.0, 1.18.x, 1.19.x | amd64, arm64 |
-| Ubuntu Noble (Minimal) | 1.19.x | amd64 |
-| Ubuntu Noble (Zsh) | 1.19.x | amd64 |
-| Ubuntu Noble (Oh My Zsh) | 1.19.x | amd64 |
+| Ubuntu Noble (Minimal) | 1.19.x | amd64, arm64 |
+| Ubuntu Noble (Zsh) | 1.19.x | amd64, arm64 |
+| Ubuntu Noble (Oh My Zsh) | 1.19.x | amd64, arm64 |
 
 All Ubuntu desktops use XFCE, with Bash as the default shell on [Minimal](images/core/ubuntu-noble/README.md#configure-a-session).
-Each variant appears in the catalog once its weekly image is public on Docker Hub.
+The [live catalog](https://upiksaleh.github.io/kasm-registry/1.1/list.json) lists
+only the platforms available in each desktop's published weekly image.
 
 ## Run locally
 

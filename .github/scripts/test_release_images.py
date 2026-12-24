@@ -23,72 +23,119 @@ core = dict(image="core-test", target="core", core="test", recipe="base")
 plain = dict(image="test-desktop-zsh", target="workspace", core="test", recipe="zsh")
 omz = dict(plain, image="test-desktop-zsh-omz", recipe="omz", features=["shells/zsh", "prompts/oh-my-zsh"])
 rows = [core, plain, omz]
-base, parent, child, other = ["sha256:" + c * 64 for c in "1234"]
+amd, arm = release.ARCHES
+base, parent, child, other, new, index = ["sha256:" + c * 64 for c in "123456"]
+sources = {amd: base, arm: other}
+parents = {amd: parent, arm: child}
 
 
-def labels(row, digest):
+def labels(row, digest, revision="old"):
     return {release.OCI + "base.digest": digest, release.RECIPE: row["recipe"],
-            release.OCI + "source": release.SOURCE, release.OCI + "version": version}
+            release.OCI + "source": release.SOURCE, release.OCI + "version": version,
+            release.OCI + "revision": revision}
 
 
 def ref(row, tag=daily):
     return f"{release.repo(row)}:{tag}"
 
 
+def descriptor(arch, value):
+    return {"platform": {"os": "linux", "architecture": arch}, "digest": value}
+
+
+def config(arch):
+    return {"os": "linux", "architecture": arch, "config": {"Labels": labels(core, sources[arch])}}
+
+
 for dockerfile in Path("images/core").glob("*/Dockerfile"):
     assert f"ARG KASM_TAG={version}" in dockerfile.read_text().splitlines(), dockerfile
-manifest = {"manifests": [
-    {"platform": {"os": "linux", "architecture": "arm64"}, "digest": other},
-    {"platform": {"os": "linux", "architecture": "amd64"}, "digest": base},
-]}
+manifest = {"digest": index, "manifests": [descriptor(arm, child), descriptor(amd, parent),
+                                            descriptor("unknown", other)]}
+configs = {"linux/arm64": config(arm), "linux/amd64": config(amd)}
 with patch.object(release, "inspect", return_value=json.dumps(manifest)):
-    assert release.upstream("core") == base
-    manifest["manifests"].pop()
-with patch.object(release, "inspect", return_value=json.dumps(manifest)):
-    with check.assertRaisesRegex(ValueError, "linux/amd64"):
+    assert release.upstream("core") == parents
+with patch.object(release, "inspect", return_value=json.dumps([manifest, configs])):
+    value, members = release.published("core")
+    assert value == index and members[arm] == (child, labels(core, other))
+with patch.object(release, "inspect", return_value=json.dumps([{"digest": parent}, config(amd)])):
+    assert release.published("legacy") == (parent, {amd: (parent, labels(core, base))})
+with patch.object(release, "inspect", return_value=json.dumps([manifest, {"linux/amd64": config(arm)}])):
+    with check.assertRaisesRegex(ValueError, "Unexpected platform"):
+        release.published("wrong")
+with patch.object(release, "inspect", return_value=json.dumps({"manifests": [descriptor(amd, base)]})):
+    with check.assertRaisesRegex(ValueError, "linux/arm64"):
         release.upstream("core")
-with patch.object(release, "inspect", side_effect=[json.dumps({"digest": base}), "linux/arm64"]):
-    with check.assertRaisesRegex(ValueError, "linux/amd64"):
-        release.upstream("core")
+with check.assertRaisesRegex(ValueError, "Duplicate"):
+    release.platforms({"manifests": [descriptor(amd, parent)] * 2})
 
-state = {ref(core): (parent, labels(core, base)), ref(plain): (child, labels(plain, parent)),
-         ref(omz): (other, labels(omz, parent))}
-
-
-def read(tag):
-    return state.get(tag, (None, {}))
+state = {
+    ref(core): (index, {a: (parents[a], labels(core, sources[a])) for a in release.ARCHES}),
+    ref(plain): (child, {a: (child, labels(plain, parents[a])) for a in release.ARCHES}),
+    ref(omz): (other, {a: (other, labels(omz, parents[a])) for a in release.ARCHES}),
+}
 
 
-with patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=base) as source:
+def read(tag, optional=False):
+    if optional:
+        return state.get(tag, (None, {}))
+    return state[tag]
+
+
+with patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=sources) as source:
     assert release.plan_channel(rows, version, "daily") == []
     source.assert_called_with("kasmweb/core-test:" + daily)
-    assert len(release.plan_channel(rows, version, "develop")) == 3
+    assert len(release.plan_channel(rows, version, "develop")) == 6
     source.assert_called_with("kasmweb/core-test:" + weekly)
     jobs = release.plan_channel(rows, version, "daily", {omz["image"]}, force=True)
-    assert len(jobs) == 1 and jobs[0]["image"] == omz["image"] and jobs[0]["digest"] == parent
-    with patch.object(release, "output") as output, patch.object(release, "image_metadata", return_value=("Test", "Desc")):
-        release.prepare(jobs[0])
-        output.assert_any_call("context", f"docker-image://docker.io/{release.repo(core)}@{parent}")
-        with patch.dict(state, {ref(core): (other, labels(core, base))}):
-            with check.assertRaisesRegex(ValueError, "verified core"):
-                release.prepare(jobs[0])
+    assert [(r["image"], r["arch"], r["digest"]) for r in jobs] == [
+        (omz["image"], a, parents[a]) for a in release.ARCHES]
     jobs = release.plan_channel([core, plain, dict(omz, recipe="changed")], version, "daily")
-    assert [r["image"] for r in jobs] == [omz["image"]]
+    assert [r["image"] for r in jobs] == [omz["image"]] * 2
     with patch.dict(state, {ref(omz): (None, {})}):
-        assert [r["image"] for r in release.plan_channel(rows, version, "daily")] == [omz["image"]]
-    source.return_value = other
-    jobs = release.plan_channel(rows, version, "daily")
-    assert [r["target"] for r in jobs] == ["core", "workspace", "workspace"]
-    assert [r["digest"] for r in jobs] == [other, "", ""]
-    assert "weekly" not in jobs[0]["base"]
-    with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "output"), \
-            patch.object(release, "image_metadata", return_value=("Test", "Desc")):
-        with check.assertRaisesRegex(ValueError, "verified core"):
+        assert [r["image"] for r in release.plan_channel(rows, version, "daily")] == [omz["image"]] * 2
+
+    # An existing single-platform release needs only the missing platform.
+    legacy = {key: (parts[amd][0], {amd: parts[amd]}) for key, (_, parts) in state.items()}
+    with patch.dict(state, legacy):
+        jobs = release.plan_channel(rows, version, "daily")
+        assert [(r["image"], r["arch"]) for r in jobs] == [(r["image"], arm) for r in rows]
+    for changed in release.ARCHES:
+        source.return_value = {**sources, changed: new}
+        jobs = release.plan_channel(rows, version, "daily")
+        assert [r["arch"] for r in jobs] == [changed] * 3
+        assert [r["digest"] for r in jobs] == [new, "", ""]
+        assert jobs[0]["base"] == "kasmweb/core-test:" + daily
+
+    with TemporaryDirectory() as tmp, patch.dict(os.environ, RUNNER_TEMP=tmp, PUBLISH="true", GITHUB_SHA="current"), \
+            patch.object(release, "output") as output, patch.object(release, "image_metadata", return_value=("Test", "Desc")):
+        tested = Path(tmp, "tested")
+        tested.mkdir()
+        record = tested / f"{daily}-{arm}-core-test"
+        with check.assertRaises(FileNotFoundError):
             release.prepare(jobs[1])
-        built = labels(core, other)
-        built[release.OCI + "revision"] = "current"
-        with patch.dict(state, {ref(core): (parent, built)}):
+        record.write_text(new)
+        candidate = f"{release.repo(core)}@{new}"
+        state[candidate] = (new, {arm: (new, labels(core, new))})
+        with check.assertRaisesRegex(ValueError, "verified arm64 core"):
             release.prepare(jobs[1])
+        state[candidate] = (new, {arm: (new, labels(core, new, "current"))})
+        release.prepare(jobs[1])
+        output.assert_any_call("context", f"docker-image://docker.io/{release.repo(core)}@{new}")
+        targets = {daily: {core["image"]: [arm], plain["image"]: [arm]}}
+        with patch.object(release.subprocess, "run") as create, patch.object(release, "inspect") as inspect:
+            with check.assertRaises(FileNotFoundError):
+                release.publish(rows, targets)
+            create.assert_not_called()
+            targets = {daily: {core["image"]: [arm]}}
+            inspect.return_value = json.dumps({"digest": index, "manifests": [
+                descriptor(amd, parent), descriptor(arm, new)]})
+            release.publish(rows, targets)
+            create.assert_called_once_with([*release.IMAGETOOLS, "create", "-t", ref(core),
+                                            f"{release.repo(core)}@{parent}", candidate], check=True)
+            inspect.return_value = json.dumps(manifest)
+            with check.assertRaisesRegex(RuntimeError, "Platform digest mismatch"):
+                release.publish(rows, targets)
+        del state[candidate]
 
 
 def move(repo, name, value):
@@ -96,23 +143,30 @@ def move(repo, name, value):
 
 
 with patch.object(release, "published", side_effect=read), \
-        patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag)[0]), \
+        patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
         patch.object(release, "alias", side_effect=move) as alias:
-    with patch.dict(state, {ref(omz): (child, labels(omz, other))}):
+    with patch.dict(state, {ref(omz): (child, {amd: (child, labels(omz, parent))})}):
+        with check.assertRaisesRegex(ValueError, "Incomplete"):
+            release.promote(rows, version, "weekly")
+    with patch.dict(state, {ref(omz): (child, {a: (child, labels(omz, parent)) for a in release.ARCHES})}):
         with check.assertRaisesRegex(ValueError, "inconsistent"):
             release.promote(rows, version, "weekly")
-        alias.assert_not_called()
+    alias.assert_not_called()
     assert release.promote(rows, version, "weekly")
     for row in rows:
         assert state[ref(row)] == state[ref(row, weekly)] == state[ref(row, "latest")]
     alias.reset_mock()
     assert not release.promote(rows, version, "weekly")
     alias.assert_not_called()
+    # The weekly tag already exists, but adding arm64 still requires a Pages refresh.
+    state[ref(core, weekly)] = (parent, {amd: (parent, labels(core, base))})
+    assert release.promote(rows, version, "weekly")
+    assert state[ref(core, version + "-previous")][0] == parent
     assert release.promote(rows, version, "release")
-    state[ref(omz)] = (base, labels(omz, parent))
+    state[ref(omz)] = (new, {a: (new, labels(omz, parents[a])) for a in release.ARCHES})
     assert not release.promote(rows, version, "weekly")
     assert read(ref(omz, version + "-previous"))[0] == other
-    assert read(ref(omz, "latest"))[0] == base
+    assert read(ref(omz, "latest"))[0] == new
     with check.assertRaisesRegex(ValueError, "Stable tag already exists"):
         release.promote(rows, version, "release")
     assert read(ref(omz, version))[0] == other
@@ -123,7 +177,9 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLI
         patch.object(release, "output") as output, patch.object(release, "inspect") as registry:
     release.plan()
     registry.assert_not_called()
-    output.assert_any_call("children", release.batches([dict(plain, tag="develop", version=version)]))
+    output.assert_any_call("children", release.batches([
+        dict(plain, tag="develop", version=version, arch=a) for a in release.ARCHES]))
+    output.assert_any_call("targets", {})
 
 with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION=""):
     with check.assertRaisesRegex(ValueError, "exact Kasm version"):
@@ -141,10 +197,10 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 
 
 with patch.object(release.subprocess, "run") as run:
     run.return_value.stderr = "ERROR: test: not found"
-    assert release.published("test") == (None, {})
+    assert release.published("test", optional=True) == (None, {})
     run.return_value.stderr = "unauthorized"
     with check.assertRaisesRegex(RuntimeError, "unauthorized"):
-        release.published("test")
+        release.published("test", optional=True)
 
 # One archive lookup per unique repository and branch, even across channels and features.
 with TemporaryDirectory() as tmp, patch.object(release, "git", return_value=b"a"*40 + b" refs/heads/main") as lookup, \

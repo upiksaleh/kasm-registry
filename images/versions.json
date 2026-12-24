@@ -1,4 +1,5 @@
 {
   "default": "1.19.0",
-  "supported": ["1.19.0"]
+  "supported": ["1.19.0"],
+  "architectures": ["amd64", "arm64"]
 }

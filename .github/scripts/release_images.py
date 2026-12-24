@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from changed_images import batches, can_promote, git, image_metadata, push_images, select_images, superseded
+from changed_images import batches, can_promote, git, image_metadata, push_images, select_images
 from resolve_features import feature_source
 
 
@@ -20,6 +20,9 @@ SOURCE = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.en
 IMAGETOOLS = ["docker", "buildx", "imagetools"]
 VERSIONS = json.loads(Path("images/versions.json").read_text())
 DEFAULT = VERSIONS["default"]
+ARCHES = tuple(VERSIONS["architectures"])
+if not ARCHES or len(set(ARCHES)) != len(ARCHES) or set(ARCHES) - {"amd64", "arm64"}:
+    raise ValueError("Invalid Linux architectures in images/versions.json")
 SUPPORTED = VERSIONS["supported"]
 if (DEFAULT not in SUPPORTED or len(set(SUPPORTED)) != len(SUPPORTED)
         or not all(re.fullmatch(r"\d+\.\d+\.\d+", v) for v in SUPPORTED)):
@@ -59,29 +62,48 @@ def digest(value):
     return value
 
 
+def platforms(manifest):
+    values = {}
+    for item in manifest["manifests"]:
+        platform = item.get("platform", {})
+        arch = platform.get("architecture")
+        if platform.get("os") != "linux" or arch not in ARCHES:
+            continue
+        if arch in values:
+            raise ValueError(f"Duplicate linux/{arch} manifest")
+        values[arch] = digest(item["digest"])
+    return values
+
+
 def upstream(ref):
     manifest = json.loads(inspect(ref, "{{json .Manifest}}"))
-    if "manifests" not in manifest:
-        value = digest(manifest["digest"])
-        if inspect(f"{ref}@{value}", "{{.Image.OS}}/{{.Image.Architecture}}") == "linux/amd64":
-            return value
-    for entry in manifest.get("manifests", []):
-        platform = entry.get("platform", {})
-        if platform.get("os") == "linux" and platform.get("architecture") == "amd64":
-            return digest(entry["digest"])
-    raise ValueError(f"No linux/amd64 manifest for {ref}")
+    values = platforms(manifest) if "manifests" in manifest else {}
+    for arch in ARCHES:
+        if arch not in values:
+            raise ValueError(f"No linux/{arch} manifest for {ref}")
+    return values
 
 
-def published(ref):
-    # CI pushes single-platform Docker images after testing the loaded image.
-    info = inspect(ref, "{{.Manifest.Digest}} {{.Image.OS}}/{{.Image.Architecture}} {{json .Image.Config.Labels}}",
-                   optional=True)
+def published(ref, optional=False):
+    """Read an index and its platform labels together, including legacy single-image tags."""
+    info = inspect(ref, "[{{json .Manifest}},{{json .Image}}]", optional=optional)
     if info is None:
         return None, {}
-    value, platform, labels = info.split(" ", 2)
-    if platform != "linux/amd64":
-        raise ValueError(f"Unexpected platform for {ref}: {platform}")
-    return digest(value), json.loads(labels) or {}
+    manifest, configs = json.loads(info)
+    value = digest(manifest["digest"])
+    if "manifests" in manifest:
+        members = platforms(manifest)
+    else:
+        arch = configs["architecture"]
+        members = {arch: value}
+        configs = {f"linux/{arch}": configs}
+    result = {}
+    for arch, member in members.items():
+        config = configs.get(f"linux/{arch}", {})
+        if arch not in ARCHES or config.get("os") != "linux" or config.get("architecture") != arch:
+            raise ValueError(f"Unexpected platform for {ref}: {arch}")
+        result[arch] = (member, config["config"].get("Labels") or {})
+    return value, result
 
 
 def repo(row):
@@ -93,10 +115,14 @@ def matches(labels, recipe, version, parent):
             and labels.get(OCI + "version") == version and labels.get(OCI + "base.digest") == parent)
 
 
+def parent_ref(core, version, tag):
+    suffix = "weekly" if tag == "develop" else "daily"
+    return f"kasmweb/core-{core}:{version}-rolling-{suffix}"
+
+
 def plan_channel(rows, version, channel, selected=None, force=False):
-    """Resolve core inputs once, then select only missing or changed descendants."""
+    """Compare the parent and recipe of each platform independently."""
     tag = "develop" if channel == "develop" else version + "-rolling-daily"
-    suffix = "weekly" if channel == "develop" else "daily"
     jobs = []
     for core in rows:
         if core["target"] != "core":
@@ -104,26 +130,32 @@ def plan_channel(rows, version, channel, selected=None, force=False):
         children = [r for r in rows if r.get("core") == core["core"] and r["target"] == "workspace"]
         if selected is not None and not any(r["image"] in selected for r in [core, *children]):
             continue
-        base = f"kasmweb/{core['image']}:{version}-rolling-{suffix}"
-        parent = upstream(base)
+        base = parent_ref(core["core"], version, tag)
+        parents = upstream(base)
         ref = f"{repo(core)}:{tag}"
-        current, labels = published(ref)
-        rebuild = not matches(labels, core["recipe"], version, parent) or (force and core["image"] in selected)
-        if rebuild:
-            jobs.append(dict(core, tag=tag, version=version, base=base, digest=parent))
-        else:
-            summary(f"Reuse `{ref}` at `{current}`")
+        _, existing = published(ref, optional=True)
+        rebuild = set()
+        for arch in ARCHES:
+            current, labels = existing.get(arch, (None, {}))
+            if not matches(labels, core["recipe"], version, parents[arch]) or (force and core["image"] in selected):
+                rebuild.add(arch)
+                jobs.append(dict(core, tag=tag, arch=arch, version=version, base=base, digest=parents[arch]))
+            else:
+                summary(f"Reuse `{ref}` on {arch} at `{current}`")
         for row in children:
-            if not rebuild:
-                if selected is not None and row["image"] not in selected:
+            chosen = selected is None or row["image"] in selected
+            if not chosen and not rebuild:
+                continue
+            child = f"{repo(row)}:{tag}"
+            _, variants = published(child, optional=True)
+            for arch in ARCHES:
+                parent = "" if arch in rebuild else existing[arch][0]
+                _, labels = variants.get(arch, (None, {}))
+                if parent and not (force and chosen) and matches(labels, row["recipe"], version, parent):
+                    summary(f"Skip `{child}` on {arch} (unchanged recipe and parent)")
                     continue
-                child = f"{repo(row)}:{tag}"
-                _, labels = published(child)
-                if not force and matches(labels, row["recipe"], version, current):
-                    summary(f"Skip `{child}` (unchanged recipe and parent)")
-                    continue
-            jobs.append(dict(row, tag=tag, version=version, base=ref, digest="" if rebuild else current,
-                             core_recipe=core["recipe"], upstream=parent))
+                jobs.append(dict(row, tag=tag, arch=arch, version=version, base=ref, digest=parent,
+                                 core_recipe=core["recipe"], upstream=parents[arch]))
     return jobs
 
 
@@ -153,7 +185,7 @@ def plan():
         if os.environ["PUBLISH"] == "true":
             jobs = plan_channel(rows, DEFAULT, "develop", selected, force=mode == "rebuild")
             direct = [r for r in direct if r["target"] == "standalone"]
-        jobs.extend(dict(r, tag="develop", version=DEFAULT) for r in direct)
+        jobs.extend(dict(r, tag="develop", version=DEFAULT, arch=arch) for r in direct for arch in ARCHES)
     elif mode == "release":
         if not version:
             raise ValueError("Specify the exact Kasm version for a stable release")
@@ -171,6 +203,11 @@ def plan():
     resolve_sources(children)
     for row in children:
         row.pop("features", None)
+    targets = {}
+    if os.environ.get("PUBLISH") == "true":
+        for job in jobs:
+            targets.setdefault(job["tag"], {}).setdefault(job["image"], []).append(job["arch"])
+    output("targets", targets)
     output("cores", batches(cores))
     output("children", batches(children))
     output("promote", promote)
@@ -197,6 +234,11 @@ def resolve_sources(jobs):
             row.setdefault("pins", {})[name] = pins[source]
 
 
+def tested_digest(image, tag, arch):
+    path = Path(os.environ["RUNNER_TEMP"]) / "tested" / f"{tag}-{arch}-{image}"
+    return digest(path.read_text().strip())
+
+
 def prepare(row):
     title, description = image_metadata(row)
     output("title", title)
@@ -205,18 +247,22 @@ def prepare(row):
     output("versions", pins)
     output("sources", " ".join(f"{key}@{pin.split()[0]}" for key, pin in pins.items()))
     output("created", datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    output("image", f"{repo(row)}:{row['tag']}")
+    # On the default branch Bake exports by digest without assigning a public tag.
+    output("image", repo(row) if os.environ["PUBLISH"] == "true" else f"{repo(row)}:{row['tag']}")
     if "base" not in row:
         return
     base = row["base"]
     parent = row["digest"]
     if row["target"] == "workspace":
-        current, labels = published(base)
-        if (not current or not matches(labels, row["core_recipe"], row["version"], row["upstream"])
-                or (parent and parent != current)
-                or (not parent and labels.get(OCI + "revision") != os.environ["GITHUB_SHA"])):
-            raise ValueError(f"Expected the verified core for this build: {base}")
-        parent = current
+        arch = row["arch"]
+        staged = not parent
+        if staged:
+            parent = tested_digest("core-" + row["core"], row["tag"], arch)
+        _, members = published(f"{base.rsplit(':', 1)[0]}@{parent}")
+        current, labels = members.get(arch, (None, {}))
+        if (current != parent or not matches(labels, row["core_recipe"], row["version"], row["upstream"])
+                or (staged and labels.get(OCI + "revision") != os.environ["GITHUB_SHA"])):
+            raise ValueError(f"Expected the verified {arch} core for this build: {base}")
     output("digest", parent)
     if row["target"] == "workspace":
         output("context", f"docker-image://docker.io/{base.rsplit(':', 1)[0]}@{parent}")
@@ -225,15 +271,58 @@ def prepare(row):
     summary(f"Parent for `{row['image']}` is `{base}@{parent}`")
 
 
-def publish(row):
-    if not can_promote(row["image"], "HEAD", "FETCH_HEAD"):
-        raise RuntimeError("A newer change superseded this image. Refusing to overwrite the channel.")
-    if row["target"] == "core" and upstream(row["base"]) != row["digest"]:
-        raise RuntimeError("Upstream changed. Check the current Kasm core before publishing.")
-    image = f"{repo(row)}:{row['tag']}"
-    subprocess.run(["docker", "push", image], check=True)
-    value = digest(inspect(image, "{{.Manifest.Digest}}"))
-    summary(f"Published `{image}` at `{value}`")
+def verify(row, members, version, parents):
+    if set(members) != set(ARCHES):
+        raise ValueError(f"Incomplete platform set for {row['image']}")
+    for arch, (_, labels) in members.items():
+        parent = parents[arch] if parents else digest(labels.get(OCI + "base.digest", ""))
+        if not matches(labels, row["recipe"], version, parent):
+            raise ValueError(f"Missing or inconsistent tested image: {row['image']} ({arch})")
+
+
+def publish(rows, targets):
+    """Join tested digests with verified, unchanged platforms before moving any channel."""
+    pending = []
+    for tag, selected in targets.items():
+        version = DEFAULT if tag == "develop" else tag.removesuffix("-rolling-daily")
+        needed = {r["core"] for r in rows if r["image"] in selected and r["target"] == "workspace"}
+        cores = {}
+        for row in sorted(rows, key=lambda r: r["target"]):
+            name = row["image"]
+            arches = selected.get(name, [])
+            if not arches and not (row["target"] == "core" and row["core"] in needed):
+                continue
+            repository = repo(row)
+            ref = f"{repository}:{tag}"
+            members = {}
+            if set(arches) != set(ARCHES):
+                _, current = published(ref)
+                members.update(current)
+            for arch in arches:
+                value = tested_digest(name, tag, arch)
+                _, part = published(f"{repository}@{value}")
+                actual, labels = part.get(arch, (None, {}))
+                if actual != value or labels.get(OCI + "revision") != os.environ["GITHUB_SHA"]:
+                    raise ValueError(f"Unexpected build for {ref} on {arch}")
+                members[arch] = part[arch]
+            if row["target"] == "core":
+                parents = upstream(parent_ref(row["core"], version, tag))
+                cores[row["core"]] = {arch: val for arch, (val, _) in members.items()}
+            elif row["target"] == "workspace":
+                parents = cores[row["core"]]
+            else:
+                parents = dict.fromkeys(ARCHES, "")
+            verify(row, members, version, parents)
+            if arches:
+                pending.append((ref, repository, {arch: members[arch][0] for arch in ARCHES}))
+
+    for ref, repository, values in pending:
+        subprocess.run([*IMAGETOOLS, "create", "-t", ref,
+                        *(f"{repository}@{value}" for value in values.values())], check=True)
+        manifest = json.loads(inspect(ref, "{{json .Manifest}}"))
+        if platforms(manifest) != values:
+            raise RuntimeError(f"Platform digest mismatch after publishing {ref}")
+        summary(f"Published `{ref}` at `{digest(manifest['digest'])}`")
 
 
 def alias(repository, tag, value):
@@ -257,24 +346,18 @@ def promote(rows, version, mode):
             continue
         repository = repo(row)
         ref = f"{repository}:{source}"
-        value, labels = published(ref)
-        if not value:
-            raise ValueError(f"Missing tested image: {ref}")
+        value, members = published(ref)
+        verify(row, members, version, None if row["target"] == "core" else cores[row["core"]])
         if row["target"] == "core":
-            cores[row["core"]] = value
-            parent = digest(labels.get(OCI + "base.digest", ""))
-        else:
-            parent = cores[row["core"]]
-        if not matches(labels, row["recipe"], version, parent):
-            raise ValueError(f"Missing or inconsistent tested image: {ref}")
-        old = inspect(f"{repository}:{target}", "{{.Manifest.Digest}}", optional=True)
+            cores[row["core"]] = {arch: val for arch, (val, _) in members.items()}
+        old, old_members = published(f"{repository}:{target}", optional=True)
+        if set(old_members) != set(members):
+            added = True
         if old != value:
             if old:
                 if mode == "release":
                     raise ValueError(f"Stable tag already exists: {repository}:{target}")
                 previous.append((repository, version + "-previous", digest(old)))
-            else:
-                added = True
             updates.append((repository, target, value))
         if mode == "weekly" and version == DEFAULT:
             if inspect(repository + ":latest", "{{.Manifest.Digest}}", optional=True) != value:
@@ -293,12 +376,14 @@ if __name__ == "__main__":
     elif command == "prepare":
         prepare(json.loads(os.environ["JOB"]))
     elif command == "publish":
-        publish(json.loads(os.environ["JOB"]))
-    elif command == "promote":
         rows = select_images()
-        newer = superseded("HEAD", "FETCH_HEAD")
-        if newer is None or newer:
-            raise RuntimeError("Newer image changes must pass verification before promotion")
-        versions = [os.environ["VERSION"]] if os.environ.get("VERSION") else SUPPORTED
-        added = [promote(rows, v, os.environ["PROMOTE"]) for v in versions]
-        output("catalog", any(added))
+        targets = json.loads(os.environ["TARGETS"])
+        selected = {name for group in targets.values() for name in group}
+        mode = os.environ["PROMOTE"]
+        if not can_promote(None if mode else selected, "HEAD", "FETCH_HEAD"):
+            raise RuntimeError("Newer image changes must pass verification before publication")
+        publish(rows, targets)
+        if mode:
+            versions = [os.environ["VERSION"]] if os.environ.get("VERSION") else SUPPORTED
+            added = [promote(rows, v, mode) for v in versions]
+            output("catalog", any(added))
