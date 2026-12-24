@@ -7,7 +7,9 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from changed_images import batches, can_promote, git, image_metadata, push_images, select_images
 from resolve_features import feature_source
@@ -15,6 +17,7 @@ from resolve_features import feature_source
 
 OCI = "org.opencontainers.image."
 RECIPE = "io.codeup.kasm.recipe"
+CHANNEL = "io.codeup.kasm.channel"
 SOURCE = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.environ.get(
     "GITHUB_REPOSITORY", "upiksaleh/kasm-registry")
 IMAGETOOLS = ["docker", "buildx", "imagetools"]
@@ -110,19 +113,83 @@ def repo(row):
     return "codeupid/kasm-" + row["image"]
 
 
-def matches(labels, recipe, version, parent):
+def matches(labels, recipe, version, parent, revision=None):
+    if revision is not None and (labels.get(CHANNEL) != version or labels.get(OCI + "revision") != revision):
+        return False
     return (labels.get(OCI + "source") == SOURCE and labels.get(RECIPE) == recipe
             and labels.get(OCI + "version") == version and labels.get(OCI + "base.digest") == parent)
 
 
 def parent_ref(core, version, tag):
-    suffix = "weekly" if tag == "develop" else "daily"
-    return f"kasmweb/core-{core}:{version}-rolling-{suffix}"
+    if tag == "develop":
+        tag = version + "-rolling-weekly"
+    return f"kasmweb/core-{core}:{tag}"
 
 
-def plan_channel(rows, version, channel, selected=None, force=False):
+@lru_cache(maxsize=None)
+def released_recipes(revision):
+    """Read only recipe files from the default branch's history. Keep CI code current."""
+    if (not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or git("merge-base", revision, "HEAD").decode().strip() != revision):
+        raise ValueError(f"Untrusted stable recipe revision: {revision!r}")
+    with TemporaryDirectory() as folder:
+        subprocess.run(["tar", "-x", "-C", folder], input=git("archive", revision, "images"), check=True)
+        rows = select_images(revision=revision, root=Path(folder) / "images")
+    return {row["image"]: row for row in rows}
+
+
+def stable_recipes(rows, version, approve):
+    """Keep each released recipe until an explicit release accepts edits on the default branch."""
+    rows = [row for row in rows if row["target"] != "standalone"]
+    old = {}
+    revisions = {}
+    families = {}
+    for row in rows:
+        name = row["image"]
+        index, members = published(f"{repo(row)}:{version}", optional=True)
+        old[name] = members
+        if index is None:
+            continue
+        if not members:
+            raise ValueError(f"No recognized stable platforms: {name}:{version}")
+        labels = [item[1] for item in members.values()]
+        if any(label.get(OCI + "source") != SOURCE or label.get(OCI + "version") != version for label in labels):
+            raise ValueError(f"Unexpected stable image owner or version: {name}:{version}")
+        if any(label.get(CHANNEL) != version for label in labels):
+            if approve:
+                continue
+            raise ValueError(f"Use release to migrate the legacy stable tag {name}:{version}")
+        refs = {label.get(OCI + "revision", "") for label in labels}
+        if len(refs) != 1:
+            raise ValueError(f"Inconsistent stable revisions: {name}:{version}")
+        revisions[name] = refs.pop()
+        if row["target"] == "core" or row["core"] not in families:
+            families[row["core"]] = revisions[name]
+
+    head = os.environ["GITHUB_SHA"]
+    result = []
+    for row in rows:
+        name = row["image"]
+        # Recover a missing tag from its released family. New variants wait for release.
+        if revisions and row["core"] not in families and not approve:
+            continue
+        revision = revisions.get(name, families.get(row["core"], head))
+        frozen = released_recipes(revision).get(name) if revision != head else row
+        if name in revisions:
+            if not frozen or any(label.get(RECIPE) != frozen["recipe"] for _, label in old[name].values()):
+                raise ValueError(f"Stable recipe does not match its Git revision: {name}:{version}")
+        if approve and (name not in revisions or frozen["recipe"] != row["recipe"]):
+            frozen, revision = row, head
+        if frozen:
+            result.append(dict(frozen, revision=revision))
+    return result, old
+
+
+def plan_channel(rows, version, channel, selected=None, force=False, approve=False):
     """Compare the parent and recipe of each platform independently."""
-    tag = "develop" if channel == "develop" else version + "-rolling-daily"
+    tag = {"develop": "develop", "daily": version + "-rolling-daily", "stable": version}[channel]
+    if tag == version:
+        rows, stable = stable_recipes(rows, version, approve)
     jobs = []
     for core in rows:
         if core["target"] != "core":
@@ -133,11 +200,12 @@ def plan_channel(rows, version, channel, selected=None, force=False):
         base = parent_ref(core["core"], version, tag)
         parents = upstream(base)
         ref = f"{repo(core)}:{tag}"
-        _, existing = published(ref, optional=True)
+        existing = stable[core["image"]] if tag == version else published(ref, optional=True)[1]
         rebuild = set()
         for arch in ARCHES:
             current, labels = existing.get(arch, (None, {}))
-            if not matches(labels, core["recipe"], version, parents[arch]) or (force and core["image"] in selected):
+            if (not matches(labels, core["recipe"], version, parents[arch], core.get("revision"))
+                    or (force and core["image"] in selected)):
                 rebuild.add(arch)
                 jobs.append(dict(core, tag=tag, arch=arch, version=version, base=base, digest=parents[arch]))
             else:
@@ -147,15 +215,19 @@ def plan_channel(rows, version, channel, selected=None, force=False):
             if not chosen and not rebuild:
                 continue
             child = f"{repo(row)}:{tag}"
-            _, variants = published(child, optional=True)
+            variants = stable[row["image"]] if tag == version else published(child, optional=True)[1]
             for arch in ARCHES:
                 parent = "" if arch in rebuild else existing[arch][0]
                 _, labels = variants.get(arch, (None, {}))
-                if parent and not (force and chosen) and matches(labels, row["recipe"], version, parent):
+                if (parent and not (force and chosen)
+                        and matches(labels, row["recipe"], version, parent, row.get("revision"))):
                     summary(f"Skip `{child}` on {arch} (unchanged recipe and parent)")
                     continue
-                jobs.append(dict(row, tag=tag, arch=arch, version=version, base=ref, digest=parent,
-                                 core_recipe=core["recipe"], upstream=parents[arch]))
+                job = dict(row, tag=tag, arch=arch, version=version, base=ref, digest=parent,
+                           core_recipe=core["recipe"], upstream=parents[arch])
+                if tag == version:
+                    job["core_revision"] = core["revision"]
+                jobs.append(job)
     return jobs
 
 
@@ -189,18 +261,20 @@ def plan():
     elif mode == "release":
         if not version:
             raise ValueError("Specify the exact Kasm version for a stable release")
-        promote = "release"
+        jobs = plan_channel(rows, version, "stable", approve=True)
     else:
         if mode == "check" and DEFAULT in versions:
             jobs.extend(plan_channel(rows, DEFAULT, "develop"))
         for v in versions:
             jobs.extend(plan_channel(rows, v, "daily"))
+            if mode == "check":
+                jobs.extend(plan_channel(rows, v, "stable"))
         if mode == "weekly" or os.environ.get("SCHEDULE") == "15 19 * * 6":
             promote = "weekly"
 
     cores = [row for row in jobs if row["target"] == "core"]
     children = [row for row in jobs if row["target"] != "core"]
-    resolve_sources(children)
+    resolve_sources([row for row in children if row["tag"] != row["version"]])
     for row in children:
         row.pop("features", None)
     targets = {}
@@ -244,6 +318,23 @@ def prepare(row):
     output("title", title)
     output("description", description)
     pins = row.get("pins", {})
+    if row["tag"] == row["version"]:
+        pins = {}
+        revision = row["revision"]
+        stamp = int(git("show", "-s", "--format=%ct", revision))
+        output("snapshot", datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+        # Read the pins from the restored Git tree, never a moving upstream branch.
+        recipe = next(r for r in select_images(revision=revision) if r["image"] == row["image"])
+        if recipe["recipe"] != row["recipe"]:
+            raise ValueError("Stable build inputs changed")
+        for name in recipe.get("features", []):
+            folder = Path("images/features") / name
+            if feature_source(folder):
+                pin = (folder / "version.txt").read_text().strip()
+                if not re.fullmatch(r"[0-9a-f]{40} [0-9a-f]{64}", pin):
+                    raise ValueError(f"Invalid release pin for {name}")
+                pins[name] = pin
+        summary(f"Stable recipe for `{row['image']}:{row['tag']}` at `{revision}`")
     output("versions", pins)
     output("sources", " ".join(f"{key}@{pin.split()[0]}" for key, pin in pins.items()))
     output("created", datetime.now(timezone.utc).isoformat(timespec="seconds"))
@@ -260,8 +351,9 @@ def prepare(row):
             parent = tested_digest("core-" + row["core"], row["tag"], arch)
         _, members = published(f"{base.rsplit(':', 1)[0]}@{parent}")
         current, labels = members.get(arch, (None, {}))
-        if (current != parent or not matches(labels, row["core_recipe"], row["version"], row["upstream"])
-                or (staged and labels.get(OCI + "revision") != os.environ["GITHUB_SHA"])):
+        if (current != parent
+                or not matches(labels, row["core_recipe"], row["version"], row["upstream"], row.get("core_revision"))
+                or (staged and not row.get("core_revision") and labels.get(OCI + "revision") != os.environ["GITHUB_SHA"])):
             raise ValueError(f"Expected the verified {arch} core for this build: {base}")
     output("digest", parent)
     if row["target"] == "workspace":
@@ -276,18 +368,24 @@ def verify(row, members, version, parents):
         raise ValueError(f"Incomplete platform set for {row['image']}")
     for arch, (_, labels) in members.items():
         parent = parents[arch] if parents else digest(labels.get(OCI + "base.digest", ""))
-        if not matches(labels, row["recipe"], version, parent):
+        if not matches(labels, row["recipe"], version, parent, row.get("revision")):
             raise ValueError(f"Missing or inconsistent tested image: {row['image']} ({arch})")
 
 
-def publish(rows, targets):
+def publish(rows, targets, approve=False):
     """Join tested digests with verified, unchanged platforms before moving any channel."""
     pending = []
+    refresh = False
     for tag, selected in targets.items():
         version = DEFAULT if tag == "develop" else tag.removesuffix("-rolling-daily")
-        needed = {r["core"] for r in rows if r["image"] in selected and r["target"] == "workspace"}
+        recipes = rows
+        if tag == version:
+            recipes, stable = stable_recipes(rows, version, approve)
+            if set(selected) - {r["image"] for r in recipes}:
+                raise ValueError("Stable recipe selection changed before publication")
+        needed = {r["core"] for r in recipes if r["image"] in selected and r["target"] == "workspace"}
         cores = {}
-        for row in sorted(rows, key=lambda r: r["target"]):
+        for row in sorted(recipes, key=lambda r: r["target"]):
             name = row["image"]
             arches = selected.get(name, [])
             if not arches and not (row["target"] == "core" and row["core"] in needed):
@@ -295,14 +393,17 @@ def publish(rows, targets):
             repository = repo(row)
             ref = f"{repository}:{tag}"
             members = {}
-            if set(arches) != set(ARCHES):
+            if tag == version:
+                members.update(stable[name])
+                refresh |= set(members) != set(ARCHES)
+            elif set(arches) != set(ARCHES):
                 _, current = published(ref)
                 members.update(current)
             for arch in arches:
                 value = tested_digest(name, tag, arch)
                 _, part = published(f"{repository}@{value}")
                 actual, labels = part.get(arch, (None, {}))
-                if actual != value or labels.get(OCI + "revision") != os.environ["GITHUB_SHA"]:
+                if actual != value or labels.get(OCI + "revision") != row.get("revision", os.environ["GITHUB_SHA"]):
                     raise ValueError(f"Unexpected build for {ref} on {arch}")
                 members[arch] = part[arch]
             if row["target"] == "core":
@@ -323,6 +424,7 @@ def publish(rows, targets):
         if platforms(manifest) != values:
             raise RuntimeError(f"Platform digest mismatch after publishing {ref}")
         summary(f"Published `{ref}` at `{digest(manifest['digest'])}`")
+    return refresh
 
 
 def alias(repository, tag, value):
@@ -334,9 +436,8 @@ def alias(repository, tag, value):
     summary(f"Promoted `{ref}` to `{value}`")
 
 
-def promote(rows, version, mode):
-    weekly = version + "-rolling-weekly"
-    source, target = (weekly, version) if mode == "release" else (version + "-rolling-daily", weekly)
+def promote_weekly(rows, version):
+    source, target = version + "-rolling-daily", version + "-rolling-weekly"
     cores = {}
     previous, updates = [], []
     added = False
@@ -355,11 +456,9 @@ def promote(rows, version, mode):
             added = True
         if old != value:
             if old:
-                if mode == "release":
-                    raise ValueError(f"Stable tag already exists: {repository}:{target}")
                 previous.append((repository, version + "-previous", digest(old)))
             updates.append((repository, target, value))
-        if mode == "weekly" and version == DEFAULT:
+        if version == DEFAULT:
             if inspect(repository + ":latest", "{{.Manifest.Digest}}", optional=True) != value:
                 updates.append((repository, "latest", value))
     for change in previous + updates:
@@ -382,8 +481,9 @@ if __name__ == "__main__":
         mode = os.environ["PROMOTE"]
         if not can_promote(None if mode else selected, "HEAD", "FETCH_HEAD"):
             raise RuntimeError("Newer image changes must pass verification before publication")
-        publish(rows, targets)
-        if mode:
+        refresh = publish(rows, targets, approve=os.environ.get("MODE") == "release")
+        if mode == "weekly":
             versions = [os.environ["VERSION"]] if os.environ.get("VERSION") else SUPPORTED
-            added = [promote(rows, v, mode) for v in versions]
-            output("catalog", any(added))
+            for version in versions:
+                refresh |= promote_weekly(rows, version)
+        output("catalog", refresh)

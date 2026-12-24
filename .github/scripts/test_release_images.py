@@ -147,29 +147,26 @@ with patch.object(release, "published", side_effect=read), \
         patch.object(release, "alias", side_effect=move) as alias:
     with patch.dict(state, {ref(omz): (child, {amd: (child, labels(omz, parent))})}):
         with check.assertRaisesRegex(ValueError, "Incomplete"):
-            release.promote(rows, version, "weekly")
+            release.promote_weekly(rows, version)
     with patch.dict(state, {ref(omz): (child, {a: (child, labels(omz, parent)) for a in release.ARCHES})}):
         with check.assertRaisesRegex(ValueError, "inconsistent"):
-            release.promote(rows, version, "weekly")
+            release.promote_weekly(rows, version)
     alias.assert_not_called()
-    assert release.promote(rows, version, "weekly")
+    assert release.promote_weekly(rows, version)
     for row in rows:
         assert state[ref(row)] == state[ref(row, weekly)] == state[ref(row, "latest")]
     alias.reset_mock()
-    assert not release.promote(rows, version, "weekly")
+    assert not release.promote_weekly(rows, version)
     alias.assert_not_called()
     # The weekly tag already exists, but adding arm64 still requires a Pages refresh.
     state[ref(core, weekly)] = (parent, {amd: (parent, labels(core, base))})
-    assert release.promote(rows, version, "weekly")
+    assert release.promote_weekly(rows, version)
     assert state[ref(core, version + "-previous")][0] == parent
-    assert release.promote(rows, version, "release")
     state[ref(omz)] = (new, {a: (new, labels(omz, parents[a])) for a in release.ARCHES})
-    assert not release.promote(rows, version, "weekly")
+    assert not release.promote_weekly(rows, version)
     assert read(ref(omz, version + "-previous"))[0] == other
     assert read(ref(omz, "latest"))[0] == new
-    with check.assertRaisesRegex(ValueError, "Stable tag already exists"):
-        release.promote(rows, version, "release")
-    assert read(ref(omz, version))[0] == other
+    assert all(ref(row, version) not in state for row in rows)
 
 with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLISH="false"), \
         patch.object(release, "push_images", return_value=[plain]), \
@@ -186,10 +183,14 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release
         release.plan()
 
 with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 19 * * 6", VERSION=""), \
+        patch.object(release, "select_images", return_value=rows), \
         patch.object(release, "plan_channel", return_value=[]) as channel, \
         patch.object(release, "output") as output, patch.object(release, "git") as omz_lookup:
     release.plan()
-    assert channel.call_count == 1 + len(release.SUPPORTED)
+    assert channel.call_count == 1 + 2 * len(release.SUPPORTED)
+    for supported in release.SUPPORTED:
+        channel.assert_any_call(rows, supported, "stable")
+        channel.assert_any_call(rows, supported, "daily")
     output.assert_any_call("cores", [])
     output.assert_any_call("children", [])
     output.assert_any_call("promote", "weekly")
@@ -201,6 +202,95 @@ with patch.object(release.subprocess, "run") as run:
     run.return_value.stderr = "unauthorized"
     with check.assertRaisesRegex(RuntimeError, "unauthorized"):
         release.published("test", optional=True)
+
+# Stable is built from the versioned Kasm parent and holds each released recipe independently.
+revision = release.git("rev-parse", "HEAD").decode().strip()
+archived = release.released_recipes(revision)
+assert archived == {r["image"]: r for r in release.select_images()}
+with check.assertRaisesRegex(ValueError, "Untrusted"):
+    release.released_recipes("main")
+
+first, current = "a" * 40, "b" * 40
+original = {row["image"]: row for row in rows}
+stable = {}
+for row in rows:
+    value, parts = read(ref(row))
+    stable[ref(row, version)] = (value, {
+        arch: (member, {**info, release.CHANNEL: version, release.OCI + "revision": first})
+        for arch, (member, info) in parts.items()
+    })
+with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
+        patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=sources) as source, \
+        patch.object(release, "released_recipes", return_value=original):
+    jobs = release.plan_channel(rows, version, "stable")
+    source.assert_called_once_with("kasmweb/core-test:" + version)
+    assert len(jobs) == 6
+    assert all(job["revision"] == current and job["tag"] == version for job in jobs)
+    assert all(job["base"] == ref(core, version) for job in jobs if job["target"] == "workspace")
+    # First publication refreshes Pages, and stable never targets a rolling tag.
+    candidates = {f"{release.repo(core)}@{parents[a]}": (parents[a], {
+        a: (parents[a], {**labels(core, sources[a], current), release.CHANNEL: version})
+    }) for a in release.ARCHES}
+    targets = {version: {core["image"]: list(release.ARCHES)}}
+    with patch.dict(state, candidates), patch.object(release, "tested_digest", side_effect=lambda _, tag, a: parents[a]), \
+            patch.object(release.subprocess, "run") as create, patch.object(release, "inspect", return_value=json.dumps(manifest)):
+        assert release.publish([core], targets)
+        create.assert_called_once_with([*release.IMAGETOOLS, "create", "-t", ref(core, version), *candidates], check=True)
+        create.reset_mock()
+        source.return_value = {amd: new, arm: other}
+        with check.assertRaisesRegex(ValueError, "inconsistent"):
+            release.publish([core], targets)
+        create.assert_not_called()
+        source.return_value = sources
+    with patch.object(release, "output") as output, patch.object(release, "image_metadata", return_value=("Test", "Desc")), \
+            patch.object(release, "select_images", return_value=rows), patch.object(release, "git", return_value=b"0"):
+        release.prepare(jobs[0])
+        output.assert_any_call("kasm_tag", version + "@" + base)
+        output.assert_any_call("snapshot", "19700101T000000Z")
+        with patch.dict(state, {f"{release.repo(core)}@{parent}": (parent, stable[ref(core, version)][1])}), \
+                patch.object(release, "tested_digest", return_value=parent):
+            release.prepare(dict(jobs[-2], core_revision=first, pins={"unreleased": "ignored"}))
+            pin = Path("images/features/prompts/oh-my-zsh/version.txt").read_text().strip()
+            output.assert_any_call("versions", {"prompts/oh-my-zsh": pin})
+    with patch.dict(state, stable):
+        edited = [core, plain, dict(omz, recipe="new")]
+        extra = dict(plain, image="test-desktop-fish", recipe="fish")
+        assert release.plan_channel(edited + [extra], version, "stable") == []
+        jobs = release.plan_channel(edited, version, "stable", approve=True)
+        assert [(j["image"], j["arch"], j["revision"]) for j in jobs] == [
+            (omz["image"], a, current) for a in release.ARCHES]
+        assert len(release.plan_channel(edited + [extra], version, "stable", approve=True)) == 4
+        assert not release.plan_channel(rows, version, "stable", approve=True)
+        source.return_value = {amd: base, arm: new}
+        jobs = release.plan_channel(edited, version, "stable")
+        assert [j["arch"] for j in jobs] == [arm] * 3
+        assert [j["recipe"] for j in jobs] == ["base", "zsh", "omz"]
+        assert all(j["revision"] == first for j in jobs)
+        assert jobs[0]["digest"] == new and jobs[2]["core_revision"] == first
+        source.return_value = sources
+        with patch.dict(state[ref(core, version)][1][amd][1], {release.CHANNEL: daily}):
+            with check.assertRaisesRegex(ValueError, "legacy"):
+                release.plan_channel(rows, version, "stable")
+            migrated = release.plan_channel(rows, version, "stable", approve=True)
+            assert any(j["image"] == core["image"] and j["arch"] == amd for j in migrated)
+        with patch.dict(state, {ref(plain, version): (None, {})}):
+            repaired = release.plan_channel(edited, version, "stable")
+            assert [r["image"] for r in repaired] == [plain["image"]] * 2
+            assert all(r["revision"] == first for r in repaired)
+        for field, bad, error in [(release.OCI + "source", "other", "owner"),
+                                  (release.CHANNEL, daily, "legacy"), (release.RECIPE, "changed", "recipe"),
+                                  (release.OCI + "revision", current, "revisions")]:
+            with patch.dict(state[ref(omz, version)][1][arm][1], {field: bad}):
+                with check.assertRaisesRegex(ValueError, error):
+                    release.plan_channel(rows, version, "stable")
+
+    with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION=version), \
+            patch.object(release, "select_images", return_value=rows), patch.object(release, "output") as output, \
+            patch.object(release, "git") as external:
+        release.plan()
+        external.assert_not_called()
+        output.assert_any_call("promote", "")
+        output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in rows}})
 
 # One archive lookup per unique repository and branch, even across channels and features.
 with TemporaryDirectory() as tmp, patch.object(release, "git", return_value=b"a"*40 + b" refs/heads/main") as lookup, \
@@ -248,9 +338,17 @@ with TemporaryDirectory() as tmp:
     original = b"local fallback\n"
     source.write_bytes(original)
     dest = Path(tmp) / "inputs"
-    env = dict(os.environ, FEATURE_VERSIONS=json.dumps({"tools/example": pin}))
+    env = dict(os.environ, FEATURE_VERSIONS=json.dumps({"tools/example": pin}), APT_SNAPSHOT="")
     args = [sys.executable, "-B", resolver, "example", "test", "sample", "--stage"]
     subprocess.run([*args, dest], check=True, env=env, capture_output=True)
+    assert (dest / "apt.conf").read_text() == ""
+    env["APT_SNAPSHOT"] = "20261224T010203Z"
+    stable_dest = root / "stable"
+    subprocess.run([*args, stable_dest], check=True, env=env, capture_output=True)
+    apt = (stable_dest / "apt.conf").read_text()
+    assert 'APT::Snapshot "20261224T010203Z"' in apt and "ports.ubuntu.com" in apt
+    invalid = subprocess.run([*args, root / "invalid-snapshot"], env=dict(env, APT_SNAPSHOT="latest"), capture_output=True)
+    assert invalid.returncode and b"Invalid APT snapshot" in invalid.stderr
     assert (dest / "variant/tools/example/version.txt").read_text() == pin + "\n"
     assert not list(dest.rglob("test.sh"))
     assert source.read_bytes() == original

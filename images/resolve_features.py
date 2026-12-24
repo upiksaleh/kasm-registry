@@ -98,6 +98,16 @@ if __name__ == "__main__":
         pins = json.loads(os.environ.get("FEATURE_VERSIONS") or "{}")
         if not isinstance(pins, dict) or set(pins).difference(shared + extra):
             parser.error("FEATURE_VERSIONS must map selected features to version pins")
+        snapshot = os.environ.get("APT_SNAPSHOT")
+        if snapshot and not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", snapshot):
+            parser.error("Invalid APT snapshot ID")
+        args.stage.mkdir(parents=True, exist_ok=True)
+        # Noble's APT lacks a snapshot URL for the ARM ports mirror.
+        (args.stage / "apt.conf").write_text(
+            f'APT::Snapshot "{snapshot}";\n'
+            'APT::Update::Error-Mode "any";\n'
+            'Acquire::Snapshots::URI::Host::ports.ubuntu.com "https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/";\n'
+            if snapshot else "")
         for layer, features in (("shared", shared), ("variant", extra)):
             target = args.stage / layer
             target.mkdir(parents=True)

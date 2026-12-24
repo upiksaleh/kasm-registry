@@ -16,6 +16,9 @@ variable "VARIANT" {
 variable "FEATURE_VERSIONS" {
   default = null
 }
+variable "APT_SNAPSHOT" {
+  default = null
+}
 
 group "default" {
   targets = ["workspace"]
@@ -38,6 +41,7 @@ target "workspace" {
     WORKSPACE = WORKSPACE
     VARIANT = VARIANT
     FEATURE_VERSIONS = FEATURE_VERSIONS
+    APT_SNAPSHOT = APT_SNAPSHOT
   }
   tags = ["codeupid/kasm-${CORE}-${WORKSPACE}-${VARIANT}:local"]
 }

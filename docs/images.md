@@ -107,7 +107,8 @@ At **03:15 Asia/Makassar** daily, the [planner](../.github/scripts/release_image
 checks the source, version, recipe and parent digest separately for each platform.
 An ARM64 parent change rebuilds only the ARM64 core and its descendants. Missing
 platforms are built independently. Package updates alone do not trigger builds.
-CI resolves each selected GitHub archive once per run. Local builds use
+Development and daily builds resolve each selected GitHub archive once per run.
+Stable and local builds use
 [checked-in versions](../images/workspaces/desktop/README.md#oh-my-zsh-builds).
 
 ## Multi-platform publishing
@@ -134,12 +135,28 @@ Check the platforms on a published tag with
 | `1.19.0-rolling-weekly` | Sunday's promotion of the complete tested daily set |
 | `latest` | Weekly digest for the default Kasm version |
 | `1.19.0-previous` | The preceding weekly digest for each changed repository |
-| `1.19.0` | Manual promotion of weekly. A different existing digest blocks the release |
+| `1.19.0` | Independent stable build from `kasmweb/core-ubuntu-noble:1.19.0` |
 
-Promotion verifies both architectures and reuses the entire tested index. For a
-repeatable deployment, pin the digest from the job summary. To roll back,
-check that the versioned `previous` tag exists in the affected repository.
-CI records the commit in image labels and creates no per-run SHA tags.
+Weekly promotion reuses the tested daily index. The `previous` tag tracks weekly
+rollbacks only. Pin a digest from the job summary for a fixed deployment.
+
+### Stable builds
+
+The first scheduled or manual `check` builds each supported version from the
+matching official Kasm tag and the current default-branch recipes. For later
+checks, CI reads each released Git revision from its image labels. It rebuilds
+only missing platforms or those whose parent changed, using the same recipes,
+tests and feature pins. A change to the official ARM64 parent leaves AMD64 intact.
+
+Use `release` to publish changed recipes or add new variants to an existing
+version. Review the changes first. Both automatic and manual builds must pass
+the same tests before the tag moves. A legacy tag promoted from weekly needs
+one manual `release` to switch to the official parent.
+
+Stable desktops use the recipe commit's UTC timestamp for the
+[Ubuntu package snapshot](https://snapshot.ubuntu.com/) and read archive
+revisions and checksums from each feature's `version.txt`. If an old revision
+or dependency is unavailable, the build fails. Use weekly for regular updates.
 
 ### Manual runs
 
@@ -147,10 +164,10 @@ Choose **Actions → Build Kasm images → Run workflow** on the default branch.
 
 | Mode | When to use it |
 | --- | --- |
-| `check` | Check development and daily inputs for changes or missing images |
+| `check` | Check development, daily and stable inputs. Keep existing stable recipes |
 | `daily` | Check daily builds for one supported version or all versions |
 | `weekly` | Check daily builds and promote the verified set. Use for the first publication |
-| `release` | Promote weekly to a specific version. An exact version such as `1.19.0` is required |
+| `release` | Approve current recipes for one exact stable version, such as `1.19.0` |
 | `rebuild` | Force a development build. Specify an image such as `ubuntu-noble-desktop-zsh` or leave blank for all. Rebuilding a core includes its variants |
 
 Adding a weekly or stable tag or changing its platforms refreshes [GitHub Pages](registry.md#github-pages).

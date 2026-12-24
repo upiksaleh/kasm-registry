@@ -19,7 +19,7 @@ on:
     inputs:
       mode:
         type: choice
-        description: Operation on the default branch
+        description: Choose check to follow upstream or release to approve current stable recipes
         options: [check, daily, weekly, rebuild, release]
         default: check
       version:
@@ -136,6 +136,7 @@ jobs:
         env:
           TARGETS: ${{ needs.plan.outputs.targets }}
           PROMOTE: ${{ needs.plan.outputs.promote }}
+          MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
         run: |
           git -c credential.helper='!gh auth git-credential' fetch --no-tags origin "$GITHUB_REF"

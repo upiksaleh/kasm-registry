@@ -28,7 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: ${{ matrix.revision && '0' || '1' }}
           persist-credentials: false
+      - name: Restore the released image recipes
+        if: matrix.revision && matrix.revision != github.sha
+        env:
+          REVISION: ${{ matrix.revision }}
+        run: |
+          git merge-base --is-ancestor "$REVISION" HEAD
+          git restore --source="$REVISION" --worktree -- images/
       - name: Log in to Docker Hub
         if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
@@ -55,6 +63,7 @@ jobs:
           WORKSPACE: ${{ matrix.workspace }}
           VARIANT: ${{ matrix.variant }}
           FEATURE_VERSIONS: ${{ steps.prepare.outputs.versions }}
+          APT_SNAPSHOT: ${{ steps.prepare.outputs.snapshot }}
           STANDALONE: ${{ matrix.image }}
         with:
           source: .
@@ -74,10 +83,11 @@ jobs:
             ${{ matrix.target }}.labels.org.opencontainers.image.version=${{ matrix.version }}
             ${{ matrix.target }}.labels.org.opencontainers.image.created=${{ steps.prepare.outputs.created }}
             ${{ matrix.target }}.labels.org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.revision=${{ github.sha }}
+            ${{ matrix.target }}.labels.org.opencontainers.image.revision=${{ matrix.revision || github.sha }}
             ${{ matrix.target }}.labels.org.opencontainers.image.base.name=${{ matrix.base }}
             ${{ matrix.target }}.labels.org.opencontainers.image.base.digest=${{ steps.prepare.outputs.digest }}
             ${{ matrix.target }}.labels.io.codeup.kasm.channel=${{ matrix.tag }}
+            ${{ matrix.target }}.labels.io.codeup.kasm.apt-snapshot=${{ steps.prepare.outputs.snapshot }}
             ${{ matrix.target }}.labels.io.codeup.kasm.recipe=${{ matrix.recipe }}
             ${{ matrix.target }}.cache-from=type=gha,scope=${{ env.RECORD }}
             ${{ matrix.target }}.cache-to=type=gha,scope=${{ env.RECORD }},mode=max

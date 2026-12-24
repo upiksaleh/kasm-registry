@@ -40,13 +40,14 @@ docker build -f images/workspaces/desktop/Dockerfile \
 
 ## Oh My Zsh builds
 
-CI resolves `master` once per workflow when an image with `prompts/oh-my-zsh`
-is selected. All selected variants use that commit and archive checksum.
+For development and daily builds, CI resolves `master` once per workflow when
+an image with `prompts/oh-my-zsh` is selected. Weekly reuses the tested daily image.
 The setup script verifies its download against the CI checksum. This checks
 that the two downloads match. CI trusts the current upstream commit.
 
-Local builds use the [checked-in commit and digest](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/version.txt) by default.
-To reproduce a CI build, copy the revision and checksum from the job summary
+Stable builds use the [checked-in commit and digest](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/version.txt)
+from the released recipe revision. Local builds use the copy in the checkout.
+To match a daily build, copy the revision and checksum from the job summary
 into the generic `FEATURE_VERSIONS` JSON argument. Use a single space
 between the two hex values.
 

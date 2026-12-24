@@ -41,9 +41,8 @@ def can_promote(images, built, tip):
     return newer is not None and (not newer if images is None else newer.isdisjoint(images))
 
 
-def discover_images():
+def discover_images(root=Path("images")):
     """Describe build inputs once for selection, releases and Docker Hub overviews."""
-    root = Path("images")
     targets = {}
     shared = ["images/docker-bake.hcl", "images/.dockerignore", "images/common/"]
 
@@ -61,14 +60,14 @@ def discover_images():
     for dockerfile in root.glob("*/Dockerfile"):
         if dockerfile.is_file() and dockerfile.resolve() == dockerfile.absolute():
             folder = dockerfile.parent
-            add(folder.name, "standalone", [f"{folder}/", "images/docker-bake.hcl"])
+            add(folder.name, "standalone", [f"images/{folder.name}/", "images/docker-bake.hcl"])
 
     cores = {}
     for dockerfile in (root / "core").glob("*/Dockerfile"):
         if not dockerfile.is_file() or dockerfile.resolve() != dockerfile.absolute():
             continue
         folder = dockerfile.parent
-        cores[folder.name] = [*shared, f"{folder}/"]
+        cores[folder.name] = [*shared, f"images/core/{folder.name}/"]
         add(f"core-{folder.name}", "core", cores[folder.name], core=folder.name)
 
     for manifest in (root / "workspaces").glob("*/variants/*/*.txt"):
@@ -80,7 +79,7 @@ def discover_images():
         if not dockerfile.is_file() or dockerfile.is_symlink():
             raise ValueError(f"Missing or invalid {dockerfile}")
         common, extra = resolve_features(root, workspace.name, core.name, variant)
-        inputs = [*cores[core.name], f"{workspace}/", str(manifest),
+        inputs = [*cores[core.name], f"images/workspaces/{workspace.name}/", str(manifest.relative_to(root.parent)),
                   "images/resolve_features.py", "images/test-features.sh",
                   *(f"images/features/{feature}/" for feature in common + extra)]
         name = f"{core.name}-{workspace.name}-{variant}"
@@ -114,16 +113,16 @@ def image_metadata(row):
     return title, fields.get("description", f"{title} for Kasm Workspaces.")
 
 
-def select_images(paths=None):
+def select_images(paths=None, *, revision="HEAD", root=Path("images")):
     # Use the same dependency graph for push selection and scheduled comparisons.
     if paths is None:
-        entries = git("ls-tree", "-rz", "HEAD", "--", "images/").split(b"\0")
+        entries = git("ls-tree", "-rz", revision, "--", "images/").split(b"\0")
         tree = {os.fsdecode(entry.split(b"\t", 1)[1]): entry for entry in entries if entry}
         changed = tree.keys()
     else:
         changed = set(os.fsdecode(paths).split("\0"))
     selected = []
-    for row, inputs in discover_images():
+    for row, inputs in discover_images(root):
         prefixes = tuple(path for path in inputs if path.endswith("/"))
         ignored = set()
         if row["target"] != "standalone":
