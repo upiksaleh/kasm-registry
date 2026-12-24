@@ -3,7 +3,7 @@
   "description": "A lightweight XFCE desktop with Bash, Git and configurable Linux account settings.",
   "image_src": "ubuntu-noble-core.png",
   "icon": {
-    "source": "workspaces/core.svg"
+    "source": "distros/ubuntu.png"
   },
   "categories": [
     "Desktop"

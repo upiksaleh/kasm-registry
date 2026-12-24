@@ -1,6 +1,5 @@
 const fs = require('node:fs')
 const path = require('node:path')
-const sharp = require('sharp')
 
 const assets = path.resolve(__dirname, '../assets/icons')
 
@@ -12,36 +11,19 @@ function read(root, file) {
   return fs.readFileSync(source)
 }
 
-async function renderIcon(folder, workspace) {
-  const { image_src: filename, icon } = workspace
+function readIcon(folder, { image_src: filename, icon }) {
   if (typeof filename !== 'string' || !/^[\w.-]+\.(png|svg|jpe?g|webp|gif)$/i.test(filename)) {
     throw new Error(`Invalid icon filename: ${filename}`)
   }
-  if (!icon) return { image: read(folder, filename), separateBadge: true }
+  if (!icon) return read(folder, filename)
 
-  const { source, feature } = icon
+  const { source } = icon
   if (typeof source !== 'string' || !/^(applications|distros|workspaces)\/[a-z0-9-]+\.(svg|png)$/.test(source)) {
-    throw new Error(`Invalid primary icon: ${source}`)
+    throw new Error(`Invalid icon source: ${source}`)
   }
-  const branded = source.startsWith('workspaces/')
-  const extension = branded ? '.png' : path.extname(source)
-  if (filename !== path.basename(folder) + extension) {
-    throw new Error(`Expected icon filename ${path.basename(folder) + extension}`)
-  }
-
-  let image = read(assets, source)
-  if (branded) {
-    const badge = await sharp(read(assets, 'brand/codeup.svg')).resize(78).png().toBuffer()
-    const border = Buffer.from('<svg width="92" height="92" xmlns="http://www.w3.org/2000/svg"><rect width="92" height="92" rx="24" fill="white"/></svg>')
-    image = await sharp(image).resize(232, 232).ensureAlpha()
-      .extend({ bottom: 24, right: 24, background: 'transparent' })
-      .composite([{ input: border, left: 164, top: 164 }, { input: badge, left: 171, top: 171 }])
-      .png().toBuffer()
-  }
-  if (feature !== undefined && (typeof feature !== 'string' || !/^[a-z0-9-]+$/.test(feature))) {
-    throw new Error('Select at most one feature icon')
-  }
-  return { image, separateBadge: !branded, feature, mark: feature && read(assets, `features/${feature}.png`) }
+  const expected = path.basename(folder) + path.extname(source)
+  if (filename !== expected) throw new Error(`Expected icon filename ${expected}`)
+  return read(assets, source)
 }
 
-module.exports = { renderIcon }
+module.exports = { readIcon }

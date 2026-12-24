@@ -3,8 +3,7 @@
   "description": "An XFCE desktop with Git, SSH and Zsh using Ubuntu's recommended shell configuration.",
   "image_src": "ubuntu-noble-desktop-zsh.png",
   "icon": {
-    "source": "workspaces/terminal.svg",
-    "feature": "zsh"
+    "source": "distros/ubuntu.png"
   },
   "categories": [
     "Desktop"

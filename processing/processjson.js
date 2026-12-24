@@ -4,30 +4,30 @@ const glob = require('glob')
 const { hashElement } = require('folder-hash')
 const { createHash } = require('node:crypto')
 const { defaultChannel, publishedChannels } = require('./channels')
-const { renderIcon } = require('./icons')
+const { readIcon } = require('./icons')
 const { env } = require('../site/next.config.js')
 
 async function build() {
   const workspaces = []
   const channels = new Set()
   const versions = new Set()
-  const icons = {}
+  const filenames = new Set()
   const names = new Set()
-  fs.mkdirSync('public/icons/features', { recursive: true })
+  fs.mkdirSync('public/icons', { recursive: true })
 
   for (const file of glob.sync('workspaces/*/workspace.json').sort()) {
     const folder = path.dirname(file)
     const workspace = JSON.parse(fs.readFileSync(file))
     const { image_src: filename, friendly_name: name } = workspace
-    if (Object.hasOwn(icons, filename) || names.has(name)) {
+    if (filenames.has(filename) || names.has(name)) {
       throw new Error(`Duplicate workspace name or icon in ${file}`)
     }
-    const { image, separateBadge, feature, mark } = await renderIcon(folder, workspace)
+    const image = readIcon(folder, workspace)
     delete workspace.icon
+    filenames.add(filename)
     names.add(name)
     const compatibility = await Promise.all(workspace.compatibility.map(item => publishedChannels(item)))
     workspace.compatibility = compatibility.filter(Boolean)
-    icons[filename] = workspace.compatibility.length ? { separateBadge, feature } : undefined
     if (!workspace.compatibility.length) {
       console.log(name + ' skipped until the weekly image is public')
       continue
@@ -36,13 +36,12 @@ async function build() {
     const hash = await hashElement(folder, { algo: 'sha1', encoding: 'hex' })
     // Shared artwork and available tags can change independently of this folder.
     workspace.sha = createHash('sha1').update(hash.hash).update(image)
-      .update(mark || '').update(JSON.stringify(workspace.compatibility)).digest('hex')
+      .update(JSON.stringify(workspace.compatibility)).digest('hex')
     for (const entry of workspace.compatibility) {
       for (const tag of entry.available_tags || []) channels.add(tag)
       versions.add(entry.version)
     }
     fs.writeFileSync('public/icons/' + filename, image)
-    if (feature) fs.writeFileSync(`public/icons/features/${feature}.png`, mark)
     workspaces.push(workspace)
     console.log(name + ' added')
   }
@@ -59,7 +58,6 @@ async function build() {
     channels: [...channels],
     default_channel: defaultChannel(channels)
   }
-  fs.writeFileSync('public/icons/index.json', JSON.stringify(icons))
   fs.writeFileSync('public/list.json', JSON.stringify(catalog))
   fs.writeFileSync('public/versions.json', JSON.stringify({ versions: [...versions].sort() }))
 }

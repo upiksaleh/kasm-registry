@@ -1,16 +1,23 @@
 # Workspace icons
 
-The registry and badge share [the studio mark](brand/codeup.svg). The original
-role icons in [workspaces/](workspaces/) are designed for a small badge at
-the lower right. Pick one that describes the session. Use Desktop or DevOps
-when several tools contribute equally.
+The website, Kasm and ZIP downloads use the same unmodified icon. The
+workspace name identifies the variant. The [CodeUP logo](brand/codeup.svg)
+identifies the registry in the header and catalog metadata.
 
-Third-party assets stay separate. The [Firefox icon](applications/firefox.png)
-comes from the [Kasm registry](https://registry.kasmweb.com/1.1/icons/firefox.png).
-The small feature marks come from [Zsh](https://www.zsh.org/favicon.png) and
-[Oh My Zsh](https://ohmyz.sh/favicon.ico). Their respective owners retain their
-marks. Keep these files unmodified and review the applicable brand guidelines
-before adding more assets.
+| Workspace | Icon |
+| --- | --- |
+| General desktop | A [distribution logo](distros/) or the [desktop icon](workspaces/desktop.svg) |
+| Single application | The [application logo](applications/) |
+| Specialized environment | An icon for its purpose, such as [DevOps](workspaces/devops.svg) |
 
-See the [catalog guide](../../README.md#customize-the-catalog) for generation
-and naming rules. Only the generated workspace icon goes into Kasm.
+The [Ubuntu](distros/ubuntu.png) and [Firefox](applications/firefox.png) files
+are unmodified copies of the Kasm registry's [Ubuntu icon](https://registry.kasmweb.com/1.1/icons/ubuntu.png)
+and [Firefox icon](https://registry.kasmweb.com/1.1/icons/firefox.png).
+
+Ubuntu is a registered trademark of Canonical Ltd. This independent registry
+does not imply endorsement by the owners of these marks. Check the applicable
+terms before publishing, including [Canonical's policy on modified images](https://canonical.com/legal/intellectual-property-policy)
+and [Mozilla's trademark guidelines](https://www.mozilla.org/en-US/foundation/trademarks/policy/).
+
+See the [catalog guide](../../README.md#customize-the-catalog) for file naming
+and examples.

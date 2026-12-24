@@ -3,8 +3,7 @@
   "description": "An XFCE desktop with Zsh, Oh My Zsh, the Git plugin and configurable themes.",
   "image_src": "ubuntu-noble-desktop-zsh-omz.png",
   "icon": {
-    "source": "workspaces/prompt.svg",
-    "feature": "oh-my-zsh"
+    "source": "distros/ubuntu.png"
   },
   "categories": [
     "Desktop"

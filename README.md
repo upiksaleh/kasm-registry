@@ -72,7 +72,7 @@ in `.env`, rebuild, and reload the page.
    Set the Docker registry, image, supported Kasm versions and uncompressed
    size in decimal MB in `workspace.json`.
 3. Choose a shared [icon](assets/icons/README.md) and set `image_src` to
-   the folder name with its output extension. Verify that the agent can pull
+   the folder name with the source file extension. Verify that the agent can pull
    the image before publishing the entry.
 
 For example, [Ubuntu Noble (Zsh)](workspaces/ubuntu-noble-desktop-zsh/workspace.json)
@@ -82,20 +82,19 @@ uses this icon configuration.
 {
   "image_src": "ubuntu-noble-desktop-zsh.png",
   "icon": {
-    "source": "workspaces/terminal.svg",
-    "feature": "zsh"
+    "source": "distros/ubuntu.png"
   }
 }
 ```
 
-The [generator](processing/icons.js) renders role artwork as a transparent
-256 × 256 PNG with a studio badge. For tool collections, use `desktop.svg`
-or `devops.svg` and describe the tools in the details. The optional
-`feature` selects one small PNG from `assets/icons/features/` for the website.
-Source artwork under `applications/` or `distros/` stays unchanged, with a
-separate studio mark on the web card. A workspace can also omit `icon` and
-supply a local file named by `image_src`. Only the final icon filename goes
-into Kasm metadata. Changes to shared artwork update the workspace hash.
+Each card shows one icon, the workspace name and the first category.
+Ubuntu Noble variants share the same PNG. Use `friendly_name` to distinguish
+them. The [generator](processing/icons.js) copies each icon unchanged and
+keeps a unique `image_src` filename for Kasm and ZIP downloads. Changes to
+shared artwork update the hash of each workspace that uses it.
+
+To use a local icon, omit `icon` and place the file named by `image_src`
+in the workspace folder.
 
 Edit [site/next.config.js](site/next.config.js) to change the registry name
 and description. See the [frontend guide](site/README.md) for live development.
