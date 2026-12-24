@@ -21,6 +21,20 @@ if docker run --rm --network none --entrypoint /opt/codeup-kasm/bin/codeup-init 
     exit 1
 fi
 
+# Dotfiles that load Oh My Zsh from the home folder get the bundled copy.
+profile <<'CHECK'
+mkdir ~/.dotfiles
+cd ~/.dotfiles
+printf '%s\n' 'export ZSH="$HOME/.oh-my-zsh"' 'ZSH_THEME=ys' 'plugins=(git)' 'source $ZSH/oh-my-zsh.sh' > .zshrc
+git init -q
+git add .zshrc
+git -c user.name=Test -c user.email=test@example.com commit -qm dotfiles
+git remote add origin https://localhost:9/dotfiles
+CODEUP_DOTFILES=https://localhost:9/dotfiles /opt/codeup-kasm/bin/dotfiles.sh
+[[ -L ~/.zshrc && $(readlink ~/.oh-my-zsh) == /opt/oh-my-zsh ]]
+zsh -ic '[[ $ZSH_THEME == ys && -w $ZSH_CACHE_DIR ]] && typeset -f git_current_branch >/dev/null'
+CHECK
+
 # Users can pick an installed theme and shell in the launch form.
 answers=$(mktemp)
 trap 'rm -f "$answers"' EXIT

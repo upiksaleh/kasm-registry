@@ -16,10 +16,14 @@ const example = (image, extra) => ({ friendly_name: 'Example', compatibility: [{
 const omz = 'codeupid/kasm-ubuntu-noble-desktop-zsh-omz:develop'
 
 test('the image reads exactly the shared settings', () => {
-  const keys = settings.map(setting => setting.key)
+  const fields = settings.filter(({ form }) => form)
+  const keys = fields.map(setting => setting.key)
   assert.deepEqual(constant('KEYS'), [...keys].sort())
-  assert.deepEqual(constant('SELECTS'), settings.filter(({ form }) => form.input_type === 'select').map(({ key }) => key).sort())
-  assert.ok(!keys.includes('CODEUP_FORM_SUDO'))
+  assert.deepEqual(constant('SELECTS'), fields.filter(({ form }) => form.input_type === 'select').map(({ key }) => key).sort())
+  // Users must not be able to turn on a switch that belongs to the administrator.
+  const switches = settings.flatMap(setting => setting.switch || [])
+  assert.deepEqual(switches, ['CODEUP_FORM_DOTFILES', 'CODEUP_FORM_SUDO'])
+  assert.deepEqual(keys.filter(key => switches.includes(key)), [])
   const cases = entrypoint.match(/^check_answer\(\) \(\n([^]*?)^\)$/m)[1].match(/^ {8}[A-Z_|]+(?=\))/gm)
   assert.deepEqual(cases.flatMap(line => line.trim().split('|')).sort(), [...keys].sort())
   assert.ok(entrypoint.includes(`launch_form=${file_mapping.destination}\n`))
@@ -35,6 +39,19 @@ test('each desktop offers the settings its image supports', () => {
   assert.deepEqual(optional(omz), ['CODEUP_SHELL', 'CODEUP_OMZ_THEME'])
   assert.deepEqual(shells(omz), ['default', 'zsh', 'bash'])
   assert.deepEqual(shells('codeupid/kasm-ubuntu-noble-desktop-fish:develop'), ['default', 'fish', 'bash'])
+})
+
+test('the form and the image accept the same dotfiles addresses', () => {
+  const { form } = settings.find(setting => setting.key === 'CODEUP_DOTFILES')
+  const [, pattern] = /\$CODEUP_DOTFILES =~ (\S+) \]\]/.exec(entrypoint)
+  assert.equal(form.validator_regex, `^(${pattern.slice(1, -1)})?$`)
+  for (const url of ['https://github.com/me/dotfiles', 'https://git.example.com:8443/~me/dot.files.git', 'https://gitlab.com/a/b/c/']) {
+    assert.match(url, new RegExp(form.validator_regex))
+  }
+  for (const url of ['http://github.com/me/dotfiles', 'git@github.com:me/dotfiles', 'https://github.com', 'file:///etc',
+    'https://token@github.com/me/dotfiles', 'https://github.com/me/dotfiles?token=x', 'https://github.com/me/dotfiles --upload-pack=x']) {
+    assert.doesNotMatch(url, new RegExp(form.validator_regex))
+  }
 })
 
 test('rejects unclear or conflicting entries', () => {
@@ -53,7 +70,7 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     assert.equal(codeup_settings, undefined)
     assert.equal(workspace.friendly_name, definition.friendly_name)
     // Kasm starts containers as UID 1000 unless the entry asks for root.
-    assert.deepEqual(run_config, { user: 'root', environment: { CODEUP_FORM_SUDO: 'true' } })
+    assert.deepEqual(run_config, { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'true', CODEUP_FORM_SUDO: 'true' } })
 
     // A blank form must be valid, keep the administrator's defaults and leave sudo off.
     for (const field of launch_config.launch_form) {

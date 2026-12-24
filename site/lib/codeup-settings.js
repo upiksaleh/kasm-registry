@@ -16,6 +16,8 @@ function sessionConfig(image) {
   if (!parts) return null
   const launch_form = []
   for (const { key, form } of supported(definitions, parts)) {
+    // Settings without a form are for administrators only.
+    if (!form) continue
     const options = supported(form.options || [], parts).map(({ label, value }) => ({ label, value }))
     // Bash alone is not a choice.
     if (form.input_type === 'select' && options.filter(option => option.value !== 'default').length < 2) continue
@@ -57,7 +59,7 @@ function readSettings(workspace) {
   return settings
 }
 
-const hasSudoField = workspace => Boolean(workspace.launch_config?.launch_form?.some(field => field.key === 'CODEUP_SUDO'))
+const hasFormField = (workspace, key) => Boolean(workspace.launch_config?.launch_form?.some(field => field.key === key))
 
 function settingErrors(settings, image) {
   const errors = {}
@@ -90,11 +92,13 @@ function applySettings(workspace, settings, image) {
   config.user = 'root'
   if (Object.keys(merged).length) config.environment = merged
   const result = { ...workspace, run_config: config }
-  if (!askSudo && hasSudoField(workspace)) {
+  // The image ignores these answers unless their switch is on, so do not ask for them.
+  const ignored = definitions.filter(item => item.switch && merged[item.switch] !== 'true').map(({ key }) => key)
+  if (ignored.some(key => hasFormField(workspace, key))) {
     const { launch_form, ...launch } = workspace.launch_config
-    result.launch_config = { ...launch, launch_form: launch_form.filter(field => field.key !== 'CODEUP_SUDO') }
+    result.launch_config = { ...launch, launch_form: launch_form.filter(field => !ignored.includes(field.key)) }
   }
   return result
 }
 
-module.exports = { applySettings, hasSudoField, pageFields, readSettings, sessionConfig, settingErrors }
+module.exports = { applySettings, hasFormField, pageFields, readSettings, sessionConfig, settingErrors }

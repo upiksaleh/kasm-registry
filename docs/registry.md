@@ -113,7 +113,8 @@ need mode `release`.
 | --- | --- |
 | `key` | The `CODEUP_*` variable |
 | `requires` | Parts of the image name that offer the setting, such as `omz`. Any match is enough. Omit it for all images. It also works on a single option |
-| `form` | Field in Kasm's [launch form format](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form). Omitted properties get Kasm's empty values. A dropdown needs a `value` that keeps the image default |
+| `switch` | The administrator's `CODEUP_FORM_*` variable that must be `true` for the image to accept the answer. The **New** page removes the field when it is off |
+| `form` | Field in Kasm's [launch form format](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form). Omitted properties get Kasm's empty values. A dropdown needs a `value` that keeps the image default. Omit `form` for a setting that only administrators see |
 | `page` | Label, help and other differences on the **New** page. Use backticks for code |
 
 ### Channel selection

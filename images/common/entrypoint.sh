@@ -52,6 +52,13 @@ check_sudo() {
     [[ $CODEUP_SUDO == true || $CODEUP_SUDO == false ]] || fail "CODEUP_SUDO must be true or false."
 }
 
+# HTTPS only, without a user name, token, query or fragment.
+check_dotfiles() {
+    local LC_ALL=C
+    [[ $CODEUP_DOTFILES =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9._~+-]+)+/?$ ]] ||
+        fail "CODEUP_DOTFILES must be a public https:// repository address."
+}
+
 # Runs in a subshell, so a rejected answer leaves the workspace settings in place.
 check_answer() (
     printf -v "$1" '%s' "$2"
@@ -69,6 +76,10 @@ check_answer() (
         CODEUP_SUDO)
             [[ $CODEUP_FORM_SUDO == true ]] || fail "The workspace does not let users choose sudo access."
             check_sudo
+            ;;
+        CODEUP_DOTFILES)
+            [[ $CODEUP_FORM_DOTFILES == true ]] || fail "The workspace does not let users choose dotfiles."
+            check_dotfiles
             ;;
         CODEUP_GIT_NAME|CODEUP_GIT_EMAIL) ;;
         *) fail "Unsupported launch form setting." ;;
@@ -89,6 +100,8 @@ CODEUP_FORM_WAIT=${CODEUP_FORM_WAIT:-0}
 [[ $CODEUP_FORM_WAIT =~ ^[0-9]{1,2}$ ]] || fail "CODEUP_FORM_WAIT must be a number of seconds from 0 to 99."
 CODEUP_FORM_SUDO=${CODEUP_FORM_SUDO:-false}
 [[ $CODEUP_FORM_SUDO == true || $CODEUP_FORM_SUDO == false ]] || fail "CODEUP_FORM_SUDO must be true or false."
+CODEUP_FORM_DOTFILES=${CODEUP_FORM_DOTFILES:-false}
+[[ $CODEUP_FORM_DOTFILES == true || $CODEUP_FORM_DOTFILES == false ]] || fail "CODEUP_FORM_DOTFILES must be true or false."
 if [[ -e $launch_form || $CODEUP_FORM_WAIT != 0 ]]; then
     while IFS= read -r -d '' key && IFS= read -r -d '' value; do
         if check_answer "$key" "$value"; then
@@ -136,6 +149,16 @@ if [[ -n ${CODEUP_GIT_EMAIL:-} ]]; then
     git config --system -- user.email "$CODEUP_GIT_EMAIL"
 fi
 
+# The desktop user downloads the repository after XFCE starts. See dotfiles.sh.
+if [[ -n ${CODEUP_DOTFILES:-} ]] && (check_dotfiles); then
+    export CODEUP_DOTFILES
+else
+    unset CODEUP_DOTFILES
+fi
+
 export HOME=/home/kasm-user USER=$username LOGNAME=$username
 cd "$HOME"
+# Without a readable .bashrc, Kasm copies its whole default profile again and stops at a dangling link.
+setpriv --reuid=1000 --regid=1000 --init-groups bash -c '
+    [[ ! -L .bashrc || -e .bashrc ]] || cp --remove-destination /home/kasm-default-profile/.bashrc .bashrc' || true
 exec setpriv --reuid=1000 --regid=1000 --init-groups "$@"

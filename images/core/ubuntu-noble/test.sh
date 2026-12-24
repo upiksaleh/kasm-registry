@@ -20,6 +20,7 @@ grep -q 'exo-open --launch TerminalEmulator' "$HOME/.config/xfce4/xfconf/xfce-pe
 [[ $SHELL == /bin/bash && -f $HOME/.bashrc ]]
 [[ $(getent passwd 1000) == *:/home/kasm-user:/bin/bash ]]
 [[ ! -x /usr/bin/zsh && ! -x /usr/bin/fish && ! -e /opt/oh-my-zsh ]]
+[[ ! -v CODEUP_DOTFILES && ! -w /opt/codeup-kasm/bin/dotfiles.sh && ! -w /etc/xdg/autostart/codeup-dotfiles.desktop ]]
 if sudo -n true 2>/dev/null; then exit 1; fi
 CHECK
 
@@ -41,7 +42,7 @@ source ~/.bashrc
 [[ ${PS1@P} == "dev_user:"* ]]
 CHECK
 
-for invalid in CODEUP_USERNAME=root CODEUP_USERNAME=auto CODEUP_USERNAME=éve CODEUP_SUDO=yes CODEUP_SHELL=invalid CODEUP_SHELL=zsh CODEUP_SHELL=fish CODEUP_FORM_SUDO=yes; do
+for invalid in CODEUP_USERNAME=root CODEUP_USERNAME=auto CODEUP_USERNAME=éve CODEUP_SUDO=yes CODEUP_SHELL=invalid CODEUP_SHELL=zsh CODEUP_SHELL=fish CODEUP_FORM_SUDO=yes CODEUP_FORM_DOTFILES=yes; do
     if docker run --rm --network none --entrypoint /opt/codeup-kasm/bin/codeup-init -e "$invalid" "$image" /bin/true; then
         echo "Unexpectedly accepted $invalid" >&2
         exit 1
@@ -76,6 +77,32 @@ for answers in '{"CODEUP_SUDO": "false"}' '{"CODEUP_SUDO": "yes"}' '{"CODEUP_SUD
     form "$answers" -e CODEUP_FORM_SUDO=true <<<'if sudo -n true 2>/dev/null; then exit 1; fi'
 done
 form '{"CODEUP_SUDO": "false"}' -e CODEUP_SUDO=true <<<'[[ $(sudo -n id -u) == 0 ]]'
+
+# The same switch covers dotfiles. The initializer only passes on the address.
+dotfiles=https://git.example.com:8443/~dev/dot.files_1.git
+form "{\"CODEUP_DOTFILES\": \"$dotfiles\"}" -e CODEUP_FORM_DOTFILES=true -e EXPECT="$dotfiles" <<<'[[ $CODEUP_DOTFILES == "$EXPECT" ]]'
+form "{\"CODEUP_DOTFILES\": \"$dotfiles\", \"CODEUP_FORM_DOTFILES\": \"true\"}" <<<'[[ ! -v CODEUP_DOTFILES ]]'
+form "{\"CODEUP_DOTFILES\": \"$dotfiles\"}" -e CODEUP_DOTFILES=https://example.com/team/dotfiles \
+    <<<'[[ $CODEUP_DOTFILES == https://example.com/team/dotfiles ]]'
+for address in http://example.com/a git://example.com/a ssh://git@example.com/a git@example.com:a/b file:///etc /etc \
+    ext::sh --upload-pack=id https://token@example.com/a https://me:token@example.com/a https://example.com \
+    'https://example.com/a?token=b' 'https://example.com/a#b' 'https://example.com/$(id)' 'https://example.com/a b'; do
+    form "{\"CODEUP_DOTFILES\": \"$address\"}" -e CODEUP_FORM_DOTFILES=true -e CODEUP_DOTFILES=https://example.com/team/dotfiles \
+        <<<'[[ $CODEUP_DOTFILES == https://example.com/team/dotfiles ]]'
+done
+profile -e CODEUP_DOTFILES=http://example.com/a <<<'[[ ! -v CODEUP_DOTFILES ]]'
+
+# Real repositories, served inside a container without network access.
+common=$(cd "$(dirname "$0")/../../common" && pwd)
+profile -v "$common/tests:/tests:ro" -e CODEUP_USERNAME=dev <<<'exec bash /tests/dotfiles.sh'
+
+# A saved profile whose .bashrc link lost its target must still start, without a new default profile.
+docker run --rm --network none --entrypoint /bin/bash "$image" -ec '
+    install -d -o 1000 -g 1000 /home/kasm-user/Desktop
+    ln -s .dotfiles/.bashrc /home/kasm-user/.bashrc
+    /opt/codeup-kasm/bin/codeup-init /dockerstartup/kasm_default_profile.sh bash -ec "
+        cmp ~/.bashrc /home/kasm-default-profile/.bashrc
+        [[ ! -L ~/.bashrc && -O ~/.bashrc && ! -e ~/.config/xfce4 ]]"'
 
 # Kasm starts containers as UID 1000 unless run_config asks for root. Explain that in the log.
 if output=$(docker run --rm --network none --user 1000 --entrypoint /opt/codeup-kasm/bin/codeup-init "$image" /bin/true 2>&1); then

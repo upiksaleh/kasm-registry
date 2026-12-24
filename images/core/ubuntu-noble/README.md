@@ -51,6 +51,8 @@ Start a new session after changing the settings.
 | `CODEUP_SUDO` | `false` | Set to `true` only for trusted users. It grants passwordless root access inside the container. |
 | `CODEUP_FORM_SUDO` | `false` | Set to `true` to let users turn on sudo in the [launch form](#launch-form). |
 | `CODEUP_GIT_NAME`, `CODEUP_GIT_EMAIL` | Unset | Container-wide Git defaults. Existing user and repository settings take precedence. |
+| `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
+| `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
 
@@ -63,7 +65,7 @@ startup. Use a fixed name for staged sessions where assignment happens later.
 ## Launch form
 
 The CodeUP registry entries include a [Kasm launch form](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form).
-Users can choose a Linux username, Git identity and sudo access before a session starts.
+Users can choose a Linux username, Git identity, dotfiles and sudo access before a session starts.
 The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme.
 Blank fields and **Workspace default** keep the values from Docker Run Config Override.
 
@@ -75,6 +77,7 @@ reads only these keys and checks them like the variables above.
 - `CODEUP_OMZ_THEME`
 - `CODEUP_GIT_NAME`
 - `CODEUP_GIT_EMAIL`
+- `CODEUP_DOTFILES`, only when the administrator sets `CODEUP_FORM_DOTFILES=true`
 - `CODEUP_SUDO`, only when the administrator sets `CODEUP_FORM_SUDO=true`
 
 Other keys are ignored. The form also rejects names that appear in a sudo rule, such as
@@ -86,11 +89,53 @@ can choose root access inside their own container. The answer defaults to **Disa
 To take the choice away, remove `CODEUP_FORM_SUDO` from Docker Run Config Override and
 delete the `CODEUP_SUDO` field from **Launch Config**. `CODEUP_SUDO` then applies to everyone.
 
+They also set `CODEUP_FORM_DOTFILES=true`. To stop users from entering a repository, remove
+it and delete the `CODEUP_DOTFILES` field in the same way.
+
 If answers never apply, first check that the workspace's image tag
 [supports the setting](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
 Then check the container log for `codeup-init`. When it shows no message about the form, the file may arrive after startup. Set `CODEUP_FORM_WAIT`
 to `10` to wait for it. To fix the settings for all users, clear **Launch Config**
 in the workspace.
+
+## Dotfiles
+
+Enter a public repository such as `https://github.com/you/dotfiles` in the launch form.
+After the desktop starts, the session downloads it to `~/.dotfiles` and sets it up in the
+background. A notification says when it is ready or what went wrong. Open a new terminal to
+use the new settings. Details are in `~/.dotfiles.log`.
+
+The rules follow [GitHub Codespaces](https://docs.github.com/en/codespaces/setting-your-user-preferences/personalizing-github-codespaces-for-your-account#dotfiles),
+so most repositories work unchanged:
+
+1. The first of these scripts that exists runs from `~/.dotfiles`: `install.sh`, `install`,
+   `bootstrap.sh`, `bootstrap`, `script/bootstrap`, `setup.sh`, `setup`, `script/setup`.
+2. Without a script, files and folders whose names start with a dot are linked into the home
+   folder. Existing folders such as `~/.config` are merged. `.git`, `.github` and `.gitmodules`
+   are left out.
+
+**Access.** The repository and its script run as the desktop user, never as root. A script can use
+`sudo` only in a session with sudo turned on. It cannot ask questions, because it has no
+terminal. Use only a repository you trust, since its code can read everything in your profile.
+
+**Addresses.** Only `https://` works, without a username, password, token or query. Kasm stores form
+answers, so never put a secret in one. Private repositories are not supported.
+
+**Existing files.** Links never overwrite a file. The previous one moves to
+`~/.dotfiles-backup/<time>`. A script can overwrite files, so the session first copies the dotfiles
+directly in the home folder, up to 1 MB each, and keeps those the script changed. It does not copy
+files inside folders such as `~/.config`.
+
+**Persistent profiles.** Later sessions update `~/.dotfiles` and run the setup again only when the
+repository has a new commit or the last setup failed. Write scripts so they can run twice. Local
+changes stay, and an update that conflicts with them is skipped. If `~/.dotfiles` already holds
+another repository, nothing changes until you rename it.
+
+**Limits.** The download stops after 5 minutes or when a file exceeds 1 GB, and the script stops after
+10 minutes. The desktop stays usable in each case.
+
+On the Oh My Zsh desktop, a `.zshrc` that loads `~/.oh-my-zsh` gets a link to the bundled copy
+unless your script installs its own. Your `.zshrc` then sets the theme, not the launch form.
 
 ## Session and profile behavior
 
@@ -110,7 +155,8 @@ Avoid a systemd entrypoint.
 
 New profiles get a **Ctrl+Alt+T** shortcut for the preferred XFCE terminal.
 The default Bash prompt displays the Linux account name. Existing profiles
-with a `.bashrc` keep their own prompt. When migrating from the
+with a `.bashrc` keep their own prompt. If that file fails or exits when Kasm loads it at
+startup, the desktop starts without it. When migrating from the
 earlier core, remove any `CODEUP_SHELL=fish` or `CODEUP_SHELL=zsh` override
 or choose a workspace with that shell installed.
 Keep personal email addresses and credentials out of public metadata.

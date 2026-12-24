@@ -31,7 +31,7 @@ function Field({ field, value, error, onChange, selectStyles }) {
   )
 }
 
-export default function SessionSettings({ fields, settings, errors, onChange, selectStyles, hasLaunchForm, canAskSudo }) {
+export default function SessionSettings({ fields, settings, errors, onChange, selectStyles, hasLaunchForm, canAsk }) {
   return (
     <>
       <h2 className='text-lg font-medium mt-4 mb-2'>Session Defaults</h2>
@@ -39,10 +39,10 @@ export default function SessionSettings({ fields, settings, errors, onChange, se
         These values are saved under <code>run_config</code> and apply to every user. Blank fields keep the image default.
         {hasLaunchForm && ' Users can change them in the launch form when they start a session.'}
       </p>
-      {fields.map(field => (
+      {fields.filter(({ key }) => key !== 'CODEUP_FORM_DOTFILES' || canAsk('CODEUP_DOTFILES')).map(field => (
         <Field
           key={field.key}
-          field={canAskSudo ? field : { ...field, options: field.options.filter(option => option.value !== 'form') }}
+          field={canAsk(field.key) ? field : { ...field, options: field.options.filter(option => option.value !== 'form') }}
           value={settings[field.key] || ''}
           error={errors[field.key]}
           onChange={onChange}

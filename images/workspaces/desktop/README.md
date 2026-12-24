@@ -82,6 +82,7 @@ from Bash. The plain variant ignores `CODEUP_OMZ_THEME`.
 
 Registry installations can also ask users for the shell and theme in a
 [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#launch-form).
+To bring your own shell configuration, enter a [dotfiles repository](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#dotfiles) there.
 
 On the first interactive Zsh launch, the session user gets a writable copy
 of `/opt/codeup-kasm/share/zsh/zshrc` if `~/.zshrc` is missing. Existing files and

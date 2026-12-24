@@ -5,7 +5,8 @@ import time
 
 # Every other variable stays with the workspace administrator. The initializer checks each answer.
 KEYS = (
-    "CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_OMZ_THEME", "CODEUP_GIT_NAME", "CODEUP_GIT_EMAIL", "CODEUP_SUDO",
+    "CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_OMZ_THEME", "CODEUP_GIT_NAME", "CODEUP_GIT_EMAIL",
+    "CODEUP_DOTFILES", "CODEUP_SUDO",
 )
 SELECTS = ("CODEUP_SHELL", "CODEUP_OMZ_THEME", "CODEUP_SUDO")
 MAX_FILE = 65536

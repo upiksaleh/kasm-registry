@@ -6,7 +6,7 @@ import Select from 'react-select';
 import { useRouter } from 'next/router'
 import allworkspaces from '../../../public/list.json'
 import SessionSettings from '../../components/SessionSettings'
-import { applySettings, hasSudoField, pageFields, readSettings, settingErrors } from '../../lib/codeup-settings'
+import { applySettings, hasFormField, pageFields, readSettings, settingErrors } from '../../lib/codeup-settings'
 import { majorMinor } from '../../lib/versions'
 
 
@@ -313,7 +313,7 @@ export default function New({ workspace }) {
                 onChange={updateSetting}
                 selectStyles={customStyles}
                 hasLaunchForm={Boolean(combined.launch_config)}
-                canAskSudo={hasSudoField(combined)}
+                canAsk={key => hasFormField(combined, key)}
               />
             )}
 

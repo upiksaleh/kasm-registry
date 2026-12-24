@@ -63,6 +63,20 @@ test('shows the sudo field only when users may choose', () => {
   assert.equal(workspace.launch_config.launch_form.length, 2)
 })
 
+test('lets administrators turn off the dotfiles field and still set a shared repository', () => {
+  const dotfiles = 'https://github.com/team/dotfiles'
+  const workspace = {
+    run_config: { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'true' } },
+    launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }, { key: 'CODEUP_DOTFILES' }] }
+  }
+  assert.deepEqual(applySettings(workspace, readSettings(workspace), core), workspace)
+  assert.deepEqual(applySettings(workspace, { CODEUP_FORM_DOTFILES: 'false', CODEUP_DOTFILES: dotfiles }, core), {
+    run_config: { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'false', CODEUP_DOTFILES: dotfiles } },
+    launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }] }
+  })
+  assert.deepEqual(Object.keys(settingErrors({ CODEUP_DOTFILES: 'git@github.com:team/dotfiles' }, core)), ['CODEUP_DOTFILES'])
+})
+
 test('reports names the image would reject', () => {
   assert.deepEqual(settingErrors({ CODEUP_USERNAME: 'auto', CODEUP_OMZ_THEME: 'wezm+' }, omz), {})
   assert.deepEqual(Object.keys(settingErrors({ CODEUP_USERNAME: 'Dev User', CODEUP_OMZ_THEME: '../ys' }, omz)),
