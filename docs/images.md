@@ -61,7 +61,10 @@ python3 images/resolve_features.py desktop ubuntu-noble zsh-omz
 See [adding features](../images/workspaces/desktop/README.md#add-a-feature) for
 setup scripts, source pins and tests. CI discovers variants automatically.
 Create `codeupid/kasm-<core>-<workspace>-<variant>` on Docker Hub before publishing.
-[Adding a catalog entry](registry.md#catalog-entries) is a separate step.
+To list the variant in the registry, copy the closest `workspaces/ubuntu-noble-*` folder and
+change its name, description, `image_src`, image and size. The [session form](registry.md#session-settings)
+follows from the image name, so keep `zsh`, `fish` and `omz` in the variant name when it
+includes them, as in `zsh-omz`.
 
 ## Docker Hub access
 
@@ -97,7 +100,7 @@ changed by a push. New branches use the fork point from the default branch.
 | Feature | All direct and indirect users. An unused feature selects none |
 | Feature resolver or test runner | All workspace variants |
 | Standalone image directory | That standalone image |
-| Bake file | All images |
+| Bake file or `images/versions.json` | All images |
 
 The [selector](../.github/scripts/changed_images.py) excludes top-level README
 files in core, workspace, common and feature directories. Nested assets count

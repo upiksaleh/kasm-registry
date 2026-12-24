@@ -1,17 +1,19 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { applySettings, imageFeatures, readSettings, settingErrors } = require('../site/lib/codeup-settings')
+const { applySettings, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')
 
 const core = 'codeupid/kasm-core-ubuntu-noble:1.19.0'
 const zsh = 'codeupid/kasm-ubuntu-noble-desktop-zsh:develop'
 const omz = 'codeupid/kasm-ubuntu-noble-desktop-zsh-omz:develop'
 
 test('offers only the shells and themes in the image', () => {
-  assert.deepEqual(imageFeatures(core), { shells: ['bash'], themes: false })
-  assert.deepEqual(imageFeatures(zsh), { shells: ['bash', 'zsh'], themes: false })
-  assert.deepEqual(imageFeatures(omz), { shells: ['bash', 'zsh'], themes: true })
+  const values = (image, key) => pageFields(image).find(field => field.key === key)?.options.map(option => option.value)
+  assert.deepEqual(values(core, 'CODEUP_SHELL'), ['auto', 'bash'])
+  assert.deepEqual(values(zsh, 'CODEUP_SHELL'), ['auto', 'bash', 'zsh'])
+  assert.deepEqual(values(omz, 'CODEUP_SHELL'), ['auto', 'bash', 'zsh'])
+  assert.deepEqual([core, zsh, omz].map(image => values(image, 'CODEUP_OMZ_THEME')), [undefined, undefined, []])
   for (const image of [undefined, '', 'kasmweb/firefox:1.19.0', 'evil/codeupid/kasm-core']) {
-    assert.equal(imageFeatures(image), null)
+    assert.equal(pageFields(image), null)
   }
 })
 

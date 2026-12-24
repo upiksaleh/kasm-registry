@@ -5,7 +5,9 @@ import CreatableSelect from 'react-select/creatable';
 import Select from 'react-select';
 import { useRouter } from 'next/router'
 import allworkspaces from '../../../public/list.json'
-import { applySettings, hasSudoField, imageFeatures, readSettings, settingErrors } from '../../lib/codeup-settings'
+import SessionSettings from '../../components/SessionSettings'
+import { applySettings, hasSudoField, pageFields, readSettings, settingErrors } from '../../lib/codeup-settings'
+import { majorMinor } from '../../lib/versions'
 
 
 export async function getStaticPaths() {
@@ -63,8 +65,8 @@ export default function New({ workspace }) {
   const [combined, setCombined] = useState(defaultState)
   const [settings, setSettings] = useState({})
   const image = combined.compatibility?.[selectedVersion.current]?.image ?? combined.name
-  const features = imageFeatures(image)
-  const errors = features ? settingErrors(settings, image) : {}
+  const fields = pageFields(image)
+  const errors = settingErrors(settings, image)
   const output = applySettings(combined, settings, image)
 
   const router = useRouter()
@@ -87,7 +89,7 @@ export default function New({ workspace }) {
       description.current.value = workspaceDetails.description
       const entries = workspaceDetails.compatibility || []
       const version = localStorage.getItem("version")
-      const index = entries.findIndex(item => item.version.split('.', 2).join('.') === version)
+      const index = entries.findIndex(item => majorMinor(item.version) === version)
       selectedVersion.current = index < 0 ? entries.length - 1 : index
       name.current.value = entries[selectedVersion.current]?.image ?? workspaceDetails.name ?? ''
       friendly_name.current.value = workspaceDetails.friendly_name
@@ -181,7 +183,7 @@ export default function New({ workspace }) {
     // remove duplicates
     encodedUrl = encodedUrl.split(/-+/).join("-");
     // trim leading & trailing characters
-    encodedUrl = encodedUrl.trim('-');
+    encodedUrl = encodedUrl.replace(/^-|-$/g, '');
     return encodedUrl;
   }
 
@@ -233,32 +235,6 @@ export default function New({ workspace }) {
   }
 
   const updateSetting = (key, value) => setSettings({ ...settings, [key]: value })
-
-  const settingInput = (key, label, help, type = 'text') => (
-    <>
-      <label htmlFor={key} className='mb-2 font-medium'>{label}</label>
-      <input id={key} type={type} value={settings[key] || ''} onChange={(event) => updateSetting(key, event.target.value)} aria-invalid={Boolean(errors[key])} aria-describedby={key + '_help'} className={'mb-2 p-2 rounded-lg bg-slate-100 border border-solid ' + (errors[key] ? 'border-red-700' : 'border-slate-400')} />
-      <p id={key + '_help'} className={'mb-6 ' + (errors[key] ? 'text-red-800' : 'opacity-70')}>{errors[key] || help}</p>
-    </>
-  )
-
-  const settingSelect = (key, label, help, choices) => {
-    const items = [{ value: '', label: 'Image default' }, ...choices]
-    return (
-      <>
-        <label htmlFor={key} className='mb-2 font-medium'>{label}</label>
-        <Select
-          instanceId={key}
-          inputId={key}
-          options={items}
-          onChange={(item) => updateSetting(key, item.value)}
-          styles={customStyles}
-          value={items.find(item => item.value === (settings[key] || '')) || items[0]}
-        />
-        <p className='mb-6 mt-2 opacity-70'>{help}</p>
-      </>
-    )
-  }
 
   const options = [
     { value: 'Browser', label: 'Browser' },
@@ -329,27 +305,16 @@ export default function New({ workspace }) {
             />
             <p className='mb-6 mt-2 opacity-70'>Select the architectures supported by the image.</p>
 
-            {features && (
-              <>
-                <h2 className='text-lg font-medium mt-4 mb-2'>Session Defaults</h2>
-                <p className='mb-6 opacity-70'>
-                  These values are saved under <code>run_config</code> and apply to every user. Blank fields keep the image default.
-                  {combined.launch_config && ' Users can change them in the launch form when they start a session.'}
-                </p>
-                {settingInput('CODEUP_USERNAME', 'Linux Username', <>Enter a name, or <code>auto</code> to use each person&apos;s Kasm username.</>)}
-                {settingSelect('CODEUP_SHELL', 'Shell', 'Choose from the shells installed in this image.', [
-                  { value: 'auto', label: 'Automatic' },
-                  ...features.shells.map(shell => ({ value: shell, label: shell[0].toUpperCase() + shell.slice(1) }))
-                ])}
-                {features.themes && settingInput('CODEUP_OMZ_THEME', 'Oh My Zsh Theme', <>Enter a bundled theme, such as <code>robbyrussell</code>.</>)}
-                {settingSelect('CODEUP_SUDO', 'Sudo Access', 'Allow passwordless root access inside the container only for trusted users.', [
-                  { value: 'false', label: 'Disabled' },
-                  { value: 'true', label: 'Enabled for everyone' },
-                  ...(hasSudoField(combined) ? [{ value: 'form', label: 'Let users choose' }] : [])
-                ])}
-                {settingInput('CODEUP_GIT_NAME', 'Git Name', 'Leave blank unless every user shares one Git identity.')}
-                {settingInput('CODEUP_GIT_EMAIL', 'Git Email', 'This address is public if you publish the registry.', 'email')}
-              </>
+            {fields && (
+              <SessionSettings
+                fields={fields}
+                settings={settings}
+                errors={errors}
+                onChange={updateSetting}
+                selectStyles={customStyles}
+                hasLaunchForm={Boolean(combined.launch_config)}
+                canAskSudo={hasSudoField(combined)}
+              />
             )}
 
           </div>

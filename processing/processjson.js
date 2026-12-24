@@ -5,6 +5,7 @@ const { hashElement } = require('folder-hash')
 const { createHash } = require('node:crypto')
 const { defaultChannel, publishedWorkspace } = require('./channels')
 const { readIcon } = require('./icons')
+const { addSessionSettings } = require('./session-settings')
 const { env } = require('../site/next.config.js')
 
 async function build() {
@@ -17,7 +18,7 @@ async function build() {
 
   for (const file of glob.sync('workspaces/*/workspace.json').sort()) {
     const folder = path.dirname(file)
-    const definition = JSON.parse(fs.readFileSync(file))
+    const definition = addSessionSettings(JSON.parse(fs.readFileSync(file)))
     const { image_src: filename, friendly_name: name } = definition
     if (filenames.has(filename) || names.has(name)) {
       throw new Error(`Duplicate workspace name or icon in ${file}`)
@@ -33,9 +34,11 @@ async function build() {
     }
 
     const hash = await hashElement(folder, { algo: 'sha1', encoding: 'hex' })
-    // Shared artwork, tags and measured sizes can change independently of this folder.
-    workspace.sha = createHash('sha1').update(hash.hash).update(image)
-      .update(JSON.stringify(workspace.compatibility)).update(JSON.stringify(workspace.architecture)).digest('hex')
+    // Shared artwork, tags, measured sizes and session settings can change independently of this folder.
+    const sha = createHash('sha1').update(hash.hash).update(image)
+      .update(JSON.stringify(workspace.compatibility)).update(JSON.stringify(workspace.architecture))
+    if (workspace.launch_config) sha.update(JSON.stringify([workspace.run_config, workspace.launch_config]))
+    workspace.sha = sha.digest('hex')
     for (const entry of workspace.compatibility) {
       if (!Number.isSafeInteger(entry.uncompressed_size_mb) || entry.uncompressed_size_mb < 1) {
         throw new Error(`Invalid uncompressed size for ${entry.image}`)

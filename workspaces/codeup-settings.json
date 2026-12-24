@@ -1,0 +1,135 @@
+{
+  "run_config": {
+    "user": "root",
+    "environment": {
+      "CODEUP_FORM_SUDO": "true"
+    }
+  },
+  "file_mapping": {
+    "destination": "/dockerstartup/codeup_launch_form.json",
+    "is_readable": true,
+    "is_writeable": false,
+    "is_executable": false
+  },
+  "settings": [
+    {
+      "key": "CODEUP_USERNAME",
+      "form": {
+        "label": "Linux username",
+        "input_type": "text",
+        "placeholder": "kasm-user",
+        "help": "Leave blank to use the workspace default.",
+        "validator_regex": "^([a-z_][a-z0-9_-]{0,31})?$",
+        "validator_regex_description": "Start with a-z or _, then use up to 31 lowercase letters, digits, underscores or hyphens."
+      },
+      "page": {
+        "label": "Linux Username",
+        "help": "Enter a name, or `auto` to use each person's Kasm username."
+      }
+    },
+    {
+      "key": "CODEUP_SHELL",
+      "form": {
+        "label": "Shell",
+        "value": "default",
+        "input_type": "select",
+        "help": "Choose the shell for new terminals.",
+        "options": [
+          { "value": "default", "label": "Workspace default" },
+          { "value": "zsh", "label": "Zsh", "requires": ["zsh"] },
+          { "value": "fish", "label": "Fish", "requires": ["fish"] },
+          { "value": "bash", "label": "Bash" }
+        ]
+      },
+      "page": {
+        "label": "Shell",
+        "help": "Choose from the shells installed in this image.",
+        "options": [
+          { "value": "auto", "label": "Automatic" },
+          { "value": "bash", "label": "Bash" },
+          { "value": "zsh", "label": "Zsh", "requires": ["zsh"] },
+          { "value": "fish", "label": "Fish", "requires": ["fish"] }
+        ]
+      }
+    },
+    {
+      "key": "CODEUP_OMZ_THEME",
+      "requires": ["omz"],
+      "form": {
+        "label": "Oh My Zsh theme",
+        "value": "default",
+        "input_type": "select",
+        "help": "Applies to profiles that use the bundled Zsh configuration.",
+        "options": [
+          { "value": "default", "label": "Workspace default" },
+          { "value": "af-magic", "label": "af-magic" },
+          { "value": "avit", "label": "avit" },
+          { "value": "bira", "label": "bira" },
+          { "value": "bureau", "label": "bureau" },
+          { "value": "clean", "label": "clean" },
+          { "value": "dst", "label": "dst" },
+          { "value": "fino", "label": "fino" },
+          { "value": "gnzh", "label": "gnzh" },
+          { "value": "jonathan", "label": "jonathan" },
+          { "value": "lambda", "label": "lambda" },
+          { "value": "robbyrussell", "label": "robbyrussell" },
+          { "value": "ys", "label": "ys" }
+        ]
+      },
+      "page": {
+        "label": "Oh My Zsh Theme",
+        "help": "Enter a bundled theme, such as `robbyrussell`.",
+        "input_type": "text",
+        "options": [],
+        "validator_regex": "^[a-zA-Z0-9_+-]+$",
+        "validator_regex_description": "Enter a theme name without a path or file extension."
+      }
+    },
+    {
+      "key": "CODEUP_GIT_NAME",
+      "form": {
+        "label": "Git name",
+        "input_type": "text",
+        "help": "Used for commits unless your profile already sets a name."
+      },
+      "page": {
+        "label": "Git Name",
+        "help": "Leave blank unless every user shares one Git identity."
+      }
+    },
+    {
+      "key": "CODEUP_GIT_EMAIL",
+      "form": {
+        "label": "Git email",
+        "input_type": "email",
+        "help": "Used for commits unless your profile already sets an email."
+      },
+      "page": {
+        "label": "Git Email",
+        "help": "This address is public if you publish the registry."
+      }
+    },
+    {
+      "key": "CODEUP_SUDO",
+      "form": {
+        "label": "Sudo access",
+        "value": "false",
+        "input_type": "select",
+        "help": "Allow root commands without a password inside this session.",
+        "options": [
+          { "value": "false", "label": "Disabled" },
+          { "value": "true", "label": "Enabled" }
+        ]
+      },
+      "page": {
+        "label": "Sudo Access",
+        "help": "Allow passwordless root access inside the container only for trusted users.",
+        "options": [
+          { "value": "false", "label": "Disabled" },
+          { "value": "true", "label": "Enabled for everyone" },
+          { "value": "form", "label": "Let users choose" }
+        ]
+      }
+    }
+  ]
+}

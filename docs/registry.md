@@ -65,8 +65,11 @@ its Ubuntu icon with the other desktop variants.
 }
 ```
 
+For a CodeUP image, set `"codeup_settings": true` to add the shared
+[session settings](#session-settings).
+
 The [generator](../processing/processjson.js) copies the original icon and removes
-`icon` from the exported entry. Shared icon changes update each affected workspace
+`icon` and `codeup_settings` from the exported entry. Shared icon changes update each affected workspace
 hash. Everything in `public/` is downloadable. Keep credentials out of metadata and URLs.
 
 ### Session settings
@@ -79,16 +82,39 @@ Values in a published catalog are public.
 
 The Ubuntu entries also carry a `launch_config` with the
 [form users see](../images/core/ubuntu-noble/README.md#launch-form) when they start a
-session. Kasm fills **Docker Run Config Override** and **Launch Config** when the
+session. Their `workspace.json` sets `"codeup_settings": true`, and the generator replaces
+it with the shared `run_config` and `launch_config` from
+[`codeup-settings.json`](../workspaces/codeup-settings.json), limited to the settings in
+each image. For an entry with its own values, remove that line and add both objects.
+
+Kasm fills **Docker Run Config Override** and **Launch Config** when the
 workspace is installed. Later catalog changes do not reach installed workspaces.
-Reinstall the workspace or paste `run_config` and `launch_config` from its `workspace.json`.
+Reinstall the workspace or paste `run_config` and `launch_config` from the JSON on its **New** page.
 
 The form appears for every channel, but an image built before a form setting was added
 ignores that answer. New settings reach `develop` when the change is merged, daily with
 the next scheduled build and weekly on Sunday. To update these channels at once, run
 [**Build Kasm images**](images.md#manual-runs) with mode `weekly`. Changed stable images
-need mode `release`. Keep the form in step with the image, because
-`npm test --prefix processing` checks both.
+need mode `release`.
+
+#### Add a session setting
+
+1. Teach the image to use it. In [`images/common/`](../images/common/), add the key to
+   `KEYS` in `launch-form.py`, and to `SELECTS` for a dropdown. Then check and apply the
+   value in `entrypoint.sh`. This rebuilds every image, so cover it in the
+   [core tests](../images/core/ubuntu-noble/test.sh).
+2. Add one entry to [`codeup-settings.json`](../workspaces/codeup-settings.json). The
+   launch form of every desktop and the **New** page pick it up.
+3. Describe the variable in the [image README](../images/core/ubuntu-noble/README.md#configure-a-session)
+   and run `npm test --prefix processing`. It fails when the image and the form
+   accept different settings.
+
+| Entry field | Purpose |
+| --- | --- |
+| `key` | The `CODEUP_*` variable |
+| `requires` | Parts of the image name that offer the setting, such as `omz`. Any match is enough. Omit it for all images. It also works on a single option |
+| `form` | Field in Kasm's [launch form format](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form). Omitted properties get Kasm's empty values. A dropdown needs a `value` that keeps the image default |
+| `page` | Label, help and other differences on the **New** page. Use backticks for code |
 
 ### Channel selection
 
