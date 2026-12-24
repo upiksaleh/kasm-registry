@@ -1,6 +1,7 @@
 services:
   registry:
     image: nginx:stable-alpine
+    restart: unless-stopped
     ports:
       - target: 80
         host_ip: "${REGISTRY_BIND:-127.0.0.1}"
