@@ -47,4 +47,65 @@ for invalid in CODEUP_USERNAME=root CODEUP_USERNAME=auto CODEUP_USERNAME=éve CO
         exit 1
     fi
 done
+
+# Simulate the answers file that Kasm maps into the session.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+chmod 755 "$work"
+form() {
+    local answers=$1
+    shift
+    printf '%s' "$answers" > "$work/form.json"
+    profile -v "$work/form.json:/dockerstartup/codeup_launch_form.json:ro" "$@"
+}
+
+# Answers replace the administrator's defaults. Everything outside the form is ignored.
+form '{"CODEUP_USERNAME": " dev_user ", "CODEUP_SHELL": "bash", "CODEUP_OMZ_THEME": "agnoster",
+    "CODEUP_GIT_NAME": "Dév \"$(id)\" User", "CODEUP_GIT_EMAIL": "--unset-all",
+    "CODEUP_SUDO": "true", "CODEUP_FORM_WAIT": "x", "PATH": "/tmp", "LD_PRELOAD": "/tmp/x.so"}' \
+    -e CODEUP_USERNAME=admin-choice -e CODEUP_GIT_NAME=Admin <<'CHECK'
+[[ $(id -un):$(id -gn):$(id -u):$(id -g) == dev_user:dev_user:1000:1000 && $CODEUP_USERNAME == dev_user ]]
+[[ $(git config --system user.name) == 'Dév "$(id)" User' && $(git config --system user.email) == --unset-all ]]
+[[ $CODEUP_SUDO == false && $PATH != /tmp && ! -v LD_PRELOAD && ! -v CODEUP_OMZ_THEME ]]
+if sudo -n true 2>/dev/null; then exit 1; fi
+CHECK
+
+# Blank answers, unusable files and rejected values keep the administrator's defaults.
+long=$(printf 'a%.0s' {1..300})
+deep=$(printf '[%.0s' {1..50000})
+for answers in '' '{' 'null' '[]' '"text"' "$deep" "$(printf '%70000s')" \
+    '{"CODEUP_USERNAME": "", "CODEUP_SHELL": "default", "CODEUP_GIT_NAME": null}' \
+    '{"CODEUP_USERNAME": "root", "CODEUP_SHELL": "zsh", "CODEUP_GIT_NAME": "a\nb"}' \
+    '{"CODEUP_USERNAME": "admin", "CODEUP_SHELL": "/bin/sh", "CODEUP_GIT_NAME": "a\u0000b"}' \
+    '{"CODEUP_USERNAME": "x;id", "CODEUP_SHELL": ["bash"], "CODEUP_GIT_NAME": "\ud800"}' \
+    '{"CODEUP_USERNAME": "auto", "CODEUP_SHELL": true, "CODEUP_GIT_NAME": 5}' \
+    "{\"CODEUP_USERNAME\": \"$long\", \"CODEUP_GIT_NAME\": \"$long\"}"; do
+    form "$answers" -e CODEUP_USERNAME=admin-choice -e CODEUP_GIT_NAME=Admin <<'CHECK'
+[[ $(id -un):$(id -gn) == admin-choice:admin-choice && $SHELL == /bin/bash && $(git config user.name) == Admin ]]
+if sudo -n true 2>/dev/null; then exit 1; fi
+CHECK
+done
+
+# A file that is still being copied needs the optional wait. Without one the session starts normally.
+rm "$work/form.json"
+(sleep 2; printf '{"CODEUP_USERNAME":' > "$work/part"; mv "$work/part" "$work/late.json"
+    sleep 1; printf '{"CODEUP_USERNAME": "late"}' > "$work/part"; mv "$work/part" "$work/late.json") &
+docker run --rm --network none --entrypoint /bin/bash -v "$work:/late:ro" -e CODEUP_FORM_WAIT=30 "$image" -ec '
+    ln -s /late/late.json /dockerstartup/codeup_launch_form.json
+    exec /opt/codeup-kasm/bin/codeup-init bash -ec "[[ \$(whoami) == late ]]"'
+wait
+docker run --rm --network none --entrypoint /opt/codeup-kasm/bin/codeup-init -e CODEUP_FORM_WAIT=1 "$image" \
+    bash -ec '[[ $(whoami) == kasm-user ]]'
+if docker run --rm --network none --entrypoint /opt/codeup-kasm/bin/codeup-init -e CODEUP_FORM_WAIT=soon "$image" /bin/true; then
+    echo "Unexpectedly accepted CODEUP_FORM_WAIT=soon" >&2
+    exit 1
+fi
+
+# Reusing a container applies the same answers again.
+printf '{"CODEUP_USERNAME": "again"}' > "$work/form.json"
+container=$(docker create --network none --entrypoint /opt/codeup-kasm/bin/codeup-init \
+    -v "$work/form.json:/dockerstartup/codeup_launch_form.json:ro" "$image" bash -ec '[[ $(whoami) == again ]]')
+trap 'docker rm -f "$container" >/dev/null; rm -rf "$work"' EXIT
+docker start -a "$container"
+docker start -a "$container"
 echo "Ubuntu Noble core runtime checks passed."
