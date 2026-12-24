@@ -22,7 +22,7 @@
         "1.16.1-rolling-weekly",
         "1.16.1-rolling-daily"
       ],
-      "uncompressed_size_mb": 2680
+      "uncompressed_size_mb": 3364
     },
     {
       "version": "1.17.0",
@@ -32,7 +32,7 @@
         "1.17.0-rolling-weekly",
         "1.17.0-rolling-daily"
       ],
-      "uncompressed_size_mb": 2967
+      "uncompressed_size_mb": 3149
     },
     {
       "version": "1.18.x",
@@ -42,7 +42,7 @@
         "1.18.0-rolling-weekly",
         "1.18.0-rolling-daily"
       ],
-      "uncompressed_size_mb": 2967
+      "uncompressed_size_mb": 3146
     },
     {
       "version": "1.19.x",
@@ -53,7 +53,7 @@
         "1.19.0-rolling-daily",
         "develop"
       ],
-      "uncompressed_size_mb": 1335
+      "uncompressed_size_mb": 3238
     }
   ]
 }

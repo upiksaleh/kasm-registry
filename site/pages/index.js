@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import Head from 'next/head'
 import Workspace from '../components/Workspace'
+import { listVersions, majorMinor } from '../lib/versions'
 import styles from '../styles/Home.module.css'
 
 export default function Home({ searchText }) {
@@ -13,21 +14,10 @@ export default function Home({ searchText }) {
     fetch('list.json')
       .then((res) => res.json())
       .then((workspaces) => {
-        let wsversions = []
-        workspaces.workspaces.forEach((workspace) => {
-          if(workspace.compatibility) {
-            workspace.compatibility.forEach((v) => {
-              const value = parseFloat(v.version)
-              if(wsversions.indexOf(value) === -1) {
-                wsversions.push(value)
-              }
-            })
-          }
-        })
-        const sorted = wsversions.sort((a,b) => a-b).reverse()
+        const sorted = listVersions(workspaces.workspaces)
 
         setVersions(sorted)
-        if (currentVersion === null) {
+        if (sorted.length && !sorted.includes(currentVersion)) {
           currentVersion = sorted[0]
           localStorage.setItem("version", currentVersion);
         }
@@ -49,7 +39,7 @@ export default function Home({ searchText }) {
     return workspaces.workspaces.filter((workspace) => {
       // Filter by version compatibility
       const isCompatible = workspace.compatibility?.some(
-        (el) => el.version.split('.', 2).join('.') === version.toString()
+        (el) => majorMinor(el.version) === version
       );
 
       if (!isCompatible) return false;
@@ -84,7 +74,7 @@ export default function Home({ searchText }) {
           <span className='flex items-center text-lg bg-slate-100/90 rounded overflow-hidden shadow'>
             <span className='flex px-3 text-xs opacity-100'>Kasm Version</span>
             <span className='text-white gap-3 p-3 py-1 flex items-center bg-brand'>{versions && versions.map((v) => (
-              <button type="button" aria-pressed={+v === +version} className={'cursor-pointer ' + (+v === +version ? 'text-white' : 'text-white/90 text-xs')} key={v} onClick={() => updateVersion(v)}>{v}</button>
+              <button type="button" aria-pressed={v === version} className={'cursor-pointer ' + (v === version ? 'text-white' : 'text-white/90 text-xs')} key={v} onClick={() => updateVersion(v)}>{v}</button>
             ))}</span>
           </span>
         </h1>
