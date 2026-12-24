@@ -41,7 +41,7 @@ source ~/.bashrc
 [[ ${PS1@P} == "dev_user:"* ]]
 CHECK
 
-for invalid in CODEUP_USERNAME=root CODEUP_USERNAME=auto CODEUP_USERNAME=éve CODEUP_SUDO=yes CODEUP_SHELL=invalid CODEUP_SHELL=zsh CODEUP_SHELL=fish; do
+for invalid in CODEUP_USERNAME=root CODEUP_USERNAME=auto CODEUP_USERNAME=éve CODEUP_SUDO=yes CODEUP_SHELL=invalid CODEUP_SHELL=zsh CODEUP_SHELL=fish CODEUP_FORM_SUDO=yes; do
     if docker run --rm --network none --entrypoint /opt/codeup-kasm/bin/codeup-init -e "$invalid" "$image" /bin/true; then
         echo "Unexpectedly accepted $invalid" >&2
         exit 1
@@ -62,13 +62,27 @@ form() {
 # Answers replace the administrator's defaults. Everything outside the form is ignored.
 form '{"CODEUP_USERNAME": " dev_user ", "CODEUP_SHELL": "bash", "CODEUP_OMZ_THEME": "agnoster",
     "CODEUP_GIT_NAME": "Dév \"$(id)\" User", "CODEUP_GIT_EMAIL": "--unset-all",
-    "CODEUP_SUDO": "true", "CODEUP_FORM_WAIT": "x", "PATH": "/tmp", "LD_PRELOAD": "/tmp/x.so"}' \
+    "CODEUP_SUDO": "true", "CODEUP_FORM_SUDO": "true", "CODEUP_FORM_WAIT": "x", "PATH": "/tmp", "LD_PRELOAD": "/tmp/x.so"}' \
     -e CODEUP_USERNAME=admin-choice -e CODEUP_GIT_NAME=Admin <<'CHECK'
 [[ $(id -un):$(id -gn):$(id -u):$(id -g) == dev_user:dev_user:1000:1000 && $CODEUP_USERNAME == dev_user ]]
 [[ $(git config --system user.name) == 'Dév "$(id)" User' && $(git config --system user.email) == --unset-all ]]
 [[ $CODEUP_SUDO == false && $PATH != /tmp && ! -v LD_PRELOAD && ! -v CODEUP_OMZ_THEME ]]
 if sudo -n true 2>/dev/null; then exit 1; fi
 CHECK
+
+# Users can turn sudo on only when the administrator lets them choose.
+form '{"CODEUP_SUDO": "true"}' --user root -e CODEUP_FORM_SUDO=true <<<'[[ $(sudo -n id -u) == 0 && $CODEUP_SUDO == true ]]'
+for answers in '{"CODEUP_SUDO": "false"}' '{"CODEUP_SUDO": "yes"}' '{"CODEUP_SUDO": true}' '{"CODEUP_SUDO": "default"}' '{}' '{'; do
+    form "$answers" -e CODEUP_FORM_SUDO=true <<<'if sudo -n true 2>/dev/null; then exit 1; fi'
+done
+form '{"CODEUP_SUDO": "false"}' -e CODEUP_SUDO=true <<<'[[ $(sudo -n id -u) == 0 ]]'
+
+# Kasm starts containers as UID 1000 unless run_config asks for root. Explain that in the log.
+if output=$(docker run --rm --network none --user 1000 --entrypoint /opt/codeup-kasm/bin/codeup-init "$image" /bin/true 2>&1); then
+    echo "Unexpectedly started without root" >&2
+    exit 1
+fi
+[[ $output == *'set "user": "root" in Docker Run Config Override'* ]]
 
 # Blank answers, unusable files and rejected values keep the administrator's defaults.
 long=$(printf 'a%.0s' {1..300})
@@ -104,7 +118,7 @@ fi
 # Reusing a container applies the same answers again.
 printf '{"CODEUP_USERNAME": "again"}' > "$work/form.json"
 container=$(docker create --network none --entrypoint /opt/codeup-kasm/bin/codeup-init \
-    -v "$work/form.json:/dockerstartup/codeup_launch_form.json:ro" "$image" bash -ec '[[ $(whoami) == again ]]')
+    -v "$work/form.json:/dockerstartup/codeup_launch_form.json:ro" "$image" bash -ec '[[ $(whoami) == again && $(id -u kasm-user) == 1000 ]]')
 trap 'docker rm -f "$container" >/dev/null; rm -rf "$work"' EXIT
 docker start -a "$container"
 docker start -a "$container"

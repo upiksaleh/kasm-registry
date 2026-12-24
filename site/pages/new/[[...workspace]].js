@@ -5,7 +5,7 @@ import CreatableSelect from 'react-select/creatable';
 import Select from 'react-select';
 import { useRouter } from 'next/router'
 import allworkspaces from '../../../public/list.json'
-import { applySettings, imageFeatures, readSettings, settingErrors } from '../../lib/codeup-settings'
+import { applySettings, hasSudoField, imageFeatures, readSettings, settingErrors } from '../../lib/codeup-settings'
 
 
 export async function getStaticPaths() {
@@ -334,7 +334,7 @@ export default function New({ workspace }) {
                 <h2 className='text-lg font-medium mt-4 mb-2'>Session Defaults</h2>
                 <p className='mb-6 opacity-70'>
                   These values are saved under <code>run_config</code> and apply to every user. Blank fields keep the image default.
-                  {combined.launch_config && ' Users can change them in the launch form when they start a session, except sudo access.'}
+                  {combined.launch_config && ' Users can change them in the launch form when they start a session.'}
                 </p>
                 {settingInput('CODEUP_USERNAME', 'Linux Username', <>Enter a name, or <code>auto</code> to use each person&apos;s Kasm username.</>)}
                 {settingSelect('CODEUP_SHELL', 'Shell', 'Choose from the shells installed in this image.', [
@@ -344,7 +344,8 @@ export default function New({ workspace }) {
                 {features.themes && settingInput('CODEUP_OMZ_THEME', 'Oh My Zsh Theme', <>Enter a bundled theme, such as <code>robbyrussell</code>.</>)}
                 {settingSelect('CODEUP_SUDO', 'Sudo Access', 'Allow passwordless root access inside the container only for trusted users.', [
                   { value: 'false', label: 'Disabled' },
-                  { value: 'true', label: 'Enabled' }
+                  { value: 'true', label: 'Enabled for everyone' },
+                  ...(hasSudoField(combined) ? [{ value: 'form', label: 'Let users choose' }] : [])
                 ])}
                 {settingInput('CODEUP_GIT_NAME', 'Git Name', 'Leave blank unless every user shares one Git identity.')}
                 {settingInput('CODEUP_GIT_EMAIL', 'Git Email', 'This address is public if you publish the registry.', 'email')}

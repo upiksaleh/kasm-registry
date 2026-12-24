@@ -3,9 +3,11 @@ import json
 import sys
 import time
 
-# CODEUP_SUDO and every other variable stay with the workspace administrator.
-KEYS = ("CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_OMZ_THEME", "CODEUP_GIT_NAME", "CODEUP_GIT_EMAIL")
-SELECTS = ("CODEUP_SHELL", "CODEUP_OMZ_THEME")
+# Every other variable stays with the workspace administrator. The initializer checks each answer.
+KEYS = (
+    "CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_OMZ_THEME", "CODEUP_GIT_NAME", "CODEUP_GIT_EMAIL", "CODEUP_SUDO",
+)
+SELECTS = ("CODEUP_SHELL", "CODEUP_OMZ_THEME", "CODEUP_SUDO")
 MAX_FILE = 65536
 MAX_VALUE = 256
 

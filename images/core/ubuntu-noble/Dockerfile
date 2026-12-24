@@ -15,7 +15,8 @@ COPY --chmod=644 common/launch-form.py /opt/codeup-kasm/bin/launch-form.py
 ENV HOME=/home/kasm-user \
     CODEUP_USERNAME=kasm-user \
     CODEUP_SHELL=bash \
-    CODEUP_SUDO=false
+    CODEUP_SUDO=false \
+    CODEUP_FORM_SUDO=false
 
 # Only the account setup runs as root. Kasm starts as UID 1000.
 ENTRYPOINT ["/opt/codeup-kasm/bin/codeup-init", "/dockerstartup/kasm_default_profile.sh", "/dockerstartup/vnc_startup.sh", "/dockerstartup/kasm_startup.sh"]

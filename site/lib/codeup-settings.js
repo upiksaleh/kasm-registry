@@ -13,10 +13,15 @@ function imageFeatures(image) {
   return { shells: ['bash', ...['zsh', 'fish'].filter(shell => parts.includes(shell))], themes: parts.includes('omz') }
 }
 
+// The page shows both sudo variables as one choice. "form" lets users answer in the launch form.
 function readSettings(workspace) {
   const environment = workspace.run_config?.environment || {}
-  return Object.fromEntries(settingKeys.filter(key => key in environment).map(key => [key, String(environment[key])]))
+  const settings = Object.fromEntries(settingKeys.filter(key => key in environment).map(key => [key, String(environment[key])]))
+  if (String(environment.CODEUP_FORM_SUDO) === 'true') settings.CODEUP_SUDO = 'form'
+  return settings
 }
+
+const hasSudoField = workspace => Boolean(workspace.launch_config?.launch_form?.some(field => field.key === 'CODEUP_SUDO'))
 
 function settingErrors(settings, image) {
   const errors = {}
@@ -31,13 +36,13 @@ function settingErrors(settings, image) {
   return errors
 }
 
-// Merge the form into run_config and leave out blank settings and those the image lacks.
+// Merge the settings into run_config and leave out blank ones and those the image lacks.
 function applySettings(workspace, settings, image) {
   const features = imageFeatures(image)
   if (!features) return workspace
-  const { run_config, ...rest } = workspace
-  const { environment, ...config } = run_config || {}
+  const { environment, ...config } = workspace.run_config || {}
   const merged = { ...environment }
+  delete merged.CODEUP_FORM_SUDO
   for (const key of settingKeys) {
     const value = settings[key]?.trim()
     const supported = key === 'CODEUP_SHELL' ? value === 'auto' || features.shells.includes(value)
@@ -45,8 +50,20 @@ function applySettings(workspace, settings, image) {
     if (value && supported) merged[key] = value
     else delete merged[key]
   }
+  const askSudo = merged.CODEUP_SUDO === 'form'
+  if (askSudo) {
+    delete merged.CODEUP_SUDO
+    merged.CODEUP_FORM_SUDO = 'true'
+  }
+  // Kasm starts containers as UID 1000 by default. The initializer needs root, then drops to UID 1000.
+  config.user = 'root'
   if (Object.keys(merged).length) config.environment = merged
-  return Object.keys(config).length ? { ...rest, run_config: config } : rest
+  const result = { ...workspace, run_config: config }
+  if (!askSudo && hasSudoField(workspace)) {
+    const { launch_form, ...launch } = workspace.launch_config
+    result.launch_config = { ...launch, launch_form: launch_form.filter(field => field.key !== 'CODEUP_SUDO') }
+  }
+  return result
 }
 
-module.exports = { applySettings, imageFeatures, readSettings, settingErrors, settingKeys }
+module.exports = { applySettings, hasSudoField, imageFeatures, readSettings, settingErrors, settingKeys }

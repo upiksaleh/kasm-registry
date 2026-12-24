@@ -48,6 +48,10 @@ check_theme() {
         fail "CODEUP_OMZ_THEME must name an installed Oh My Zsh theme."
 }
 
+check_sudo() {
+    [[ $CODEUP_SUDO == true || $CODEUP_SUDO == false ]] || fail "CODEUP_SUDO must be true or false."
+}
+
 # Runs in a subshell, so a rejected answer leaves the workspace settings in place.
 check_answer() (
     printf -v "$1" '%s' "$2"
@@ -62,12 +66,16 @@ check_answer() (
             ;;
         CODEUP_SHELL) resolve_shell ;;
         CODEUP_OMZ_THEME) [[ ! -f /opt/oh-my-zsh/oh-my-zsh.sh ]] || check_theme ;;
+        CODEUP_SUDO)
+            [[ $CODEUP_FORM_SUDO == true ]] || fail "The workspace does not let users choose sudo access."
+            check_sudo
+            ;;
         CODEUP_GIT_NAME|CODEUP_GIT_EMAIL) ;;
         *) fail "Unsupported launch form setting." ;;
     esac
 )
 
-[[ $EUID == 0 ]] || fail "Account setup requires root. Remove the Docker user override."
+[[ $EUID == 0 ]] || fail 'Account setup requires root. In Kasm, set "user": "root" in Docker Run Config Override.'
 [[ -x /dockerstartup/kasm_default_profile.sh ]] || fail "Missing Kasm core startup scripts."
 export HOME=/root
 
@@ -79,6 +87,8 @@ current=$(id -nu 1000)
 launch_form=/dockerstartup/codeup_launch_form.json
 CODEUP_FORM_WAIT=${CODEUP_FORM_WAIT:-0}
 [[ $CODEUP_FORM_WAIT =~ ^[0-9]{1,2}$ ]] || fail "CODEUP_FORM_WAIT must be a number of seconds from 0 to 99."
+CODEUP_FORM_SUDO=${CODEUP_FORM_SUDO:-false}
+[[ $CODEUP_FORM_SUDO == true || $CODEUP_FORM_SUDO == false ]] || fail "CODEUP_FORM_SUDO must be true or false."
 if [[ -e $launch_form || $CODEUP_FORM_WAIT != 0 ]]; then
     while IFS= read -r -d '' key && IFS= read -r -d '' value; do
         if check_answer "$key" "$value"; then
@@ -91,7 +101,7 @@ fi
 
 username=$(resolve_username)
 resolve_shell
-[[ $CODEUP_SUDO == true || $CODEUP_SUDO == false ]] || fail "CODEUP_SUDO must be true or false."
+check_sudo
 if [[ -f /opt/oh-my-zsh/oh-my-zsh.sh ]]; then
     export CODEUP_OMZ_THEME=${CODEUP_OMZ_THEME:-robbyrussell}
     check_theme
@@ -103,6 +113,10 @@ check_available "$username"
 if [[ $username != "$current" ]]; then
     usermod -l "$username" "$current"
     groupmod -n "$username" "$(id -ng "$username")"
+    # Kasm runs session hooks as kasm-user. Keep that name as an alias of the same account.
+    if ! getent passwd kasm-user >/dev/null; then
+        useradd --non-unique --uid 1000 --gid 1000 --no-create-home --home-dir /home/kasm-user --shell "$SHELL" kasm-user
+    fi
 fi
 usermod -s "$SHELL" "$username"
 

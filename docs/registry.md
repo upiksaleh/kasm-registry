@@ -73,20 +73,22 @@ hash. Everything in `public/` is downloadable. Keep credentials out of metadata 
 
 Open a CodeUP image on the site's **New** page to set its `CODEUP_*` defaults. The
 page writes them to `run_config.environment` in the downloaded `workspace.json` and
-keeps other `run_config` values. It offers only the shells and themes in the image.
+keeps other `run_config` values. It offers only the shells and themes in the image,
+and sets `"user": "root"` because [the account setup needs it](../images/core/ubuntu-noble/README.md#configure-a-session).
 Values in a published catalog are public.
 
 The Ubuntu entries also carry a `launch_config` with the
 [form users see](../images/core/ubuntu-noble/README.md#launch-form) when they start a
-session. Kasm's own registry publishes `launch_config` for its VPN desktops. The
-[registry schema](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-registry)
-does not list the field, so check **Launch Config** after installing a workspace.
-If it is empty, paste the `launch_config` object from that entry's `workspace.json`.
-Do the same for workspaces installed before the form was added.
+session. Kasm fills **Docker Run Config Override** and **Launch Config** when the
+workspace is installed. Later catalog changes do not reach installed workspaces.
+Reinstall the workspace or paste `run_config` and `launch_config` from its `workspace.json`.
 
-Images built before the form was added ignore the answers. After changing the form
-reader, publish the [channels](images.md#release-channels) you offer. Keep the form
-in step with the image, because `npm test --prefix processing` checks both.
+The form appears for every channel, but an image built before a form setting was added
+ignores that answer. New settings reach `develop` when the change is merged, daily with
+the next scheduled build and weekly on Sunday. To update these channels at once, run
+[**Build Kasm images**](images.md#manual-runs) with mode `weekly`. Changed stable images
+need mode `release`. Keep the form in step with the image, because
+`npm test --prefix processing` checks both.
 
 ### Channel selection
 
