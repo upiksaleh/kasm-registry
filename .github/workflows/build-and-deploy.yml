@@ -33,6 +33,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      # Repeating failed jobs keeps the artifact of the first attempt, and Pages refuses two with one name.
+      artifact: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,6 +73,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         if: github.ref_name == github.event.repository.default_branch
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: public
 
   deploy:
@@ -82,3 +86,5 @@ jobs:
       id-token: write
     steps:
       - uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

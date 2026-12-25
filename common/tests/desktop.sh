@@ -21,7 +21,8 @@ trap 'docker rm -f "$container" >/dev/null' EXIT
 
 docker exec -i --user 1000 -e desktop=$desktop -e unprivileged=$unprivileged "$container" timeout 90 bash -eu <<'CHECK'
 desktop_ready
-for pid in ${unprivileged:+1} $(pgrep -u 1000 -x "$desktop"); do
+# The oldest one is the desktop itself. It briefly has copies while it starts programs.
+for pid in ${unprivileged:+1} $(pgrep -u 1000 -ox "$desktop"); do
     grep -Eq '^Uid:[[:space:]]+1000[[:space:]]+1000[[:space:]]' /proc/$pid/status
     grep -Eq '^Gid:[[:space:]]+1000[[:space:]]+1000[[:space:]]' /proc/$pid/status
     grep -Eq '^CapEff:[[:space:]]+0+$' /proc/$pid/status
