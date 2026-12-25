@@ -1,0 +1,16 @@
+#!/bin/bash
+# Run Ubuntu's own GNOME session as the desktop user. A window manager on the KasmVNC display keeps the viewer full screen.
+set -u
+export DISPLAY=:1 XAUTHORITY=$HOME/.Xauthority
+# GNOME's own X server for older programs takes the first free display. It must find this one in use.
+until xdpyinfo &>/dev/null; do sleep 0.2; done
+(
+    xsetroot -solid black
+    xfwm4 --compositor=off &>/dev/null &
+    until wmctrl -r "Mutter Development Kit" -b add,fullscreen 2>/dev/null; do sleep 0.2; done
+) &
+unset DISPLAY XAUTHORITY GTK_MODULES
+export XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=ubuntu DESKTOP_SESSION=ubuntu
+export XDG_CURRENT_DESKTOP=ubuntu:GNOME GNOME_SHELL_SESSION_MODE=ubuntu
+export XDG_CONFIG_DIRS=/etc/xdg/xdg-ubuntu:/etc/xdg XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share
+exec gnome-session --session=ubuntu

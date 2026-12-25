@@ -13,6 +13,11 @@ All images target Kasm 1.19 on Linux amd64 and arm64. There are two kinds:
 | [`kasm-core-ubuntu-noble-zsh`](../images/kasm-core-ubuntu-noble-zsh/README.md) | `kasm-core-ubuntu-noble` | Zsh |
 | [`kasm-core-ubuntu-noble-zsh-omz`](../images/kasm-core-ubuntu-noble-zsh-omz/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
 | [`kasm-core-ubuntu-noble-docker`](../images/kasm-core-ubuntu-noble-docker/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
+| [`ubuntu-resolute-xfce`](../images/ubuntu-resolute-xfce/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
+| [`ubuntu-resolute-kde`](../images/ubuntu-resolute-kde/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
+| [`ubuntu-resolute-gnome`](../images/ubuntu-resolute-gnome/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
+
+The `ubuntu-resolute-*` images are custom ones, because Kasm has only a development image for Ubuntu 26.04 and no release channels.
 
 ## Files of an image
 
@@ -102,9 +107,9 @@ A custom image has its own version and is updated when you say so, not when Kasm
      from [`common/`](../common/), and `ARG VERSION` holds the version. Add an executable `test.sh`, because the shared tests do
      not know the image. It can run those that fit, such as `common/tests/desktop.sh`.
 3. [Build and test](#build-and-test) it. The first push to Docker Hub [creates its repository](#new-repositories).
-4. For the registry, add a [catalog entry](registry.md#catalog-entries) once the first version is published. Its image is
-   `codeupid/<name>:1.0.0`, without `available_tags`, because the channels belong to Kasm's versions. Set `codeup_settings`
-   only for an image with features.
+4. For the registry, add a [catalog entry](registry.md#catalog-entries). Its image is `codeupid/<name>:1.0.0`, without
+   `available_tags`, because the channels belong to Kasm's versions. The entry appears once that version is published. Set
+   `codeup_settings` only for an image with features. After raising `version`, change the tag here too.
 
 | `update` | When CI rebuilds the version tag |
 | --- | --- |
@@ -114,8 +119,9 @@ A custom image has its own version and is updated when you say so, not when Kasm
 
 A rebuild uses what the tag in `from` holds at that time, and moves the version tag and `latest`. Fixes for the programs in the
 base come only with a newer base, so choose a tag that its owner keeps updating. If a rebuild fails, the old image stays and
-CI tries again the next night. A merge only updates `develop`. To publish a change earlier, use mode `release`, or raise
-`version`, which CI publishes the next night for a `weekly` or `monthly` image.
+CI tries again the next night. A merge updates `develop`. For a `weekly` or `monthly` image it also publishes a version that
+Docker Hub does not have yet, such as the first one. To publish another change before the next rebuild, raise `version` or use
+mode `release`.
 
 **A `manual` image gets no security updates by itself.** Problems that Ubuntu has fixed stay in the published image until
 someone runs `release`. Use it only for an image that you check regularly, and `weekly` for one that people work in every day.

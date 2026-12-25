@@ -20,8 +20,11 @@ https://upiksaleh.github.io/kasm-registry/
 | Ubuntu Noble (Oh My Zsh) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Pick Your Tools) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Docker) | 1.19.x | amd64, arm64 |
+| Ubuntu Resolute (XFCE) | 1.19.x | amd64, arm64 |
+| Ubuntu Resolute (KDE Plasma) | 1.19.x | amd64, arm64 |
+| Ubuntu Resolute (GNOME) | 1.19.x | amd64, arm64 |
 
-All Ubuntu desktops use XFCE, with Bash as the default shell on [Minimal](images/kasm-core-ubuntu-noble/README.md#configure-a-session).
+The Ubuntu Noble desktops use XFCE, with Bash as the default shell on [Minimal](images/kasm-core-ubuntu-noble/README.md#configure-a-session).
 **Full Desktop** is [Kasm's complete desktop](images/kasm-ubuntu-noble-desktop/README.md) with browsers, office and developer apps. The others
 are built on Kasm's small core.
 **Pick Your Tools** is the Oh My Zsh desktop with a form that adds
@@ -29,8 +32,10 @@ are built on Kasm's small core.
 [NetBird or Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels).
 **Docker** is the Oh My Zsh desktop with [rootless Docker](features/docker/README.md). Its container needs more permissions on the
 server, so offer it only to people you trust.
+**Ubuntu Resolute** is Ubuntu 26.04 with a choice of three desktops. These entries are experimental. The
+[GNOME](features/gnome/README.md) one needs Docker 28 or later on the Kasm server.
 The [live catalog](https://upiksaleh.github.io/kasm-registry/1.1/list.json) lists
-only the platforms available in each desktop's published weekly image.
+only the platforms available in each desktop's published image.
 
 ## Run locally
 

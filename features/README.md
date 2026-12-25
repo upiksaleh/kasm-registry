@@ -21,6 +21,8 @@ A session can also [add some features](#let-users-pick-a-feature) that its image
 | [`netbird`](netbird/) | network | NetBird, signed in by the user |
 | [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |
 | [`docker`](docker/) | container | [Docker, Compose and Buildx](docker/README.md) without root. Needs more container permissions |
+| [`plasma`](plasma/) | desktop | KDE Plasma in place of XFCE. Ubuntu 26.04 only |
+| [`gnome`](gnome/) | desktop | [Ubuntu's GNOME](gnome/README.md) in place of XFCE, with systemd. Ubuntu 26.04 only. Needs more container permissions |
 
 Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
 every `tool` and `network` feature for a session. `fish` is ready for new images. The Linux username and the shell choice belong to

@@ -32,20 +32,22 @@ test('each desktop offers the settings its image supports', () => {
   assert.deepEqual(keys(docker), keys(omz).filter(key => key !== 'SUDO'))
 })
 
-test('only the Docker entry gives its container more permissions', () => {
+test('only the Docker and GNOME entries give their container more permissions', () => {
   const extra = Object.fromEntries(definitions.map(definition => {
     const { user, environment, ...rest } = addSessionSettings(definition).run_config || {}
     return [definition.friendly_name, rest]
   }).filter(([, rest]) => Object.keys(rest).length))
-  // features/docker/test.sh runs Docker with exactly these.
+  // features/docker/test.sh and features/gnome/test.sh use exactly these.
   assert.deepEqual(extra, {
     'Ubuntu Noble (Docker)': {
       cap_add: ['SYS_ADMIN'],
       security_opt: ['apparmor=unconfined'],
       devices: ['/dev/fuse:/dev/fuse:rwm', '/dev/net/tun:/dev/net/tun:rwm']
-    }
+    },
+    'Ubuntu Resolute (GNOME)': { security_opt: ['writable-cgroups=true'], tmpfs: { '/run': '' } }
   })
-  for (const container of [{}, { privileged: true }, { cap_add: 'SYS_ADMIN' }, { volumes: ['/var/run/docker.sock'] }]) {
+  for (const container of [{}, { privileged: true }, { cap_add: 'SYS_ADMIN' }, { volumes: ['/var/run/docker.sock'] },
+    { tmpfs: ['/run'] }, { tmpfs: { '/run': 1 } }]) {
     assert.throws(() => addSessionSettings(example(docker, { codeup_settings: { container } })), /can be in container/)
   }
 })
@@ -118,7 +120,7 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
 }
 
 test('the folder of an entry says which image it runs', () => {
-  for (const folder of fs.readdirSync(path.join(root, 'workspaces')).filter(name => name.startsWith('kasm-'))) {
+  for (const folder of fs.readdirSync(path.join(root, 'workspaces')).filter(name => name !== 'firefox')) {
     const { compatibility } = JSON.parse(fs.readFileSync(path.join(root, 'workspaces', folder, 'workspace.json')))
     for (const { image } of compatibility) {
       const name = image.split(':')[0].replace('codeupid/', '')

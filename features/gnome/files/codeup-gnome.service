@@ -1,0 +1,17 @@
+[Unit]
+Description=GNOME in the KasmVNC display
+After=codeup-kasm.service systemd-logind.service
+Wants=codeup-kasm.service
+
+[Service]
+User=1000
+PAMName=login
+WorkingDirectory=/home/kasm-user
+EnvironmentFile=/run/codeup-gnome/session.env
+ExecStart=/opt/codeup-kasm/gnome/session
+# Logging out starts a new desktop.
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

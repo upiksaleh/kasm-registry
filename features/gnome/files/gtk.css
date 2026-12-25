@@ -1,0 +1,4 @@
+/* Only the picture of the monitor may show, without the title bar and borders of the viewer. */
+* { margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+headerbar, headerbar * { min-height: 0; opacity: 0; font-size: 0; -gtk-icon-size: 1px; }
+window { background: black; }

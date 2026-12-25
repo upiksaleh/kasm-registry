@@ -1,0 +1,33 @@
+{
+  "friendly_name": "Ubuntu Resolute (GNOME)",
+  "description": "Ubuntu 26.04 with Ubuntu's own GNOME desktop. Experimental. It needs Docker 28 or later on the server. Without that, it opens XFCE.",
+  "image_src": "ubuntu-resolute-gnome.png",
+  "icon": {
+    "source": "distros/ubuntu.png"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/ubuntu-resolute-gnome:1.0.0",
+      "uncompressed_size_mb": 4001
+    }
+  ],
+  "codeup_settings": {
+    "container": {
+      "security_opt": [
+        "writable-cgroups=true"
+      ],
+      "tmpfs": {
+        "/run": ""
+      }
+    }
+  }
+}

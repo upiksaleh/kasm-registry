@@ -20,8 +20,11 @@ function pickFields({ on_demand, installed }, features, friendlyName) {
   return Object.keys(on_demand).filter(name => features.includes(name)).map(name => on_demand[name])
 }
 
-// Permissions that an entry may ask for on top of Kasm's defaults. Each one weakens the isolation from the server.
-const permissions = ['cap_add', 'devices', 'security_opt']
+// Settings that an entry may ask for on top of Kasm's defaults. All but tmpfs weaken the isolation from the server.
+const permissions = ['cap_add', 'devices', 'security_opt', 'tmpfs']
+// Docker takes the folders that it keeps in memory as an object, such as { "/run": "" }.
+const allowed = ([key, value]) => permissions.includes(key) && (key === 'tmpfs'
+  ? value?.constructor === Object && Object.values(value).every(options => typeof options === 'string') : Array.isArray(value))
 
 function sessionConfig(image, features, container, friendlyName) {
   const [, name] = /^(?:docker\.io\/)?codeupid\/([a-z0-9._-]+)/.exec(image || '') || []
@@ -43,9 +46,9 @@ function addSessionSettings({ codeup_settings: shared = false, ...workspace }) {
       (shared.features && !features.length)) {
     throw new Error(`Set codeup_settings to true, false or an object with a list of features or container in ${name}`)
   }
-  if (Object.entries(container).some(([key, value]) => !permissions.includes(key) || !Array.isArray(value)) ||
+  if (!Object.entries(container).every(allowed) ||
       (shared.container && !Object.keys(container).length)) {
-    throw new Error(`Only lists for ${permissions.join(', ')} can be in container in ${name}`)
+    throw new Error(`Only ${permissions.join(', ')} can be in container in ${name}`)
   }
   if ('run_config' in workspace || 'launch_config' in workspace) {
     throw new Error(`Remove codeup_settings to give ${name} its own run_config or launch_config`)

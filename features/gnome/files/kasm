@@ -1,0 +1,4 @@
+#!/bin/bash
+# Run Kasm's startup command without its XFCE.
+export START_XFCE4=0 START_DE=none
+eval "exec $(< /run/codeup-gnome/command)"
