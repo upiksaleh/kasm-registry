@@ -6,8 +6,11 @@ import Select from 'react-select';
 import { useRouter } from 'next/router'
 import allworkspaces from '../../../public/list.json'
 import SessionSettings from '../../components/SessionSettings'
-import { applySettings, hasFormField, pageFields, readSettings, settingErrors } from '../../lib/codeup-settings'
+import images from '../../session-settings.json'
+import codeupSettings from '../../lib/codeup-settings'
 import { majorMinor } from '../../lib/versions'
+
+const { applySettings, hasFormField, pageFields, readSettings, settingErrors } = codeupSettings(images)
 
 
 export async function getStaticPaths() {
@@ -116,7 +119,7 @@ export default function New({ workspace }) {
         ...defaultState,
         ...workspaceDetails
       })
-      setSettings(readSettings(workspaceDetails))
+      setSettings(readSettings(workspaceDetails, name.current.value))
     }
   }, [workspace])
 

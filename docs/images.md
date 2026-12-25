@@ -59,12 +59,13 @@ python3 images/resolve_features.py desktop ubuntu-noble zsh-omz
 ```
 
 See [adding a feature](../features/README.md#add-a-feature) for install scripts,
-versions and tests. CI discovers variants automatically.
+versions, session settings and tests. CI discovers variants automatically.
+Features for every desktop of a core belong in the core's
+[`features.txt`](../images/core/ubuntu-noble/features.txt).
 Create `codeupid/kasm-<core>-<workspace>-<variant>` on Docker Hub before publishing.
 To list the variant in the registry, copy the closest `workspaces/ubuntu-noble-*` folder and
 change its name, description, `image_src`, image and size. The [session form](registry.md#session-settings)
-follows from the image name, so keep `zsh`, `fish` and `omz` in the variant name when it
-includes them, as in `zsh-omz`.
+follows from the variant's feature list.
 
 ## Docker Hub access
 
@@ -98,11 +99,12 @@ changed by a push. New branches use the fork point from the default branch.
 | Workspace files outside `variants/` | Every variant of that workspace |
 | Variant manifest | That variant |
 | Feature under [`features/`](../features/) | All direct and indirect users. An unused feature selects none |
-| Feature resolver or test runner | All workspace variants |
+| `form.json` | None. It only changes the site |
+| Feature resolver or test runner | All cores and their variants |
 | Standalone image directory | That standalone image |
 | Bake file or `images/versions.json` | All images |
 
-The [selector](../.github/scripts/changed_images.py) excludes top-level README
+The [selector](../.github/scripts/changed_images.py) excludes top-level README and `form.json`
 files in core, workspace, common and feature directories. Nested assets count
 as build inputs. Standalone images use `images/<name>/Dockerfile`.
 

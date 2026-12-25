@@ -1,11 +1,15 @@
 # Features
 
-A feature adds one thing to a desktop image, such as a shell or a command-line tool.
-Everything about it lives in `features/<name>/`. A desktop variant is a
-[list of feature names](../images/workspaces/desktop/README.md#add-a-variant).
+A feature adds one thing to a desktop image, such as a shell, a command-line tool or a choice
+in the launch form. Everything about it lives in `features/<name>/`. An image is a list of feature names:
+[`features.txt`](../images/core/ubuntu-noble/features.txt) for the core and one file for each
+[desktop variant](../images/workspaces/desktop/README.md#add-a-variant), which inherits the core's features.
 
 | Feature | Category | Adds |
 | --- | --- | --- |
+| [`git`](git/) | personal | Name and email for Git commits |
+| [`dotfiles`](dotfiles/) | personal | A user's dotfiles repository |
+| [`sudo`](sudo/) | access | Root commands without a password, when turned on |
 | [`zsh`](zsh/) | shell | Zsh with Ubuntu's recommended defaults |
 | [`fish`](fish/) | shell | Fish |
 | [`oh-my-zsh`](oh-my-zsh/) | prompt | Oh My Zsh with the Git plugin and selectable themes |
@@ -13,14 +17,19 @@ Everything about it lives in `features/<name>/`. A desktop variant is a
 | [`helm`](helm/) | tool | Kubernetes package manager |
 | [`terraform`](terraform/) | tool | Terraform |
 
-The published desktops use `zsh` and `oh-my-zsh`. The others are ready for new variants.
+Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`. The others are
+ready for new variants. The Linux username and the shell choice belong to
+[the images themselves](../images/common/settings.json), because every session needs them.
 
 ## Files
 
 | File | Required | Purpose |
 | --- | --- | --- |
-| `feature.json` | Yes | What the feature is, what it needs and which version it installs |
+| `feature.json` | Yes | What the feature is, what it needs, which version it installs and which settings it accepts |
+| `form.json` | With settings | The text of those settings in the launch form and on the **New** page. Editing it does not rebuild images |
 | `install.sh` | No | Runs as root while the image is built |
+| `start.sh` | No | Runs as root at each session start, before the desktop |
+| `session.sh` | No | Runs as the desktop user after the desktop has started |
 | `test.sh` | No | Checks the finished image |
 | `README.md` | No | Notes. Editing it does not rebuild images |
 
@@ -53,6 +62,8 @@ This is [`kubectl/feature.json`](kubectl/feature.json).
 | `version` | No | Version to download. Omit it for APT packages |
 | `sha256` | No | Checksum of the download, or one checksum per architecture. Needs `version` |
 | `source` | No | GitHub branch to follow. Needs a commit as `version` and one `sha256` |
+| `shell` | No | Login shell in `/usr/bin` that the feature installs, such as `zsh`. The launch form offers it, and `CODEUP_SHELL=auto` picks the first one in the image |
+| `settings` | No | [Settings](#add-a-setting) that administrators and users can change for a session |
 
 An unknown or misspelled field stops the build.
 
@@ -88,8 +99,9 @@ builds install the commit in `version`. Stable releases keep the version they we
    rm /tmp/kubectl
    ```
 
-3. Add `test.sh`. Its `profile` helper runs commands as the desktop user in a new
-   container without network access. `$image` holds the image name for other containers.
+3. Add `test.sh`. Its [helpers](../images/common/tests/helpers.sh) start new containers without network
+   access. `profile` runs commands as the desktop user, `form` does the same with launch form answers,
+   and `refuses` checks that a wrong workspace setting stops the session. `$image` holds the image name.
 
    ```bash
    #!/bin/bash
@@ -98,12 +110,90 @@ builds install the commit in `version`. Stable releases keep the version they we
    CHECK
    ```
 
-4. Add the name to a [variant](../docs/images.md#add-a-variant), then
-   [build and test](../docs/images.md#build-and-test) that variant.
+4. Add the name to a [variant](../docs/images.md#add-a-variant) or to the core's `features.txt`, then
+   [build and test](../docs/images.md#build-and-test) that image.
 
 To update a tool, change `version` and `sha256` in its `feature.json`.
 
 Dependencies run before the features that need them, and each feature runs once. Only the
-selected features are mounted during the build, and their scripts stay out of the image.
-Settings that users choose for a session are not part of a feature yet. They are described in
-[session settings](../docs/registry.md#add-a-session-setting).
+selected features are mounted during the build. Of the scripts, only `start.sh` and `session.sh` stay in the image.
+
+## Add a setting
+
+A setting is an environment variable. Administrators set it for the workspace, and users answer it in the
+launch form. It takes three files in one folder. This is all of [`git`](git/), shortened to one setting.
+
+1. Declare it in `feature.json`. An empty object accepts any line of text.
+
+   ```json
+   "settings": {
+     "CODEUP_GIT_NAME": {}
+   }
+   ```
+
+2. Describe it in `form.json`. `form` is a field in Kasm's
+   [launch form format](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form),
+   where omitted properties get Kasm's empty values. `page` holds what differs on the **New** page of the
+   registry, where administrators set defaults.
+
+   ```json
+   {
+     "CODEUP_GIT_NAME": {
+       "form": {
+         "label": "Git name",
+         "input_type": "text",
+         "help": "Used for commits unless your profile already sets a name."
+       },
+       "page": {
+         "label": "Git Name",
+         "help": "Leave blank unless every user shares one Git identity."
+       }
+     }
+   }
+   ```
+
+3. Use it in `start.sh` or `session.sh`.
+
+   ```bash
+   #!/bin/bash
+   set -eu
+   if [[ -n ${CODEUP_GIT_NAME:-} ]]; then
+       git config --system -- user.name "$CODEUP_GIT_NAME"
+   fi
+   ```
+
+The form, the **New** page and the checks in the image follow. Test the image as above and run
+`python3 -B processing/session_settings.py > /dev/null` to check `form.json`.
+
+### Rules in feature.json
+
+[`settings.py`](../images/common/settings.py) applies these rules at startup, to the workspace and to the form.
+
+| Field | Purpose |
+| --- | --- |
+| `default` | Value when the workspace sets none. A setting with a default always has a valid value, so a wrong one in the workspace stops the session. Without a default, a wrong one is logged and left out |
+| `values` | Allowed values |
+| `pattern` | Regular expression for the whole value. The form uses it too |
+| `file` | File that must exist, such as `/opt/oh-my-zsh/themes/{value}.zsh-theme`. With `values`, either one is enough |
+| `switch` | Administrator's `CODEUP_FORM_*` variable. Users can answer only when it is `true`. The entries in this registry turn it on |
+
+Names start with `CODEUP_`, and each belongs to one feature. A form answer that breaks a rule is logged,
+and the session uses the workspace value. An answer has at most 256 printable characters.
+
+### Text in form.json
+
+- **Dropdown:** its first option keeps the default. Use `default` as the value, or the setting's own default.
+- **Text with a `pattern`:** say what is allowed in `validator_regex_description`.
+- **Setting with a `switch`:** add an option with the value `form` to the page's `options`, as in
+  [`sudo`](sudo/form.json), or a `switch` with its own label and help, as in [`dotfiles`](dotfiles/form.json).
+- **Order:** fields follow the feature list. `"after": "CODEUP_SHELL"` moves one behind another setting.
+
+### Session scripts
+
+`start.sh` and `session.sh` run in the order of the feature list, and only find valid settings in their environment.
+
+- **`start.sh` runs as root.** The desktop waits for it, and a failure stops the session. Quote every value, because users
+  choose them. The desktop user is always UID 1000, under any name. Changes to the environment are not kept.
+- **`session.sh` runs as the desktop user.** Scripts run one after another, so [`oh-my-zsh`](oh-my-zsh/session.sh) can
+  rely on finished `dotfiles`. A slow script delays only the ones after it, and a failure stops nothing.
+  It can run again when the desktop restarts.

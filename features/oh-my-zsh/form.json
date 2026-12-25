@@ -1,0 +1,33 @@
+{
+  "CODEUP_OMZ_THEME": {
+    "after": "CODEUP_SHELL",
+    "form": {
+      "label": "Oh My Zsh theme",
+      "value": "default",
+      "input_type": "select",
+      "help": "Applies to profiles that use the bundled Zsh configuration.",
+      "options": [
+        { "value": "default", "label": "Workspace default" },
+        { "value": "af-magic", "label": "af-magic" },
+        { "value": "avit", "label": "avit" },
+        { "value": "bira", "label": "bira" },
+        { "value": "bureau", "label": "bureau" },
+        { "value": "clean", "label": "clean" },
+        { "value": "dst", "label": "dst" },
+        { "value": "fino", "label": "fino" },
+        { "value": "gnzh", "label": "gnzh" },
+        { "value": "jonathan", "label": "jonathan" },
+        { "value": "lambda", "label": "lambda" },
+        { "value": "robbyrussell", "label": "robbyrussell" },
+        { "value": "ys", "label": "ys" }
+      ]
+    },
+    "page": {
+      "label": "Oh My Zsh Theme",
+      "help": "Enter a bundled theme, such as `robbyrussell`.",
+      "input_type": "text",
+      "options": [],
+      "validator_regex_description": "Enter a theme name without a path or file extension."
+    }
+  }
+}

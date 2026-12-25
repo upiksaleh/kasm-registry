@@ -1,0 +1,12 @@
+{
+  "name": "Sudo",
+  "description": "Root commands without a password, when the workspace or its user turns them on.",
+  "category": "access",
+  "settings": {
+    "CODEUP_SUDO": {
+      "default": "false",
+      "values": ["true", "false"],
+      "switch": "CODEUP_FORM_SUDO"
+    }
+  }
+}

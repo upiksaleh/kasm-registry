@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=CodeUP dotfiles
-Exec=/opt/codeup-kasm/bin/dotfiles.sh
+Name=CodeUP features
+Exec=/opt/codeup-kasm/bin/session.sh
 OnlyShowIn=XFCE;
 NoDisplay=true

@@ -5,7 +5,7 @@ The [CodeUP](https://codeup.id/about) registry uses schema 1.1 of the
 The site serves a static catalog. Kasm agents pull images from Docker Hub.
 
 Start with the [local setup](../README.md#run-locally). Run commands from the
-repository root. Use Python 3 for `check.py`.
+repository root. The build and `check.py` use Python 3.
 
 ## Network settings
 
@@ -65,7 +65,7 @@ its Ubuntu icon with the other desktop variants.
 }
 ```
 
-For a CodeUP image, set `"codeup_settings": true` to add the shared
+For a CodeUP image, set `"codeup_settings": true` to add its
 [session settings](#session-settings).
 
 The [generator](../processing/processjson.js) copies the original icon and removes
@@ -76,16 +76,16 @@ hash. Everything in `public/` is downloadable. Keep credentials out of metadata 
 
 Open a CodeUP image on the site's **New** page to set its `CODEUP_*` defaults. The
 page writes them to `run_config.environment` in the downloaded `workspace.json` and
-keeps other `run_config` values. It offers only the shells and themes in the image,
+keeps other `run_config` values. It offers only the settings of the features in the image,
 and sets `"user": "root"` because [the account setup needs it](../images/core/ubuntu-noble/README.md#configure-a-session).
 Values in a published catalog are public.
 
 The Ubuntu entries also carry a `launch_config` with the
 [form users see](../images/core/ubuntu-noble/README.md#launch-form) when they start a
 session. Their `workspace.json` sets `"codeup_settings": true`, and the generator replaces
-it with the shared `run_config` and `launch_config` from
-[`codeup-settings.json`](../workspaces/codeup-settings.json), limited to the settings in
-each image. For an entry with its own values, remove that line and add both objects.
+it with the `run_config` and `launch_config` of the image. It builds them from the
+[features](../features/README.md) in the image's recipe, so both always match.
+For an entry with its own values, remove that line and add both objects.
 
 Kasm fills **Docker Run Config Override** and **Launch Config** when the
 workspace is installed. Later catalog changes do not reach installed workspaces.
@@ -97,25 +97,8 @@ the next scheduled build and weekly on Sunday. To update these channels at once,
 [**Build Kasm images**](images.md#manual-runs) with mode `weekly`. Changed stable images
 need mode `release`.
 
-#### Add a session setting
-
-1. Teach the image to use it. In [`images/common/`](../images/common/), add the key to
-   `KEYS` in `launch-form.py`, and to `SELECTS` for a dropdown. Then check and apply the
-   value in `entrypoint.sh`. This rebuilds every image, so cover it in the
-   [core tests](../images/core/ubuntu-noble/test.sh).
-2. Add one entry to [`codeup-settings.json`](../workspaces/codeup-settings.json). The
-   launch form of every desktop and the **New** page pick it up.
-3. Describe the variable in the [image README](../images/core/ubuntu-noble/README.md#configure-a-session)
-   and run `npm test --prefix processing`. It fails when the image and the form
-   accept different settings.
-
-| Entry field | Purpose |
-| --- | --- |
-| `key` | The `CODEUP_*` variable |
-| `requires` | Parts of the image name that offer the setting, such as `omz`. Any match is enough. Omit it for all images. It also works on a single option |
-| `switch` | The administrator's `CODEUP_FORM_*` variable that must be `true` for the image to accept the answer. The **New** page removes the field when it is off |
-| `form` | Field in Kasm's [launch form format](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form). Omitted properties get Kasm's empty values. A dropdown needs a `value` that keeps the image default. Omit `form` for a setting that only administrators see |
-| `page` | Label, help and other differences on the **New** page. Use backticks for code |
+To add or change a setting, edit its feature. See [adding a setting](../features/README.md#add-a-setting).
+A change to the text in `form.json` only rebuilds the site.
 
 ### Channel selection
 

@@ -80,7 +80,13 @@ def discover_images(root=Path(".")):
             continue
         folder = dockerfile.parent
         cores[folder.name] = [*shared, f"images/core/{folder.name}/"]
-        add(f"core-{folder.name}", "core", cores[folder.name], core=folder.name)
+        features = []
+        # Releases from before the core had features keep the inputs that their recipe label was made from.
+        if resolve_features.core_manifest(root, folder.name).exists():
+            features, _ = resolve_features.resolve_features(root, "core", folder.name)
+            cores[folder.name] += ["images/resolve_features.py", "images/test-features.sh",
+                                   *(f"{resolve_features.FOLDER}/{feature}/" for feature in features)]
+        add(f"core-{folder.name}", "core", cores[folder.name], features, core=folder.name)
 
     for manifest in (images / "workspaces").glob("*/variants/*/*.txt"):
         core, workspace = manifest.parents[0], manifest.parents[2]
@@ -138,7 +144,8 @@ def select_images(paths=None, *, revision="HEAD", root=Path(".")):
         prefixes = tuple(path for path in inputs if path.endswith("/"))
         ignored = set()
         if row["target"] != "standalone":
-            ignored = {prefix + "README.md" for prefix in prefixes}
+            # Neither file reaches an image. form.json only describes the launch form. See features/README.md.
+            ignored = {prefix + name for prefix in prefixes for name in ("README.md", "form.json")}
         # A workspace shares all its assets except the other variant manifests.
         variants = f"images/workspaces/{row['workspace']}/variants/" if "workspace" in row else None
         matches = [path for path in changed - ignored if path in inputs or (

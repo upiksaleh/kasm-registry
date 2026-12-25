@@ -4,6 +4,7 @@ public
 !site/public
 site/public/icons
 site/public/list.json
+site/session-settings.json
 .next
 target
 packages/next/wasm/@next

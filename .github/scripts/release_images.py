@@ -295,8 +295,8 @@ def plan():
 
     cores = [row for row in jobs if row["target"] == "core"]
     children = [row for row in jobs if row["target"] != "core"]
-    resolve_sources([row for row in children if row["tag"] != row["version"]])
-    for row in children:
+    resolve_sources([row for row in jobs if row["tag"] != row["version"]])
+    for row in jobs:
         row.pop("features", None)
     targets = {}
     if os.environ.get("PUBLISH") == "true":

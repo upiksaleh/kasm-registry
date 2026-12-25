@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { applySettings, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')
+const { pageSettings } = require('./session-settings')
+const { applySettings, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')(pageSettings)
 
 const core = 'codeupid/kasm-core-ubuntu-noble:1.19.0'
 const zsh = 'codeupid/kasm-ubuntu-noble-desktop-zsh:develop'
@@ -9,10 +10,10 @@ const omz = 'codeupid/kasm-ubuntu-noble-desktop-zsh-omz:develop'
 test('offers only the shells and themes in the image', () => {
   const values = (image, key) => pageFields(image).find(field => field.key === key)?.options.map(option => option.value)
   assert.deepEqual(values(core, 'CODEUP_SHELL'), ['auto', 'bash'])
-  assert.deepEqual(values(zsh, 'CODEUP_SHELL'), ['auto', 'bash', 'zsh'])
-  assert.deepEqual(values(omz, 'CODEUP_SHELL'), ['auto', 'bash', 'zsh'])
+  assert.deepEqual(values(zsh, 'CODEUP_SHELL'), ['auto', 'zsh', 'bash'])
+  assert.deepEqual(values(omz, 'CODEUP_SHELL'), ['auto', 'zsh', 'bash'])
   assert.deepEqual([core, zsh, omz].map(image => values(image, 'CODEUP_OMZ_THEME')), [undefined, undefined, []])
-  for (const image of [undefined, '', 'kasmweb/firefox:1.19.0', 'evil/codeupid/kasm-core']) {
+  for (const image of [undefined, '', 'kasmweb/firefox:1.19.0', 'evil/codeupid/kasm-core-ubuntu-noble', 'codeupid/kasm-unknown', 'codeupid/kasm-constructor']) {
     assert.equal(pageFields(image), null)
   }
 })
@@ -28,7 +29,7 @@ test('writes string values and leaves out blank ones', () => {
 
 test('keeps the rest of run_config', () => {
   const workspace = { run_config: { hostname: 'kasm', user: 'root', environment: { TZ: 'Asia/Makassar', CODEUP_USERNAME: 'old' } } }
-  const settings = readSettings(workspace)
+  const settings = readSettings(workspace, core)
   assert.deepEqual(settings, { CODEUP_USERNAME: 'old' })
   assert.deepEqual(applySettings(workspace, settings, core), workspace)
   assert.deepEqual(applySettings(workspace, { CODEUP_USERNAME: '' }, core),
@@ -52,7 +53,7 @@ test('shows the sudo field only when users may choose', () => {
     run_config: { user: 'root', environment: { CODEUP_FORM_SUDO: 'true' } },
     launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }, { key: 'CODEUP_SUDO' }] }
   }
-  assert.deepEqual(readSettings(workspace), { CODEUP_SUDO: 'form' })
+  assert.deepEqual(readSettings(workspace, core), { CODEUP_SUDO: 'form' })
   assert.deepEqual(applySettings(workspace, { CODEUP_SUDO: 'form' }, core), workspace)
   for (const CODEUP_SUDO of ['', 'false', 'true']) {
     const result = applySettings(workspace, { CODEUP_SUDO }, core)
@@ -69,7 +70,7 @@ test('lets administrators turn off the dotfiles field and still set a shared rep
     run_config: { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'true' } },
     launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }, { key: 'CODEUP_DOTFILES' }] }
   }
-  assert.deepEqual(applySettings(workspace, readSettings(workspace), core), workspace)
+  assert.deepEqual(applySettings(workspace, readSettings(workspace, core), core), workspace)
   assert.deepEqual(applySettings(workspace, { CODEUP_FORM_DOTFILES: 'false', CODEUP_DOTFILES: dotfiles }, core), {
     run_config: { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'false', CODEUP_DOTFILES: dotfiles } },
     launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }] }

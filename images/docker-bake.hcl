@@ -27,7 +27,12 @@ group "default" {
 target "core" {
   context = "images"
   dockerfile = "core/${CORE}/Dockerfile"
-  args = { KASM_TAG = KASM_TAG }
+  contexts = { features = "features" }
+  args = {
+    KASM_TAG = KASM_TAG
+    FEATURE_VERSIONS = FEATURE_VERSIONS
+    APT_SNAPSHOT = APT_SNAPSHOT
+  }
   tags = ["codeupid/kasm-core-${CORE}:local"]
 }
 

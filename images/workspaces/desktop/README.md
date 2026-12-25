@@ -64,8 +64,8 @@ The old feature-specific build arguments have been retired. Runtime
 ## Configure Kasm
 
 The two Zsh variants start with the Linux account `kasm-user`. Desktop
-uses `CODEUP_SHELL=auto`. At startup the initializer selects Zsh if installed,
-then Fish, then Bash. Set `CODEUP_SHELL` to
+uses `CODEUP_SHELL=auto`. At startup the initializer selects the first shell in the
+variant's feature list, or Bash without one. Set `CODEUP_SHELL` to
 `bash`, `zsh` or `fish` to request a specific installed shell. An unavailable
 explicit choice stops startup.
 The following Docker Run Config Override selects a bundled Oh My Zsh theme
@@ -119,7 +119,7 @@ zsh
 fish
 ```
 
-Build with `VARIANT=zsh-fish`. This example starts Zsh by default.
+Build with `VARIANT=zsh-fish`. This example starts Zsh by default, because it comes first.
 Set `CODEUP_SHELL=fish` in Kasm to launch Fish instead.
 Keep credentials and cluster configuration out of the image.
 

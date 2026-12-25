@@ -20,5 +20,7 @@ RUN --mount=type=bind,from=inputs,source=/plan/shared,target=/features \
 RUN --mount=type=bind,from=inputs,source=/plan/variant,target=/features \
     --mount=type=bind,from=inputs,source=/plan/apt.conf,target=/etc/apt/apt.conf.d/99release \
     bash /features/install.sh
+# The settings and scripts of the core's features and the ones above.
+COPY --from=inputs /plan/session/ /opt/codeup-kasm/session/
 
 ENV HOME=/home/kasm-user CODEUP_SHELL=auto

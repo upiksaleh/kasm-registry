@@ -1,0 +1,23 @@
+{
+  "CODEUP_SUDO": {
+    "form": {
+      "label": "Sudo access",
+      "value": "false",
+      "input_type": "select",
+      "help": "Allow root commands without a password inside this session.",
+      "options": [
+        { "value": "false", "label": "Disabled" },
+        { "value": "true", "label": "Enabled" }
+      ]
+    },
+    "page": {
+      "label": "Sudo Access",
+      "help": "Allow passwordless root access inside the container only for trusted users.",
+      "options": [
+        { "value": "false", "label": "Disabled" },
+        { "value": "true", "label": "Enabled for everyone" },
+        { "value": "form", "label": "Let users choose" }
+      ]
+    }
+  }
+}

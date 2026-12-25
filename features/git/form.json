@@ -1,0 +1,24 @@
+{
+  "CODEUP_GIT_NAME": {
+    "form": {
+      "label": "Git name",
+      "input_type": "text",
+      "help": "Used for commits unless your profile already sets a name."
+    },
+    "page": {
+      "label": "Git Name",
+      "help": "Leave blank unless every user shares one Git identity."
+    }
+  },
+  "CODEUP_GIT_EMAIL": {
+    "form": {
+      "label": "Git email",
+      "input_type": "email",
+      "help": "Used for commits unless your profile already sets an email."
+    },
+    "page": {
+      "label": "Git Email",
+      "help": "This address is public if you publish the registry."
+    }
+  }
+}

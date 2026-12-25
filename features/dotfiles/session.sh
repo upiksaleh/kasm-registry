@@ -1,12 +1,7 @@
 #!/bin/bash
-# Set up the CODEUP_DOTFILES repository in the home folder. XFCE runs this as the desktop user
-# after it starts, so a slow or broken repository cannot hold up the session.
+# Set up the CODEUP_DOTFILES repository in the home folder.
 set -uo pipefail
-[[ -n ${CODEUP_DOTFILES:-} && $EUID != 0 ]] || exit 0
-
-# XFCE can restart during a session. One run at a time is enough.
-exec 9>"/tmp/.codeup-dotfiles.lock"
-flock -n 9 || exit 0
+[[ -n ${CODEUP_DOTFILES:-} ]] || exit 0
 
 repo=$HOME/.dotfiles
 part=$HOME/.dotfiles.part
@@ -20,7 +15,7 @@ exec 3>&1 >> "$HOME/.dotfiles.log" 2>&1
 finish() {
     echo "$2"
     echo "codeup-dotfiles: $2" >&3
-    timeout 5 notify-send -i "$1" Dotfiles "$2" 9>&- 2>/dev/null || true
+    timeout 5 notify-send -i "$1" Dotfiles "$2" 2>/dev/null || true
     [[ $1 != dialog-error ]]
     exit
 }
@@ -29,7 +24,7 @@ finish() {
 fetch() (
     ulimit -f 1048576
     exec env GIT_ALLOW_PROTOCOL=https GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false \
-        timeout -k 10 "$clone_timeout" git "$@" </dev/null 9>&-
+        timeout -k 10 "$clone_timeout" git "$@" </dev/null
 )
 
 same_url() {
@@ -92,8 +87,8 @@ run_script() {
     done
     echo "Running $1"
     # A script that never stops printing must not fill the disk through the log.
-    (cd "$repo" && exec timeout -k 10 "$install_timeout" "${command[@]}" </dev/null 3>&- 9>&-) \
-        > >(exec 9>&-; head -c 1048576; exec cat >/dev/null) 2>&1 || status=$?
+    (cd "$repo" && exec timeout -k 10 "$install_timeout" "${command[@]}" </dev/null 3>&-) \
+        > >(head -c 1048576; exec cat >/dev/null) 2>&1 || status=$?
     sleep 0.2
     for file in "$backup"/.[!.]*; do
         if [[ -e $file || -L $file ]] && unchanged "$file" "$HOME/${file##*/}"; then rm -f -- "$file"; fi
@@ -142,11 +137,6 @@ if [[ -n $script ]]; then
     run_script "$script" || status=$?
 else
     link_files
-fi
-
-# Most Zsh dotfiles load Oh My Zsh from the home folder. Offer the bundled copy.
-if [[ -f /opt/oh-my-zsh/oh-my-zsh.sh && ! -e ~/.oh-my-zsh && ! -L ~/.oh-my-zsh ]] && grep -qs '\.oh-my-zsh' ~/.zshrc; then
-    ln -s /opt/oh-my-zsh ~/.oh-my-zsh
 fi
 
 if [[ -d $backup ]]; then

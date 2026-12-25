@@ -47,7 +47,7 @@ Start a new session after changing the settings.
 | Variable | Default | Behavior |
 | --- | --- | --- |
 | `CODEUP_USERNAME` | `kasm-user` | Renames the Linux user and primary group. Start with `a-z` or `_`, then use ASCII lowercase letters, digits, underscores or hyphens. Maximum 32 characters. |
-| `CODEUP_SHELL` | `bash` | Sets the login shell and session `SHELL`. The core defaults to Bash. `auto` tries Zsh, Fish and Bash in that order. Explicitly requesting an unavailable shell stops startup. |
+| `CODEUP_SHELL` | `bash` | Sets the login shell and session `SHELL`. The core defaults to Bash. `auto` picks the first shell that the image's [features](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md) add, or Bash. Explicitly requesting an unavailable shell stops startup. |
 | `CODEUP_SUDO` | `false` | Set to `true` only for trusted users. It grants passwordless root access inside the container. |
 | `CODEUP_FORM_SUDO` | `false` | Set to `true` to let users turn on sudo in the [launch form](#launch-form). |
 | `CODEUP_GIT_NAME`, `CODEUP_GIT_EMAIL` | Unset | Container-wide Git defaults. Existing user and repository settings take precedence. |
@@ -70,11 +70,11 @@ The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme.
 Blank fields and **Workspace default** keep the values from Docker Run Config Override.
 
 Kasm saves the answers in `/dockerstartup/codeup_launch_form.json`. The initializer
-reads only these keys and checks them like the variables above.
+reads only the settings of the image's features and checks them like the variables above.
 
 - `CODEUP_USERNAME`
 - `CODEUP_SHELL`
-- `CODEUP_OMZ_THEME`
+- `CODEUP_OMZ_THEME`, on the Oh My Zsh desktop
 - `CODEUP_GIT_NAME`
 - `CODEUP_GIT_EMAIL`
 - `CODEUP_DOTFILES`, only when the administrator sets `CODEUP_FORM_DOTFILES=true`
@@ -140,7 +140,8 @@ unless your script installs its own. Your `.zshrc` then sets the theme, not the 
 ## Session and profile behavior
 
 Keep the entrypoint and run the container as root. The root-owned initializer
-`/opt/codeup-kasm/bin/codeup-init` runs as root, then switches to UID/GID
+`/opt/codeup-kasm/bin/codeup-init` runs as root with the `start.sh` of each
+[feature](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md#session-scripts), then switches to UID/GID
 `1000:1000` before handing off to Kasm in `/dockerstartup`. Keep profile
 mounts outside `/opt/codeup-kasm`. The home directory
 stays at `/home/kasm-user` for every username. Give each Kasm user a separate

@@ -1,22 +1,20 @@
 #!/bin/bash
+# Run the test.sh of each feature that an image adds. Use "core" as the workspace of a core image.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-workspace=${1:?Pass the workspace}
+workspace=${1:?Pass the workspace, or core}
 core=${2:?Pass the core}
-variant=${3:?Pass the variant}
-image=${4:-codeupid/kasm-$core-$workspace-$variant:local}
-features=$(python3 -B "$root/images/resolve_features.py" "$workspace" "$core" "$variant")
-
-# Each test gets a fresh user profile and no container network access.
-profile() {
-    docker run --rm -i --network none --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init \
-        -e EXPECT_FEATURES="$features" "$@" "$image" /dockerstartup/kasm_default_profile.sh bash -eu
-}
+variant=${3-}
+name=$core-$workspace-$variant
+[[ $workspace != core ]] || name=core-$core
+image=${4:-codeupid/kasm-$name:local}
+features=$(python3 -B "$root/images/resolve_features.py" "$workspace" "$core" ${variant:+"$variant"})
+source "$root/images/common/tests/helpers.sh"
 
 while read -r feature; do
     [[ -n $feature ]] || continue
-    check="$root/features/$feature/test.sh"
-    [[ -f $check ]] || continue
+    folder=$root/features/$feature
+    [[ -f $folder/test.sh ]] || continue
     echo "Testing $feature"
-    (source "$check") </dev/null
+    (source "$folder/test.sh") </dev/null
 done <<< "$features"

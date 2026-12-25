@@ -31,6 +31,14 @@ def revision(parent=None):
                "commit-tree", snapshot(), *parents, "-m", "Fixture").decode().strip()
 
 
+def feature(name, *depends, **fields):
+    data = {"name": name, "description": "Test", "category": "test", "depends": depends, **fields}
+    file = Path("features", name, "feature.json")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps(data))
+    return file
+
+
 with TemporaryDirectory() as repo:
     os.chdir(repo)
     git("init", "-q")
@@ -65,6 +73,17 @@ with TemporaryDirectory() as repo:
     other = {"image": "core-other", "target": "core", "core": "other"}
     assert changed_images(before, snapshot()) == [other, noble]
 
+    # A core can have features of its own. Its desktops inherit them.
+    before = snapshot()
+    extra = feature("extra")
+    features = Path("images/core/ubuntu-noble/features.txt")
+    features.write_text("extra\n")
+    noble["features"] = ["extra"]
+    assert changed_images(before, snapshot()) == [noble]
+    before = snapshot()
+    extra.write_text(extra.read_text() + "\n")
+    assert changed_images(before, snapshot()) == [noble]
+
     before = snapshot()
     workspace = Path("images/workspaces/desktop")
     variants = workspace / "variants/ubuntu-noble"
@@ -76,13 +95,6 @@ with TemporaryDirectory() as repo:
     common.write_text("")
     plain.write_text("zsh\n")
     omz.write_text("oh-my-zsh\n")
-
-    def feature(name, *depends, **fields):
-        data = {"name": name, "description": "Test", "category": "test", "depends": depends, **fields}
-        file = Path("features", name, "feature.json")
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps(data))
-        return file
 
     feature("helm")
     feature("fish")
@@ -111,6 +123,12 @@ with TemporaryDirectory() as repo:
         ("../features/oh-my-zsh/files/theme", children[1:]),
         ("../features/oh-my-zsh/files/README.md", children[1:]),
         ("../features/oh-my-zsh/README.md", []),
+        ("../features/oh-my-zsh/form.json", []),
+        ("../features/oh-my-zsh/session.sh", children[1:]),
+        ("../features/extra/start.sh", [noble, *children]),
+        ("../features/extra/form.json", []),
+        ("common/form.json", []),
+        ("common/settings.json", [other, noble, *children]),
         ("../features/README.md", []),
         ("core/ubuntu-noble/README.md", []),
         ("workspaces/desktop/README.md", []),
@@ -120,10 +138,10 @@ with TemporaryDirectory() as repo:
         ("common/entrypoint.sh", [other, noble, *children]),
         ("common/smoke-test.sh", [other, noble, *children]),
         ("versions.json", [other, noble, *children]),
-        ("resolve_features.py", children),
+        ("resolve_features.py", [noble, *children]),
         ("workspaces/desktop/test.sh", children),
         ("workspaces/desktop/files/theme", children),
-        ("test-features.sh", children),
+        ("test-features.sh", [noble, *children]),
         ("workspaces/desktop/Dockerfile.dockerignore", children),
         ("workspaces/desktop/variants/ubuntu-noble/zsh.txt.bak", []),
     ):
@@ -200,6 +218,7 @@ with TemporaryDirectory() as repo:
         ("missing", "Missing or invalid features/missing/feature.json, required by .*zsh.txt"),
         ("zsh", "Duplicate feature"),
         ("fish\nfish", "Duplicate feature"),
+        ("extra", "Duplicate feature"),
     ):
         plain.write_text(entry)
         with check.assertRaisesRegex(ValueError, error):
@@ -219,6 +238,16 @@ with TemporaryDirectory() as repo:
         ({"category": "Shell"}, "Invalid category"),
         ({"version": 1}, "Invalid version"),
         ({"version": "1;id"}, "Invalid version"),
+        ({"shell": "/bin/zsh"}, "Invalid shell"),
+        ({"settings": []}, "Invalid settings"),
+        *(({"settings": {key: {}}}, "Invalid setting name") for key in ("PATH", "CODEUP_x", "CODEUP_FORM_SUDO")),
+        *(({"settings": {"CODEUP_TEST": setting}}, error) for setting, error in (
+            ("on", "Expected an object"), ({"require": "x"}, "Unknown field require"), ({"default": True}, "Invalid default"),
+            ({"values": []}, "Invalid values"), ({"values": ["a", "default"]}, "Invalid values"),
+            ({"values": ["a"], "default": "b"}, "Invalid default"), ({"pattern": "[a-z]+", "default": "A"}, "Invalid default"),
+            ({"pattern": "[a"}, "Invalid pattern"), ({"pattern": "[a", "default": "a"}, "Invalid pattern"),
+            ({"file": "/etc/theme"}, "Invalid file"), ({"file": "themes/{value}"}, "Invalid file"),
+            ({"switch": "CODEUP_SUDO"}, "Invalid switch"))),
         ({"sha256": checksum}, "Invalid sha256"),
         ({"version": "1.0", "sha256": {"x86_64": checksum}}, "Invalid sha256"),
         ({"version": "1.0", "sha256": checksum, "source": archive}, "A source needs a commit"),

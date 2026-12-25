@@ -1,5 +1,8 @@
 #!/bin/bash
+# Prepare the session as root, then start Kasm as the desktop user. This file sets up the account.
+# Everything else belongs to a feature. See features/README.md.
 set -euo pipefail
+session=/opt/codeup-kasm/session
 
 fail() {
     echo "codeup-init: $1" >&2
@@ -27,43 +30,22 @@ check_available() {
 
 resolve_shell() {
     if [[ $CODEUP_SHELL == auto ]]; then
-        if [[ -x /usr/bin/zsh ]]; then
-            CODEUP_SHELL=zsh
-        elif [[ -x /usr/bin/fish ]]; then
-            CODEUP_SHELL=fish
-        else
-            CODEUP_SHELL=bash
-        fi
+        # Features list the shells they install. The first one wins.
+        read -r CODEUP_SHELL < "$session/shells.txt" || CODEUP_SHELL=bash
     fi
     case $CODEUP_SHELL in
-        zsh|fish) export SHELL=/usr/bin/$CODEUP_SHELL ;;
         bash) export SHELL=/bin/bash ;;
-        *) fail "CODEUP_SHELL must be auto, bash, zsh or fish." ;;
+        *) export SHELL=/usr/bin/$CODEUP_SHELL ;;
     esac
-    [[ -x $SHELL ]] || fail "Selected shell is not installed."
+    [[ -x $SHELL ]] && grep -Fxq "$SHELL" /etc/shells || fail "Selected shell is not installed."
 }
 
-check_theme() {
-    [[ $CODEUP_OMZ_THEME =~ ^[a-zA-Z0-9_+-]+$ && -f /opt/oh-my-zsh/themes/$CODEUP_OMZ_THEME.zsh-theme ]] ||
-        fail "CODEUP_OMZ_THEME must name an installed Oh My Zsh theme."
-}
-
-check_sudo() {
-    [[ $CODEUP_SUDO == true || $CODEUP_SUDO == false ]] || fail "CODEUP_SUDO must be true or false."
-}
-
-# HTTPS only, without a user name, token, query or fragment.
-check_dotfiles() {
-    local LC_ALL=C
-    [[ $CODEUP_DOTFILES =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9._~+-]+)+/?$ ]] ||
-        fail "CODEUP_DOTFILES must be a public https:// repository address."
-}
-
+# settings.py has checked the format. The account also has to fit this container.
 # Runs in a subshell, so a rejected answer leaves the workspace settings in place.
 check_answer() (
-    printf -v "$1" '%s' "$2"
     case $1 in
         CODEUP_USERNAME)
+            CODEUP_USERNAME=$2
             username=$(resolve_username) || exit 1
             check_available "$username"
             # Renaming also renames the group. A name such as admin would match a sudo rule.
@@ -71,18 +53,10 @@ check_answer() (
                 fail "Username is reserved by a sudo rule."
             fi
             ;;
-        CODEUP_SHELL) resolve_shell ;;
-        CODEUP_OMZ_THEME) [[ ! -f /opt/oh-my-zsh/oh-my-zsh.sh ]] || check_theme ;;
-        CODEUP_SUDO)
-            [[ $CODEUP_FORM_SUDO == true ]] || fail "The workspace does not let users choose sudo access."
-            check_sudo
+        CODEUP_SHELL)
+            CODEUP_SHELL=$2
+            resolve_shell
             ;;
-        CODEUP_DOTFILES)
-            [[ $CODEUP_FORM_DOTFILES == true ]] || fail "The workspace does not let users choose dotfiles."
-            check_dotfiles
-            ;;
-        CODEUP_GIT_NAME|CODEUP_GIT_EMAIL) ;;
-        *) fail "Unsupported launch form setting." ;;
     esac
 )
 
@@ -94,34 +68,28 @@ export HOME=/root
 current=$(id -nu 1000)
 [[ $(id -g "$current") == 1000 ]] || fail "Expected primary GID 1000."
 
-# Kasm writes the user's launch form answers here. Treat them as untrusted input.
+# Kasm writes the user's launch form answers here.
 launch_form=/dockerstartup/codeup_launch_form.json
 CODEUP_FORM_WAIT=${CODEUP_FORM_WAIT:-0}
 [[ $CODEUP_FORM_WAIT =~ ^[0-9]{1,2}$ ]] || fail "CODEUP_FORM_WAIT must be a number of seconds from 0 to 99."
-CODEUP_FORM_SUDO=${CODEUP_FORM_SUDO:-false}
-[[ $CODEUP_FORM_SUDO == true || $CODEUP_FORM_SUDO == false ]] || fail "CODEUP_FORM_SUDO must be true or false."
-CODEUP_FORM_DOTFILES=${CODEUP_FORM_DOTFILES:-false}
-[[ $CODEUP_FORM_DOTFILES == true || $CODEUP_FORM_DOTFILES == false ]] || fail "CODEUP_FORM_DOTFILES must be true or false."
-if [[ -e $launch_form || $CODEUP_FORM_WAIT != 0 ]]; then
-    while IFS= read -r -d '' key && IFS= read -r -d '' value; do
-        if check_answer "$key" "$value"; then
-            printf -v "$key" '%s' "$value"
-        else
-            echo "codeup-init: Ignored the launch form value for $key." >&2
-        fi
-    done < <(python3 -I /opt/codeup-kasm/bin/launch-form.py "$launch_form" "$CODEUP_FORM_WAIT")
-fi
+# The workspace values come first, then the accepted answers replace them.
+mapfile -d '' -t values < <(exec python3 -I /opt/codeup-kasm/bin/settings.py \
+    "$session/settings.json" "$launch_form" "$CODEUP_FORM_WAIT")
+wait "$!" || fail "Correct the workspace settings above."
+for ((i = 0; i < ${#values[@]}; i += 3)); do
+    key=${values[i]} value=${values[i + 1]} source=${values[i + 2]}
+    if [[ $source == form ]] && ! check_answer "$key" "$value"; then
+        echo "codeup-init: Ignored the launch form value for $key." >&2
+    elif [[ -n $value ]]; then
+        export "$key=$value"
+    else
+        unset "$key"
+    fi
+done
+unset values key value source
 
 username=$(resolve_username)
 resolve_shell
-check_sudo
-if [[ -f /opt/oh-my-zsh/oh-my-zsh.sh ]]; then
-    export CODEUP_OMZ_THEME=${CODEUP_OMZ_THEME:-robbyrussell}
-    check_theme
-else
-    unset CODEUP_OMZ_THEME
-fi
-
 check_available "$username"
 if [[ $username != "$current" ]]; then
     usermod -l "$username" "$current"
@@ -133,28 +101,10 @@ if [[ $username != "$current" ]]; then
 fi
 usermod -s "$SHELL" "$username"
 
-if [[ $CODEUP_SUDO == true ]]; then
-    echo '#1000 ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/codeup
-    chmod 0440 /etc/sudoers.d/codeup
-    visudo -cf /etc/sudoers.d/codeup
-else
-    rm -f /etc/sudoers.d/codeup
-fi
-
-# Container-local Git defaults leave existing profile and repository settings intact.
-if [[ -n ${CODEUP_GIT_NAME:-} ]]; then
-    git config --system -- user.name "$CODEUP_GIT_NAME"
-fi
-if [[ -n ${CODEUP_GIT_EMAIL:-} ]]; then
-    git config --system -- user.email "$CODEUP_GIT_EMAIL"
-fi
-
-# The desktop user downloads the repository after XFCE starts. See dotfiles.sh.
-if [[ -n ${CODEUP_DOTFILES:-} ]] && (check_dotfiles); then
-    export CODEUP_DOTFILES
-else
-    unset CODEUP_DOTFILES
-fi
+while read -r feature; do
+    [[ ! -e $session/$feature/start.sh ]] ||
+        "$session/$feature/start.sh" </dev/null || fail "The $feature feature could not be set up."
+done < "$session/features.txt"
 
 export HOME=/home/kasm-user USER=$username LOGNAME=$username
 cd "$HOME"

@@ -24,7 +24,7 @@ only the platforms available in each desktop's published weekly image.
 
 ## Run locally
 
-Install Node.js 24, npm and Docker Compose. Run these commands from the repository root.
+Install Node.js 24, npm, Python 3 and Docker Compose. Run these commands from the repository root.
 
 ```sh
 npm ci --prefix processing

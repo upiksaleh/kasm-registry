@@ -367,17 +367,21 @@ with TemporaryDirectory() as tmp:
     variant = recipe / "variants/test/sample.txt"
     variant.parent.mkdir(parents=True)
     (recipe / "features.txt").write_text("settings\n")
+    (root / "images/common").mkdir()
+    (root / "images/common/settings.json").write_text('{"CODEUP_SHELL": {"default": "bash"}}')
+    (root / "images/core/test").mkdir(parents=True)
+    (root / "images/core/test/features.txt").write_text("base\n")
     variant.write_text("example\ntool\n")
     checksums = {amd: "e" * 64, arm: "f" * 64}
     settings = {key: example[key] for key in ("name", "description", "category")}
-    for name, data in (("example", example), ("tool", dict(settings, version="1.2.3", sha256=checksums)), ("settings", settings)):
+    for name, data in (("base", dict(settings, settings={"CODEUP_BASE": {"values": ["on"]}})), ("example", example), ("tool", dict(settings, version="1.2.3", sha256=checksums)), ("settings", dict(settings, shell="zsh"))):
         folder = root / "features" / name
         (folder / "files").mkdir(parents=True)
         (folder / "feature.json").write_text(json.dumps(data))
         (folder / "files/README.md").touch()
-        for extra in ("README.md", "test.sh"):
+        for extra in ("README.md", "form.json", "start.sh", "session.sh", "test.sh"):
             (folder / extra).touch()
-        if name != "settings":
+        if name not in ("settings", "base"):
             (folder / "install.sh").write_text(
                 f'echo {name} "${{FEATURE_VERSION:-}}" "${{FEATURE_SHA256:-}}" "${{FEATURE_REPOSITORY:-}}"\n')
     env = dict(os.environ, FEATURE_VERSIONS=json.dumps({"example": pin}), APT_SNAPSHOT="")
@@ -401,6 +405,17 @@ with TemporaryDirectory() as tmp:
     assert sorted(str(path.relative_to(root / "inputs/variant")) for path in (root / "inputs/variant").rglob("*")
                   if path.is_file()) == ["example/files/README.md", "example/install.sh", "install.sh",
                                          "tool/files/README.md", "tool/install.sh"]
+    # The image gets the settings and session scripts of the core's features and its own, in order.
+    session = root / "inputs/session"
+    assert (session / "features.txt").read_text().split() == ["base", "settings", "example", "tool"]
+    assert (session / "shells.txt").read_text() == "zsh\n"
+    assert list(json.loads((session / "settings.json").read_text())) == ["CODEUP_SHELL", "CODEUP_BASE"]
+    assert sorted(path.name for path in (session / "base").iterdir()) == ["session.sh", "start.sh"]
+    assert all(os.access(path, os.X_OK) for path in session.glob("*/*.sh"))
+    core_args = [sys.executable, "-B", resolver, "core", "test", "--stage", root / "core"]
+    # A local build passes the workspace's pins to its core too.
+    assert subprocess.check_output(core_args, env=env, text=True) == "base\n"
+    assert (root / "core/session/features.txt").read_text() == "base\n"
     assert stage("local", FEATURE_VERSIONS="").returncode == 0
     assert installed("local") == [f"example {'c' * 40} {'d' * 64} example/project", tool]
     # A failing installer stops the build.
@@ -414,12 +429,15 @@ with TemporaryDirectory() as tmp:
         ({"APT_SNAPSHOT": "latest"}, "Invalid APT snapshot"),
         ({"FEATURE_VERSIONS": json.dumps({"example": "bad"})}, "Invalid archive pin"),
         ({"FEATURE_VERSIONS": json.dumps({"tool": pin})}, "Invalid archive pin"),
-        ({"FEATURE_VERSIONS": json.dumps({"other": pin})}, "must map selected features"),
+        ({"FEATURE_VERSIONS": json.dumps({"other": pin})}, "must map known features"),
     ):
         invalid = stage("invalid", **changes)
         assert invalid.returncode and error in invalid.stderr, invalid.stderr
         shutil.rmtree(root / "invalid", ignore_errors=True)
     path = root / "features/tool/feature.json"
+    path.write_text(json.dumps(dict(settings, settings={"CODEUP_BASE": {}})))
+    assert "tool repeats the setting CODEUP_BASE" in stage("invalid").stderr
+    shutil.rmtree(root / "invalid")
     path.write_text(json.dumps(dict(settings, version="1.2.3", sha256={"unknown": "e" * 64})))
     assert "Invalid sha256" in stage("invalid").stderr
 
@@ -476,6 +494,13 @@ recipes = {
     "ubuntu-noble-desktop-zsh-omz": "6856e5ba0722df901c9f79e133f6e09e9507ea9b45fe62cf718f04865f6724b0",
 }
 assert {name: row["recipe"] for name, row in release.released_recipes(released).items()} == recipes
+# The first revision with features/ had no features in the core. Its labels must stay valid too.
+earlier = release.released_recipes("29ae6ca4aba341a686bbe0fd52a66ddb3b23afae")
+assert {name: row["recipe"] for name, row in earlier.items()} == {
+    "core-ubuntu-noble": "df7353a1f9f304fb5a0098352cea048a5efc346c3295d60671333bd3f239ad9d",
+    "ubuntu-noble-desktop-zsh": "57bec006a57cb78ed2b714618c958f340877df7461df5f348264d1f8436c0d1a",
+    "ubuntu-noble-desktop-zsh-omz": "6ee3804ac385495cb3685620ec53fc169d7351852c5d44cb290abe4ae4ea7240",
+}
 with TemporaryDirectory() as tmp:
     root = Path(tmp, "checkout")
     git = ["git", "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]

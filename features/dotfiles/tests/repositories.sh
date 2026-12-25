@@ -17,8 +17,8 @@ timeout 15 bash -c 'until (: < /dev/tcp/127.0.0.1/8443) 2>/dev/null; do sleep 0.
 # The same script with low limits, for repositories that are too large or never finish.
 sed -e 's/^clone_timeout=.*/clone_timeout=3/' -e 's/^install_timeout=.*/install_timeout=3/' \
     -e 's/ulimit -f .*/ulimit -f 200/' \
-    /opt/codeup-kasm/bin/dotfiles.sh > "$work/dotfiles.sh"
-[[ $(grep -Ec '^(clone|install)_timeout=3$|ulimit -f 200$' "$work/dotfiles.sh") == 3 ]]
+    /opt/codeup-kasm/session/dotfiles/session.sh > "$work/session.sh"
+[[ $(grep -Ec '^(clone|install)_timeout=3$|ulimit -f 200$' "$work/session.sh") == 3 ]]
 
 case_name=
 begin() {
@@ -49,7 +49,7 @@ publish() {
     git -C "$source" push -q "$work/served/$name" main
 }
 
-setup() { CODEUP_DOTFILES=https://localhost:8443/$1 bash "$work/dotfiles.sh"; }
+setup() { CODEUP_DOTFILES=https://localhost:8443/$1 bash "$work/session.sh"; }
 rejects() {
     if setup "$1"; then echo "Unexpectedly accepted $1" >&2; false; fi
     [[ ! -e $HOME/.dotfiles.part ]]
@@ -59,8 +59,8 @@ backups() { find "$HOME" -path "$HOME/.dotfiles-backup/*/*" ! -type d | wc -l; }
 
 begin "no setting"
 before=$(find "$HOME" | sort)
-env -u CODEUP_DOTFILES /opt/codeup-kasm/bin/dotfiles.sh
-CODEUP_DOTFILES='' /opt/codeup-kasm/bin/dotfiles.sh
+env -u CODEUP_DOTFILES /opt/codeup-kasm/session/dotfiles/session.sh
+CODEUP_DOTFILES='' /opt/codeup-kasm/session/dotfiles/session.sh
 [[ $(find "$HOME" | sort) == "$before" ]]
 
 begin "links without a script"

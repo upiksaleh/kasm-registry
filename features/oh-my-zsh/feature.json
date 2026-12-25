@@ -9,5 +9,12 @@
     "type": "github-archive",
     "repository": "ohmyzsh/ohmyzsh",
     "ref": "master"
+  },
+  "settings": {
+    "CODEUP_OMZ_THEME": {
+      "default": "robbyrussell",
+      "pattern": "[a-zA-Z0-9_+-]+",
+      "file": "/opt/oh-my-zsh/themes/{value}.zsh-theme"
+    }
   }
 }

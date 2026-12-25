@@ -1,5 +1,6 @@
 {
   "name": "Fish",
   "description": "Friendly interactive shell.",
-  "category": "shell"
+  "category": "shell",
+  "shell": "fish"
 }

@@ -13,6 +13,14 @@ on:
       - '!.github/scripts/*images*.py'
       - '!.github/workflows/sync-dockerhub-*.yml'
       - '!.github/scripts/*dockerhub_readmes.py'
+      # The launch forms and the New page follow the feature lists of the images.
+      - 'images/**/features.txt'
+      - 'images/workspaces/*/variants/*/*.txt'
+      - 'images/common/*.json'
+      - 'images/resolve_features.py'
+      - 'features/*/feature.json'
+      - 'features/*/form.json'
+      - '.github/scripts/changed_images.py'
   workflow_dispatch:
   workflow_call:
 
@@ -35,6 +43,7 @@ jobs:
         if: github.ref_name == github.event.repository.default_branch
         id: pages
       - run: npm ci --prefix processing
+      - run: python3 -B processing/test_session_settings.py
       - run: npm test --prefix processing
       - run: npm ci --prefix site
       - name: Check branch build

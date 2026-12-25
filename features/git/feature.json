@@ -1,0 +1,9 @@
+{
+  "name": "Git identity",
+  "description": "Name and email for Git commits.",
+  "category": "personal",
+  "settings": {
+    "CODEUP_GIT_NAME": {},
+    "CODEUP_GIT_EMAIL": {}
+  }
+}

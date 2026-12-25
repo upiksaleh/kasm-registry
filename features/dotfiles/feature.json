@@ -1,0 +1,11 @@
+{
+  "name": "Dotfiles",
+  "description": "Sets up a user's public dotfiles repository in the home folder.",
+  "category": "personal",
+  "settings": {
+    "CODEUP_DOTFILES": {
+      "pattern": "https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9._~+-]+)+/?",
+      "switch": "CODEUP_FORM_DOTFILES"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "CODEUP_USERNAME": {
+    "form": {
+      "label": "Linux username",
+      "input_type": "text",
+      "placeholder": "kasm-user",
+      "help": "Leave blank to use the workspace default.",
+      "validator_regex_description": "Start with a-z or _, then use up to 31 lowercase letters, digits, underscores or hyphens."
+    },
+    "page": {
+      "label": "Linux Username",
+      "help": "Enter a name, or `auto` to use each person's Kasm username."
+    }
+  },
+  "CODEUP_SHELL": {
+    "form": {
+      "label": "Shell",
+      "value": "default",
+      "input_type": "select",
+      "help": "Choose the shell for new terminals.",
+      "options": [
+        { "value": "default", "label": "Workspace default" },
+        { "value": "bash", "label": "Bash" }
+      ]
+    },
+    "page": {
+      "label": "Shell",
+      "help": "Choose from the shells installed in this image.",
+      "options": [
+        { "value": "auto", "label": "Automatic" },
+        { "value": "bash", "label": "Bash" }
+      ]
+    }
+  }
+}

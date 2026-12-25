@@ -1,4 +1,4 @@
-"""Resolve workspace features for Docker, CI selection and runtime tests."""
+"""Resolve image features for Docker, CI selection, launch forms and runtime tests."""
 
 import argparse
 import json
@@ -13,7 +13,10 @@ from pathlib import Path
 FOLDER = "features"
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 REQUIRED = {"name", "description", "category"}
-FIELDS = REQUIRED | {"depends", "version", "sha256", "source"}
+FIELDS = REQUIRED | {"depends", "version", "sha256", "source", "shell", "settings"}
+SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
+# The username and shell belong to every image. images/common/entrypoint.sh applies them.
+BASE = "images/common"
 MACHINES = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 
 
@@ -28,13 +31,55 @@ def unique(pairs):
     return data
 
 
+def read_json(path):
+    if not path.is_file() or path.resolve() != path.absolute():
+        raise ValueError(f"Missing or invalid {path}")
+    try:
+        data = json.loads(path.read_text(), object_pairs_hook=unique)
+    except ValueError as error:
+        raise ValueError(f"{error} in {path}") from error
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected an object in {path}")
+    return data
+
+
+def check_settings(settings, path):
+    """Check the rules that images/common/settings.py applies to a setting at session start."""
+    if not isinstance(settings, dict):
+        raise ValueError(f"Invalid settings in {path}")
+    for key, setting in settings.items():
+        def check(valid, message):
+            if not valid:
+                raise ValueError(f"{message} for {key} in {path}")
+
+        # Every key becomes an environment variable. This prefix keeps PATH and the like out of reach.
+        check(matches(r"CODEUP_[A-Z][A-Z0-9_]*", key) and not key.startswith("CODEUP_FORM_"), "Invalid setting name")
+        check(isinstance(setting, dict), "Expected an object")
+        unknown = sorted(setting.keys() - {"default", "values", "pattern", "file", "switch"})
+        check(not unknown, f"Unknown field {', '.join(unknown)}")
+        for field in setting.keys() - {"values"}:
+            check(isinstance(setting[field], str) and setting[field] and setting[field].isprintable(), f"Invalid {field}")
+        values, default = setting.get("values", []), setting.get("default")
+        check(isinstance(values, list) and all(isinstance(value, str) and value and value != "default" for value in values)
+              and len(set(values)) == len(values) and ("values" not in setting or values), "Invalid values")
+        check("file" not in setting or matches(r"/[\w./-]*\{value\}[\w./-]*", setting["file"]), "Invalid file")
+        check("switch" not in setting or matches(r"CODEUP_FORM_[A-Z][A-Z0-9_]*", setting["switch"]), "Invalid switch")
+        try:
+            pattern = re.compile(setting.get("pattern", ".*"), re.ASCII)
+        except re.error:
+            check(False, "Invalid pattern")
+        # Without a pattern or file, values is the complete list.
+        complete = values and not {"pattern", "file"} & setting.keys()
+        check(default is None or default in values or (pattern.fullmatch(default) and not complete), "Invalid default")
+    return settings
+
+
 def load_feature(root, name):
     """Read and check features/<name>/feature.json. See features/README.md for the fields."""
     folder = root / FOLDER / name
     path = folder / "feature.json"
-    if not path.is_file() or path.resolve() != path.absolute():
-        raise ValueError(f"Missing or invalid {path}")
-    for script in ("install.sh", "test.sh"):
+    data = read_json(path)
+    for script in SCRIPTS:
         script = folder / script
         if script.is_symlink() or (script.exists() and not script.is_file()):
             raise ValueError(f"Invalid feature file: {script}")
@@ -43,11 +88,6 @@ def load_feature(root, name):
         if not valid:
             raise ValueError(f"{message} in {path}")
 
-    try:
-        data = json.loads(path.read_text(), object_pairs_hook=unique)
-    except ValueError as error:
-        raise ValueError(f"{error} in {path}") from error
-    check(isinstance(data, dict), "Expected an object")
     unknown = sorted(data.keys() - FIELDS)
     check(not unknown, f"Unknown field {', '.join(unknown)}")
     missing = sorted(REQUIRED - data.keys())
@@ -58,6 +98,9 @@ def load_feature(root, name):
     depends = data.setdefault("depends", [])
     check(isinstance(depends, list) and all(matches(NAME, item) for item in depends)
           and len(set(depends)) == len(depends), "Invalid depends")
+
+    check("shell" not in data or matches(NAME, data["shell"]), "Invalid shell")
+    check_settings(data.setdefault("settings", {}), path)
 
     checksum = r"[0-9a-f]{64}"
     version, sha256 = data.get("version"), data.get("sha256")
@@ -88,9 +131,17 @@ def archive_pin(root, name):
     return f"{feature['version']} {feature['sha256']}" if "source" in feature else None
 
 
-def resolve_features(root, workspace, core, variant):
-    """Return ordered shared and variant features, installing prerequisites once."""
-    for name in (workspace, core, variant):
+def core_manifest(root, core):
+    return root / "images/core" / core / "features.txt"
+
+
+def resolve_features(root, workspace, core, variant=""):
+    """Return ordered shared and variant features, installing prerequisites once.
+
+    A core image has one list. Use "core" as its workspace. Its features count as installed in
+    the desktops built from it.
+    """
+    for name in (workspace, core) if workspace == "core" else (workspace, core, variant):
         if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", name):
             raise ValueError(f"Invalid image name: {name!r}")
 
@@ -129,6 +180,10 @@ def resolve_features(root, workspace, core, variant):
             visit(feature, manifest)
         return list(resolved)[start:]
 
+    manifest = core_manifest(root, core)
+    inherited = read_list(manifest) if manifest.exists() or manifest.is_symlink() else []
+    if workspace == "core":
+        return inherited, []
     recipe = root / "images/workspaces" / workspace
     shared = read_list(recipe / "features.txt")
     extra = read_list(recipe / "variants" / core / f"{variant}.txt")
@@ -163,16 +218,45 @@ def stage_features(root, target, features, pins):
         if (folder / "install.sh").exists():
             commands += install_command(root, name, pins.get(name))
             shutil.copytree(folder, target / name, symlinks=True)
-            for extra in ("feature.json", "test.sh", "README.md"):
+            for extra in ("feature.json", "form.json", "start.sh", "session.sh", "test.sh", "README.md"):
                 (target / name / extra).unlink(missing_ok=True)
     (target / "install.sh").write_text(commands)
 
 
+def merge_settings(root, features):
+    """Return the settings of an image in form order. Every variable belongs to one feature."""
+    path = root / BASE / "settings.json"
+    settings = dict(check_settings(read_json(path), path))
+    for name in features:
+        added = load_feature(root, name)["settings"]
+        repeated = sorted(settings.keys() & added.keys())
+        if repeated:
+            raise ValueError(f"{name} repeats the setting {', '.join(repeated)}")
+        settings.update(added)
+    return settings
+
+
+def stage_session(root, target, features):
+    """Write what a session needs at startup. The Dockerfiles copy it to /opt/codeup-kasm/session."""
+    target.mkdir(parents=True)
+    (target / "settings.json").write_text(json.dumps(merge_settings(root, features), indent=2) + "\n")
+    shells = [shell for shell in (load_feature(root, name).get("shell") for name in features) if shell]
+    for file, lines in (("features.txt", features), ("shells.txt", shells)):
+        (target / file).write_text("".join(line + "\n" for line in lines))
+    for name in features:
+        for script in ("start.sh", "session.sh"):
+            source = root / FOLDER / name / script
+            if source.exists():
+                (target / name).mkdir(exist_ok=True)
+                shutil.copyfile(source, target / name / script)
+                (target / name / script).chmod(0o755)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("workspace")
+    parser.add_argument("workspace", help='Workspace name, or "core" for the core image itself')
     parser.add_argument("core")
-    parser.add_argument("variant")
+    parser.add_argument("variant", nargs="?", default="")
     parser.add_argument("--stage", type=Path, help="Copy selected build inputs for each layer")
     args = parser.parse_args()
     # The features folder sits next to the folder of this script, in the repository and in the build.
@@ -185,8 +269,10 @@ if __name__ == "__main__":
         print(feature)
     if args.stage:
         pins = json.loads(os.environ.get("FEATURE_VERSIONS") or "{}")
-        if not isinstance(pins, dict) or set(pins).difference(shared + extra):
-            parser.error("FEATURE_VERSIONS must map selected features to version pins")
+        # Bake passes the same pins to a workspace and its core. Each one uses those of its own features.
+        known = {path.parent.name for path in (root / FOLDER).glob("*/feature.json")}
+        if not isinstance(pins, dict) or set(pins) - known:
+            parser.error("FEATURE_VERSIONS must map known features to version pins")
         snapshot = os.environ.get("APT_SNAPSHOT")
         if snapshot and not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", snapshot):
             parser.error("Invalid APT snapshot ID")
@@ -200,5 +286,7 @@ if __name__ == "__main__":
         try:
             stage_features(root, args.stage / "shared", shared, pins)
             stage_features(root, args.stage / "variant", extra, pins)
+            inherited = resolve_features(root, "core", args.core)[0] if args.workspace != "core" else []
+            stage_session(root, args.stage / "session", inherited + shared + extra)
         except ValueError as error:
             parser.error(str(error))

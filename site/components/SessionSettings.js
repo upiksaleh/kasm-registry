@@ -39,7 +39,7 @@ export default function SessionSettings({ fields, settings, errors, onChange, se
         These values are saved under <code>run_config</code> and apply to every user. Blank fields keep the image default.
         {hasLaunchForm && ' Users can change them in the launch form when they start a session.'}
       </p>
-      {fields.filter(({ key }) => key !== 'CODEUP_FORM_DOTFILES' || canAsk('CODEUP_DOTFILES')).map(field => (
+      {fields.filter(({ asks }) => !asks || canAsk(asks)).map(field => (
         <Field
           key={field.key}
           field={canAsk(field.key) ? field : { ...field, options: field.options.filter(option => option.value !== 'form') }}

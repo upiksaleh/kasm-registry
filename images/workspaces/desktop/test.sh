@@ -14,14 +14,13 @@ docker run --rm -i --network none --hostname localhost --entrypoint /opt/codeup-
 [[ $(getent passwd 1000) == *:/home/kasm-user:"$SHELL" && $CODEUP_SHELL == "${SHELL##*/}" ]]
 for program in xfce4-terminal git ssh curl; do command -v "$program"; done
 
+# The first shell among the features becomes the login shell.
 expected=/bin/bash
-for shell in fish zsh; do
-    if grep -qx "$shell" <<< "$EXPECT_FEATURES"; then
-        expected=/usr/bin/$shell
-    else
-        [[ ! -x /usr/bin/$shell ]]
-    fi
-done
+while read -r shell; do
+    grep -Fxq "/usr/bin/$shell" /etc/shells
+    [[ -x /usr/bin/$shell ]]
+    [[ $expected != /bin/bash ]] || expected=/usr/bin/$shell
+done < /opt/codeup-kasm/session/shells.txt
 [[ $SHELL == "$expected" ]]
 CHECK
 

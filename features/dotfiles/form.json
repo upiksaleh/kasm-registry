@@ -1,0 +1,19 @@
+{
+  "CODEUP_DOTFILES": {
+    "form": {
+      "label": "Dotfiles repository",
+      "input_type": "text",
+      "placeholder": "https://github.com/you/dotfiles",
+      "help": "Public Git repository to set up in your home folder. Its install script runs with your access.",
+      "validator_regex_description": "Enter a public https:// repository address without a username, password or token."
+    },
+    "page": {
+      "label": "Dotfiles Repository",
+      "help": "Set up for every user. Leave blank unless your team shares one repository.",
+      "switch": {
+        "label": "Personal Dotfiles",
+        "help": "Choose whether users can enter their own repository in the launch form."
+      }
+    }
+  }
+}
