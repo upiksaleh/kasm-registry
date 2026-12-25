@@ -15,12 +15,15 @@ https://upiksaleh.github.io/kasm-registry/
 | --- | --- | --- |
 | Firefox | 1.16.x, 1.17.0, 1.18.x, 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Minimal) | 1.19.x | amd64, arm64 |
+| Ubuntu Noble (Full Desktop) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Zsh) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Oh My Zsh) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Pick Your Tools) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Docker) | 1.19.x | amd64, arm64 |
 
 All Ubuntu desktops use XFCE, with Bash as the default shell on [Minimal](images/kasm-core-ubuntu-noble/README.md#configure-a-session).
+**Full Desktop** is [Kasm's complete desktop](images/kasm-ubuntu-noble-desktop/README.md) with browsers, office and developer apps. The others
+are built on Kasm's small core.
 **Pick Your Tools** is the Oh My Zsh desktop with a form that adds
 [tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) to a session: kubectl, Helm, Terraform, cloudflared,
 [NetBird or Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels).

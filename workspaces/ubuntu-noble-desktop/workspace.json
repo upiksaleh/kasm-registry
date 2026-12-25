@@ -1,0 +1,30 @@
+{
+  "friendly_name": "Ubuntu Noble (Full Desktop)",
+  "description": "Kasm's complete Ubuntu desktop with browsers, office, chat and developer apps, plus configurable account settings.",
+  "image_src": "ubuntu-noble-desktop.png",
+  "icon": {
+    "source": "distros/ubuntu.png"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/kasm-ubuntu-noble-desktop:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0",
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
+      "uncompressed_size_mb": 11345
+    }
+  ],
+  "codeup_settings": true
+}

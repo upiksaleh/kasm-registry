@@ -6,6 +6,7 @@ All images target Kasm 1.19 on Linux amd64 and arm64.
 | Image | Built on | Default shell |
 | --- | --- | --- |
 | [`kasm-core-ubuntu-noble`](../images/kasm-core-ubuntu-noble/README.md) | `kasmweb/core-ubuntu-noble` | Bash |
+| [`kasm-ubuntu-noble-desktop`](../images/kasm-ubuntu-noble-desktop/README.md) | `kasmweb/ubuntu-noble-desktop` | Bash |
 | [`kasm-core-ubuntu-noble-zsh`](../images/kasm-core-ubuntu-noble-zsh/README.md) | `kasm-core-ubuntu-noble` | Zsh |
 | [`kasm-core-ubuntu-noble-zsh-omz`](../images/kasm-core-ubuntu-noble-zsh-omz/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
 | [`kasm-core-ubuntu-noble-docker`](../images/kasm-core-ubuntu-noble-docker/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
