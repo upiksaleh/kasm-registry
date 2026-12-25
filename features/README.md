@@ -20,8 +20,9 @@ A session can also [add some features](#let-users-pick-a-feature) that its image
 | [`cloudflared`](cloudflared/) | network | Cloudflare Tunnel client |
 | [`netbird`](netbird/) | network | NetBird, signed in by the user |
 | [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |
+| [`docker`](docker/) | container | [Docker, Compose and Buildx](docker/README.md) without root. Needs more container permissions |
 
-Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`. Users can pick
+Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
 every `tool` and `network` feature for a session. `fish` is ready for new variants. The Linux username and the shell choice belong to
 [the images themselves](../images/common/settings.json), because every session needs them.
 
@@ -64,6 +65,7 @@ This is [`kubectl/feature.json`](kubectl/feature.json).
 | `description` | Yes | One sentence about what it adds |
 | `category` | Yes | Group, such as `shell`, `prompt` or `tool` |
 | `depends` | No | Features to install first, such as `["zsh"]` |
+| `without` | No | Features to turn off in images with this one, such as `["sudo"]`. Their settings and session scripts are not used. Only for features without an `install.sh` |
 | `version` | No | Version to download. Omit it for APT packages |
 | `sha256` | No | Checksum of the download, or one checksum per architecture. Needs `version` |
 | `source` | No | GitHub branch to follow. Needs a commit as `version` and one `sha256` |
@@ -129,7 +131,7 @@ selected features are mounted during the build. Of their scripts, only `start.sh
 A tool that is a single download does not need an image of its own. [`kubectl`](kubectl/) shows the two steps.
 
 1. Add `"on_demand": true` to its `feature.json`. The feature needs `install.sh`, `version` and `sha256`. It
-   cannot have `depends`, `settings`, `shell`, `source` or `start.sh`. Its `session.sh` runs once it is installed.
+   cannot have `depends`, `without`, `settings`, `shell`, `source` or `start.sh`. Its `session.sh` runs once it is installed.
 2. Name it in the `workspace.json` of each [catalog entry](../docs/registry.md#session-settings) whose launch form
    should offer it.
 

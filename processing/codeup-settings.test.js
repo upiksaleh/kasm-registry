@@ -38,6 +38,15 @@ test('keeps the rest of run_config', () => {
   assert.equal(applySettings(workspace, {}, 'kasmweb/firefox:1.19.0'), workspace)
 })
 
+test('keeps the permissions of the Docker entry and leaves sudo out', () => {
+  const docker = 'codeupid/kasm-ubuntu-noble-desktop-docker:develop'
+  const container = { cap_add: ['SYS_ADMIN'], security_opt: ['apparmor=unconfined'], devices: ['/dev/fuse'] }
+  const workspace = { run_config: { user: 'root', ...container, environment: { CODEUP_SUDO: 'true', CODEUP_FORM_SUDO: 'true' } } }
+  assert.equal(pageFields(docker).some(field => field.key === 'CODEUP_SUDO'), false)
+  assert.deepEqual(applySettings(workspace, { ...readSettings(workspace, docker), CODEUP_USERNAME: 'dev' }, docker),
+    { run_config: { user: 'root', ...container, environment: { CODEUP_USERNAME: 'dev' } } })
+})
+
 test('drops a shell or theme missing from the image', () => {
   const settings = { CODEUP_SHELL: 'zsh', CODEUP_OMZ_THEME: 'ys' }
   assert.deepEqual(applySettings({}, settings, core), { run_config: { user: 'root' } })

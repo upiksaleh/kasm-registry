@@ -9,6 +9,7 @@ See [account settings](../images/core/ubuntu-noble/README.md#configure-a-session
 | Core | `codeupid/kasm-core-ubuntu-noble` | Bash |
 | Desktop | `codeupid/kasm-ubuntu-noble-desktop-zsh` | Zsh |
 | Desktop with Oh My Zsh | `codeupid/kasm-ubuntu-noble-desktop-zsh-omz` | Zsh |
+| Desktop with Docker | `codeupid/kasm-ubuntu-noble-desktop-docker` | Zsh |
 
 ## Build and test
 
@@ -21,7 +22,7 @@ docker buildx bake -f images/docker-bake.hcl --load core
 ./images/core/ubuntu-noble/test.sh
 ./images/common/smoke-test.sh codeupid/kasm-core-ubuntu-noble:local
 
-for variant in zsh zsh-omz; do
+for variant in zsh zsh-omz docker; do
   VARIANT="$variant" docker buildx bake -f images/docker-bake.hcl --load workspace
   ./images/workspaces/desktop/test.sh ubuntu-noble "$variant"
   ./images/test-features.sh desktop ubuntu-noble "$variant"

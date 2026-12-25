@@ -18,11 +18,14 @@ https://upiksaleh.github.io/kasm-registry/
 | Ubuntu Noble (Zsh) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Oh My Zsh) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Pick Your Tools) | 1.19.x | amd64, arm64 |
+| Ubuntu Noble (Docker) | 1.19.x | amd64, arm64 |
 
 All Ubuntu desktops use XFCE, with Bash as the default shell on [Minimal](images/core/ubuntu-noble/README.md#configure-a-session).
 **Pick Your Tools** is the Oh My Zsh desktop with a form that adds
 [tools](images/core/ubuntu-noble/README.md#tools-for-a-session) to a session: kubectl, Helm, Terraform, cloudflared,
 [NetBird or Tailscale](images/core/ubuntu-noble/README.md#private-networks-and-tunnels).
+**Docker** is the Oh My Zsh desktop with [rootless Docker](features/docker/README.md). Its container needs more permissions on the
+server, so offer it only to people you trust.
 The [live catalog](https://upiksaleh.github.io/kasm-registry/1.1/list.json) lists
 only the platforms available in each desktop's published weekly image.
 

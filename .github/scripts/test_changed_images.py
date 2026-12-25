@@ -243,6 +243,7 @@ with TemporaryDirectory() as repo:
     for fields, error in (
         ({"depends": ["../common"]}, "Invalid depends"),
         ({"depends": ["fish", "fish"]}, "Invalid depends"),
+        ({"without": "fish"}, "Invalid without"),
         ({"deps": ["fish"]}, "Unknown field deps"),
         ({"description": " "}, "Invalid description"),
         ({"category": "Shell"}, "Invalid category"),

@@ -13,7 +13,7 @@ from pathlib import Path
 FOLDER = "features"
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 REQUIRED = {"name", "description", "category"}
-FIELDS = REQUIRED | {"depends", "version", "sha256", "source", "shell", "settings", "on_demand"}
+FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "shell", "settings", "on_demand"}
 SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
 # The username and shell belong to every image. images/common/entrypoint.sh applies them.
 BASE = "images/common"
@@ -99,9 +99,10 @@ def load_feature(root, name):
     for field in ("name", "description"):
         check(isinstance(data[field], str) and data[field].strip() and data[field].isprintable(), f"Invalid {field}")
     check(matches(NAME, data["category"]), "Invalid category")
-    depends = data.setdefault("depends", [])
-    check(isinstance(depends, list) and all(matches(NAME, item) for item in depends)
-          and len(set(depends)) == len(depends), "Invalid depends")
+    for field in ("depends", "without"):
+        names = data.setdefault(field, [])
+        check(isinstance(names, list) and all(matches(NAME, item) for item in names)
+              and len(set(names)) == len(names), f"Invalid {field}")
 
     check("shell" not in data or matches(NAME, data["shell"]), "Invalid shell")
     check_settings(data.setdefault("settings", {}), path)
@@ -124,7 +125,7 @@ def load_feature(root, name):
         check(data["on_demand"] is True, "Invalid on_demand")
         # Root runs this installer while the desktop user is active. It only gets a pinned download.
         check((folder / "install.sh").exists() and sha256, "on_demand needs install.sh, version and sha256")
-        extra = sorted(field for field in ("depends", "settings", "shell", "source") if data.get(field))
+        extra = sorted(field for field in ("depends", "without", "settings", "shell", "source") if data.get(field))
         # The session is already running, so only session.sh can still take part.
         extra += ["start.sh"] if (folder / "start.sh").exists() else []
         check(not extra, f"on_demand does not support {', '.join(extra)}")
@@ -212,6 +213,15 @@ def resolve_features(root, workspace, core, variant=""):
     shared = read_list(recipe / "features.txt")
     extra = read_list(recipe / "variants" / core / f"{variant}.txt")
     return shared, extra
+
+
+def session_features(root, features):
+    """Leave out the features that others in the image turn off. Their settings and session scripts are not used."""
+    off = {name for feature in features for name in load_feature(root, feature)["without"]}
+    for name in sorted(off):
+        if load_feature(root, name)["depends"] or (root / FOLDER / name / "install.sh").exists():
+            raise ValueError(f"Only features without an install.sh or depends can be turned off, not {name}")
+    return [feature for feature in features if feature not in off]
 
 
 def install_command(root, name, folder, pin=None):
@@ -328,6 +338,6 @@ if __name__ == "__main__":
             stage_features(root, args.stage / "shared", shared, pins)
             stage_features(root, args.stage / "variant", extra, pins)
             inherited = resolve_features(root, "core", args.core)[0] if args.workspace != "core" else []
-            stage_session(root, args.stage / "session", inherited + shared + extra)
+            stage_session(root, args.stage / "session", session_features(root, inherited + shared + extra))
         except ValueError as error:
             parser.error(str(error))

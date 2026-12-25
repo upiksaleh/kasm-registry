@@ -8,6 +8,7 @@ They inherit XFCE Terminal, Git, SSH and curl from the
 | --- | --- |
 | `codeupid/kasm-ubuntu-noble-desktop-zsh` | Zsh with Ubuntu defaults |
 | `codeupid/kasm-ubuntu-noble-desktop-zsh-omz` | Zsh and Oh My Zsh with the Git plugin |
+| `codeupid/kasm-ubuntu-noble-desktop-docker` | The same, with rootless Docker, Compose and Buildx |
 
 ## Try a published image
 
@@ -24,6 +25,20 @@ docker run --rm --shm-size=512m -p 127.0.0.1:6901:6901 \
 
 Open [KasmVNC](https://127.0.0.1:6901/), sign in as `kasm_user` with that
 password and press **Ctrl+Alt+T** in a new profile to open a terminal.
+
+## Docker
+
+`codeupid/kasm-ubuntu-noble-desktop-docker` runs containers inside the session, without root and without `sudo`. It needs
+`SYS_ADMIN`, `apparmor=unconfined`, `/dev/fuse` and `/dev/net/tun`, which weaken the isolation from the server. Read
+[the Docker guide](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/docker/README.md) before you offer it to users.
+Without these permissions, the desktop still opens and a notification says why Docker is not running.
+
+```sh
+docker run --rm --shm-size=512m -p 127.0.0.1:6901:6901 \
+  --cap-add SYS_ADMIN --security-opt apparmor=unconfined --device /dev/fuse --device /dev/net/tun \
+  -e VNC_PW="${VNC_PW:?Set VNC_PW first}" \
+  codeupid/kasm-ubuntu-noble-desktop-docker:1.19.0-rolling-weekly
+```
 
 ## Build from source
 
@@ -63,13 +78,13 @@ The old feature-specific build arguments have been retired. Runtime
 
 ## Configure Kasm
 
-The two Zsh variants start with the Linux account `kasm-user`. Desktop
+The variants start with the Linux account `kasm-user`. Desktop
 uses `CODEUP_SHELL=auto`. At startup the initializer selects the first shell in the
 variant's feature list, or Bash without one. Set `CODEUP_SHELL` to
 `bash`, `zsh` or `fish` to request a specific installed shell. An unavailable
 explicit choice stops startup.
 The following Docker Run Config Override selects a bundled Oh My Zsh theme
-on the `zsh-omz` image. The initializer [needs root](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#configure-a-session). The theme also applies when you start Zsh manually
+on the `zsh-omz` and `docker` images. The initializer [needs root](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#configure-a-session). The theme also applies when you start Zsh manually
 from Bash. The plain variant ignores `CODEUP_OMZ_THEME`.
 
 ```json

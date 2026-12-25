@@ -10,6 +10,7 @@ const definitions = fs.readdirSync(path.join(root, 'workspaces'), { withFileType
   .map(({ name }) => JSON.parse(fs.readFileSync(path.join(root, 'workspaces', name, 'workspace.json'))))
 const example = (image, extra) => ({ friendly_name: 'Example', compatibility: [{ image }], codeup_settings: true, ...extra })
 const omz = 'codeupid/kasm-ubuntu-noble-desktop-zsh-omz:develop'
+const docker = 'codeupid/kasm-ubuntu-noble-desktop-docker:develop'
 
 test('Kasm writes the answers where the image reads them', () => {
   const { file_mapping } = addSessionSettings(example(omz)).launch_config
@@ -27,6 +28,26 @@ test('each desktop offers the settings its image supports', () => {
   assert.deepEqual(keys('codeupid/kasm-ubuntu-noble-desktop-zsh:develop'), ['USERNAME', 'SHELL', ...personal])
   assert.deepEqual(keys(omz), ['USERNAME', 'SHELL', 'OMZ_THEME', ...personal])
   assert.deepEqual(shells(omz), ['default', 'zsh', 'bash'])
+  // Root in that container could take over the server, so sudo is not on offer.
+  assert.deepEqual(keys(docker), keys(omz).filter(key => key !== 'SUDO'))
+})
+
+test('only the Docker entry gives its container more permissions', () => {
+  const extra = Object.fromEntries(definitions.map(definition => {
+    const { user, environment, ...rest } = addSessionSettings(definition).run_config || {}
+    return [definition.friendly_name, rest]
+  }).filter(([, rest]) => Object.keys(rest).length))
+  // features/docker/test.sh runs Docker with exactly these.
+  assert.deepEqual(extra, {
+    'Ubuntu Noble (Docker)': {
+      cap_add: ['SYS_ADMIN'],
+      security_opt: ['apparmor=unconfined'],
+      devices: ['/dev/fuse:/dev/fuse:rwm', '/dev/net/tun:/dev/net/tun:rwm']
+    }
+  })
+  for (const container of [{}, { privileged: true }, { cap_add: 'SYS_ADMIN' }, { volumes: ['/var/run/docker.sock'] }]) {
+    assert.throws(() => addSessionSettings(example(docker, { codeup_settings: { container } })), /can be in container/)
+  }
 })
 
 test('an entry decides which features users can pick', () => {
@@ -77,8 +98,10 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     assert.equal(codeup_settings, undefined)
     assert.equal(workspace.friendly_name, definition.friendly_name)
     // Kasm starts containers as UID 1000 unless the entry asks for root.
-    const picks = (definition.codeup_settings.features || []).map(name => ['CODEUP_FORM_INSTALL_' + name.toUpperCase(), 'true'])
-    assert.deepEqual(run_config, { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'true', CODEUP_FORM_SUDO: 'true', ...Object.fromEntries(picks) } })
+    const { container = {}, features = [] } = definition.codeup_settings
+    const open = ['DOTFILES', ...container.cap_add ? [] : ['SUDO'], ...features.map(name => 'INSTALL_' + name.toUpperCase())]
+    const environment = Object.fromEntries(open.map(name => ['CODEUP_FORM_' + name, 'true']))
+    assert.deepEqual(run_config, { user: 'root', ...container, environment })
 
     // A blank form must be valid, keep the administrator's defaults, leave sudo off and pick nothing.
     for (const field of launch_config.launch_form) {

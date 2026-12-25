@@ -1,0 +1,43 @@
+{
+  "friendly_name": "Ubuntu Noble (Docker)",
+  "description": "The Oh My Zsh desktop with rootless Docker, Compose and Buildx. It needs extra container permissions, so offer it only to people you trust with the server.",
+  "image_src": "ubuntu-noble-desktop-docker.png",
+  "icon": {
+    "source": "distros/ubuntu.png"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/kasm-ubuntu-noble-desktop-docker:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0",
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
+      "uncompressed_size_mb": 3996
+    }
+  ],
+  "codeup_settings": {
+    "container": {
+      "cap_add": [
+        "SYS_ADMIN"
+      ],
+      "security_opt": [
+        "apparmor=unconfined"
+      ],
+      "devices": [
+        "/dev/fuse:/dev/fuse:rwm",
+        "/dev/net/tun:/dev/net/tun:rwm"
+      ]
+    }
+  }
+}

@@ -94,6 +94,14 @@ uses the Oh My Zsh image and lists [every feature that a session can install](..
 "codeup_settings": { "features": ["kubectl", "tailscale", "terraform"] }
 ```
 
+An entry can also ask for more container permissions than Kasm gives by default. The generator adds `cap_add`, `devices`
+and `security_opt` to `run_config`. Only [Ubuntu Noble (Docker)](../workspaces/ubuntu-noble-desktop-docker/workspace.json) does this,
+because they [weaken the isolation from the server](../features/docker/README.md#what-the-permissions-mean).
+
+```json
+"codeup_settings": { "container": { "cap_add": ["SYS_ADMIN"], "devices": ["/dev/net/tun"] } }
+```
+
 On the **New** page, administrators set each tool to **Disabled**, **Enabled for everyone** or **Let users choose**,
 for any CodeUP entry with a launch form. The last one adds the field to the form.
 

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from session_settings import ROOT, all_settings
-from resolve_features import stage_session
+from resolve_features import session_features, stage_session
 
 check = TestCase()
 
@@ -62,6 +62,19 @@ with TemporaryDirectory() as tmp:
     assert fields["CODEUP_COLOR"]["validator_regex"] == "^([a-z]+)?$"
     assert desktop["switches"] == {"CODEUP_COLOR": "CODEUP_FORM_COLOR", "CODEUP_ACCESS": "CODEUP_FORM_ACCESS"}
     assert [field["key"] for field in desktop["page"]][2:] == ["CODEUP_COLOR", "CODEUP_FORM_COLOR", "CODEUP_ACCESS"]
+
+    # A feature can turn another one off. Its settings and scripts are gone, also when the core has them.
+    write("features/access/start.sh", "")
+    feature("fish", shell="fish", without=["access"])
+    core, desktop = all_settings(root).values()
+    assert "CODEUP_ACCESS" in core["switches"] and "CODEUP_ACCESS" not in desktop["switches"]
+    assert not [field["key"] for field in desktop["form"] + desktop["page"] if "ACCESS" in field["key"]]
+    assert session_features(root, ["access", "fish"]) == ["fish"]
+    feature("fish", shell="fish", without=["zsh"])
+    write("features/zsh/install.sh", "")
+    with check.assertRaisesRegex(ValueError, "not zsh"):
+        all_settings(root)
+    feature("fish", shell="fish")
 
     # Every image offers the features that it does not have yet. A core with one built in passes it on.
     Path(root, "features/kube-tool").mkdir(parents=True)
