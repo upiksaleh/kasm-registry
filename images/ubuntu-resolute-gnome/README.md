@@ -29,8 +29,8 @@ Open [KasmVNC](https://127.0.0.1:6901/) and sign in as `kasm_user` with that pas
 
 [Kasm needs `"user": "root"`](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#configure-a-session) in **Docker Run Config Override**. The CodeUP registry entry includes it.
 GNOME also needs `writable-cgroups=true` and `/run` in memory, which the entry includes. **The server needs Docker 28 or later and
-cgroup v2.** Without them the desktop opens with XFCE, or Docker refuses to start it. Read
-[the GNOME guide](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/gnome/README.md) before you offer it to users.
+cgroup v2.** An older Docker refuses to start the session. If Docker starts it but something is missing, XFCE opens instead of
+GNOME. Read [the GNOME guide](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/gnome/README.md) before you offer it to users.
 
 The settings, the [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#launch-form) and [dotfiles](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#dotfiles) work as in the
 [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md). The shell is Bash.
