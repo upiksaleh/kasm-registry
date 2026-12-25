@@ -8,7 +8,7 @@ module.exports = images => {
   const showsSwitch = field => field.options.some(option => option.value === 'form')
 
   function findImage(image) {
-    const [, name] = /^(?:docker\.io\/)?codeupid\/kasm-([a-z0-9._-]+)/.exec(image || '') || []
+    const [, name] = /^(?:docker\.io\/)?codeupid\/([a-z0-9._-]+)/.exec(image || '') || []
     return Object.hasOwn(images, name) ? images[name] : null
   }
 

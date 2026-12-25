@@ -11,12 +11,15 @@ from pathlib import Path
 
 
 FOLDER = "features"
+IMAGES = "images"
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+# The images of Kasm Technologies on Docker Hub. Their tags follow the version of Kasm.
+KASM = "kasmweb/"
 REQUIRED = {"name", "description", "category"}
 FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "shell", "settings", "on_demand"}
 SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
-# The username and shell belong to every image. images/common/entrypoint.sh applies them.
-BASE = "images/common"
+# The username and shell belong to every image. common/entrypoint.sh applies them.
+BASE = "common"
 SESSION = "/opt/codeup-kasm/session"
 # Files that only the resolver, the tests or people read. install.sh never sees them.
 DESCRIPTIONS = ("feature.json", "form.json", "start.sh", "session.sh", "test.sh", "README.md")
@@ -47,7 +50,7 @@ def read_json(path):
 
 
 def check_settings(settings, path):
-    """Check the rules that images/common/settings.py applies to a setting at session start."""
+    """Check the rules that common/settings.py applies to a setting at session start."""
     if not isinstance(settings, dict):
         raise ValueError(f"Invalid settings in {path}")
     for key, setting in settings.items():
@@ -156,20 +159,51 @@ def archive_pin(root, name):
     return f"{feature['version']} {feature['sha256']}" if "source" in feature else None
 
 
-def core_manifest(root, core):
-    return root / "images/core" / core / "features.txt"
+def load_image(root, name):
+    """Read and check images/<name>/image.json. See docs/images.md for the fields."""
+    if not matches(NAME, name):
+        raise ValueError(f"Invalid image name: {name!r}")
+    path = root / IMAGES / name / "image.json"
+    data = read_json(path)
+
+    def check(valid, message):
+        if not valid:
+            raise ValueError(f"{message} in {path}")
+
+    unknown = sorted(data.keys() - {"title", "description", "from", "update"})
+    check(not unknown, f"Unknown field {', '.join(unknown)}")
+    missing = sorted({"title", "description", "from"} - data.keys())
+    check(not missing, f"Missing field {', '.join(missing)}")
+    for field in ("title", "description"):
+        check(isinstance(data[field], str) and data[field].strip() and data[field].isprintable(), f"Invalid {field}")
+    parent = data["from"]
+    check(isinstance(parent, str), "Invalid from")
+    if parent.startswith(KASM):
+        check(matches(NAME, parent.removeprefix(KASM)), "Invalid from")
+        check(data.get("update") == "kasm", 'Expected "update": "kasm"')
+    else:
+        check(parent != name and matches(NAME, parent) and (root / IMAGES / parent / "image.json").is_file(),
+              f"Unknown image {parent!r} as from")
+        # CI builds the images on Kasm's first, then everything on top of those.
+        check(read_json(root / IMAGES / parent / "image.json").get("from", "").startswith(KASM),
+              f"{parent} is not built directly on an image from Kasm. Use its own base as from")
+        check("update" not in data, f"Remove update. This image follows {parent}")
+    return data
 
 
-def resolve_features(root, workspace, core, variant=""):
-    """Return ordered shared and variant features, installing prerequisites once.
+def load_images(root):
+    """Return the image.json of every image, by the folder name that is also its name on Docker Hub."""
+    images = {}
+    for folder in sorted((root / IMAGES).iterdir()):
+        # Git can leave empty folders of removed images behind.
+        if folder.is_dir() and any(path.is_file() for path in folder.rglob("*")):
+            images[folder.name] = load_image(root, folder.name)
+    return images
 
-    A core image has one list. Use "core" as its workspace. Its features count as installed in
-    the desktops built from it.
-    """
-    for name in (workspace, core) if workspace == "core" else (workspace, core, variant):
-        if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", name):
-            raise ValueError(f"Invalid image name: {name!r}")
 
+def resolve_features(root, image):
+    """Return the features that an image inherits and those it adds, in order. Prerequisites come first, once."""
+    parent = load_image(root, image)["from"]
     explicit = set()
     visiting = []
     resolved = {}
@@ -191,7 +225,8 @@ def resolve_features(root, workspace, core, variant=""):
         visiting.pop()
         resolved[feature] = None
 
-    def read_list(manifest):
+    def read_list(name):
+        manifest = root / IMAGES / name / "features.txt"
         if not manifest.is_file() or manifest.resolve() != manifest.absolute():
             raise ValueError(f"Missing or invalid {manifest}")
         start = len(resolved)
@@ -205,14 +240,8 @@ def resolve_features(root, workspace, core, variant=""):
             visit(feature, manifest)
         return list(resolved)[start:]
 
-    manifest = core_manifest(root, core)
-    inherited = read_list(manifest) if manifest.exists() or manifest.is_symlink() else []
-    if workspace == "core":
-        return inherited, []
-    recipe = root / "images/workspaces" / workspace
-    shared = read_list(recipe / "features.txt")
-    extra = read_list(recipe / "variants" / core / f"{variant}.txt")
-    return shared, extra
+    inherited = [] if parent.startswith(KASM) else read_list(parent)
+    return inherited, read_list(image)
 
 
 def session_features(root, features):
@@ -284,7 +313,7 @@ def merge_settings(root, features):
 
 
 def stage_session(root, target, features):
-    """Write what a session needs at startup. The Dockerfiles copy it to /opt/codeup-kasm/session."""
+    """Write what a session needs at startup. The Dockerfile copies it to /opt/codeup-kasm/session."""
     target.mkdir(parents=True)
     (target / "settings.json").write_text(json.dumps(merge_settings(root, features), indent=2) + "\n")
     shells = [shell for shell in (load_feature(root, name).get("shell") for name in features) if shell]
@@ -293,7 +322,7 @@ def stage_session(root, target, features):
     for name in features:
         for script in ("start.sh", "session.sh"):
             copy_script(root, name, script, target / name)
-    # images/common/install-features.sh reads this list. A desktop can still hold the files that its core offered.
+    # common/install-features.sh reads this list. An image can still hold the files that its parent offered.
     offered = on_demand_features(root, features)
     (target / "on_demand.txt").write_text("".join(f"{name} {load_feature(root, name)['name']}\n" for name in offered))
     for name in offered:
@@ -305,22 +334,20 @@ def stage_session(root, target, features):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("workspace", help='Workspace name, or "core" for the core image itself')
-    parser.add_argument("core")
-    parser.add_argument("variant", nargs="?", default="")
-    parser.add_argument("--stage", type=Path, help="Copy selected build inputs for each layer")
+    parser.add_argument("image", help="Folder under images/")
+    parser.add_argument("--stage", type=Path, help="Write the build inputs of the image to this folder")
     args = parser.parse_args()
-    # The features folder sits next to the folder of this script, in the repository and in the build.
+    # The features and images folders sit next to the folder of this script, in the repository and in the build.
     root = Path(__file__).resolve().parents[1]
     try:
-        shared, extra = resolve_features(root, args.workspace, args.core, args.variant)
+        inherited, added = resolve_features(root, args.image)
     except ValueError as error:
         parser.error(str(error))
-    for feature in shared + extra:
+    for feature in added:
         print(feature)
     if args.stage:
         pins = json.loads(os.environ.get("FEATURE_VERSIONS") or "{}")
-        # Bake passes the same pins to a workspace and its core. Each one uses those of its own features.
+        # Bake passes the same pins to an image and its parent. Each one uses those of its own features.
         known = {path.parent.name for path in (root / FOLDER).glob("*/feature.json")}
         if not isinstance(pins, dict) or set(pins) - known:
             parser.error("FEATURE_VERSIONS must map known features to version pins")
@@ -335,9 +362,7 @@ if __name__ == "__main__":
             'Acquire::Snapshots::URI::Host::ports.ubuntu.com "https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/";\n'
             if snapshot else "")
         try:
-            stage_features(root, args.stage / "shared", shared, pins)
-            stage_features(root, args.stage / "variant", extra, pins)
-            inherited = resolve_features(root, "core", args.core)[0] if args.workspace != "core" else []
-            stage_session(root, args.stage / "session", session_features(root, inherited + shared + extra))
+            stage_features(root, args.stage / "features", added, pins)
+            stage_session(root, args.stage / "session", session_features(root, inherited + added))
         except ValueError as error:
             parser.error(str(error))

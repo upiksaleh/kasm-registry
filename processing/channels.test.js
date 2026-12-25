@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { defaultChannel, publishedWorkspace } = require('./channels')
-const version = require('../images/versions.json').default
+const version = require('../common/versions.json').default
 const weekly = version + '-rolling-weekly'
 const daily = version + '-rolling-daily'
 const entry = { image: 'codeupid/kasm-test:' + weekly, available_tags: [version, weekly, daily, 'develop'] }

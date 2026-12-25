@@ -20,10 +20,10 @@ https://upiksaleh.github.io/kasm-registry/
 | Ubuntu Noble (Pick Your Tools) | 1.19.x | amd64, arm64 |
 | Ubuntu Noble (Docker) | 1.19.x | amd64, arm64 |
 
-All Ubuntu desktops use XFCE, with Bash as the default shell on [Minimal](images/core/ubuntu-noble/README.md#configure-a-session).
+All Ubuntu desktops use XFCE, with Bash as the default shell on [Minimal](images/kasm-core-ubuntu-noble/README.md#configure-a-session).
 **Pick Your Tools** is the Oh My Zsh desktop with a form that adds
-[tools](images/core/ubuntu-noble/README.md#tools-for-a-session) to a session: kubectl, Helm, Terraform, cloudflared,
-[NetBird or Tailscale](images/core/ubuntu-noble/README.md#private-networks-and-tunnels).
+[tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) to a session: kubectl, Helm, Terraform, cloudflared,
+[NetBird or Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels).
 **Docker** is the Oh My Zsh desktop with [rootless Docker](features/docker/README.md). Its container needs more permissions on the
 server, so offer it only to people you trust.
 The [live catalog](https://upiksaleh.github.io/kasm-registry/1.1/list.json) lists
@@ -51,14 +51,21 @@ and rerun `./build.sh`.
 
 ## Build Docker images
 
-Use Docker Buildx to build the Zsh desktop from the local Ubuntu Noble core.
+Every image has a folder in [`images/`](images/) with the name of its Docker Hub repository. Build and test one with
+Docker Buildx and Python 3.9+.
 
 ```sh
-docker buildx bake \
-  -f images/docker-bake.hcl --load
+python3 -B common/bake.py | docker buildx bake -f - --load kasm-core-ubuntu-noble
+./common/test.sh kasm-core-ubuntu-noble
 ```
 
-See the [image guide](docs/images.md) for variants, tests and Docker Hub setup.
+| Folder | Content |
+| --- | --- |
+| [`images/<name>/`](images/) | What the image is built on, its update schedule and its features |
+| [`features/<name>/`](features/README.md) | One thing that images can have, such as Zsh or a launch form setting |
+| [`common/`](common/) | The Dockerfile, startup scripts and tests that all images share |
+
+See the [image guide](docs/images.md) to [add an image](docs/images.md#add-an-image) and set up Docker Hub.
 
 ### Release channels
 

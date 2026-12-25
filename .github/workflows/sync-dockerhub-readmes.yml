@@ -5,12 +5,8 @@ on:
     branches-ignore:
       - gh-pages
     paths:
-      - 'images/core/*/README.md'
-      - 'images/workspaces/*/README.md'
-      - 'images/workspaces/*/variants/*/*.txt'
-      - 'images/core/*/Dockerfile'
-      - 'images/*/Dockerfile'
       - 'images/*/README.md'
+      - 'images/*/image.json'
       - '.github/scripts/changed_images.py'
       - '.github/scripts/*dockerhub_readmes.py'
       - '.github/workflows/sync-dockerhub-readmes.yml'

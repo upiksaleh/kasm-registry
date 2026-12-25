@@ -5,16 +5,17 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from changed_images import batches, can_promote, changed_images, git, select_images
-from resolve_features import load_feature, resolve_features
+from resolve_features import load_feature, load_images, resolve_features
 
 
-# Features without a variant never reach a build, so check them all here.
+# Features without an image never reach a build, so check them all here.
 for folder in Path("features").iterdir():
     if folder.is_dir():
         load_feature(Path("."), folder.name)
+load_images(Path("."))
 
 assert batches([]) == []
-matrix = [{"image": f"workspace-{i}"} for i in range(258)]
+matrix = [{"image": f"image-{i}"} for i in range(258)]
 groups = [json.loads(batch["entries"]) for batch in batches(matrix)]
 assert [len(group) for group in groups] == [256, 2]
 assert groups[0] + groups[1] == matrix
@@ -39,114 +40,82 @@ def feature(name, *depends, **fields):
     return file
 
 
+def image(name, parent, *features, **fields):
+    """Write an image and return the row that CI should make of it."""
+    data = {"title": name, "description": "Test", "from": parent, **fields}
+    if parent.startswith("kasmweb/"):
+        data.setdefault("update", "kasm")
+    folder = Path("images", name)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "image.json").write_text(json.dumps(data))
+    (folder / "features.txt").write_text("".join(item + "\n" for item in features))
+    return {"image": name, "title": name, "description": "Test", "from": parent, "features": list(features)}
+
+
 with TemporaryDirectory() as repo:
     os.chdir(repo)
     git("init", "-q")
-    for name in ("desktop", "browser", "editor"):
-        folder = Path("images", name)
-        folder.mkdir(parents=True)
-        (folder / "Dockerfile").write_text("FROM scratch\n")
+    Path("common").mkdir()
+    Path("common/Dockerfile").write_text("FROM scratch\n")
+    noble = image("kasm-core-noble", "kasmweb/core-noble")
     before = snapshot()
-
     Path("README.md").touch()
-    Path("images/placeholder").mkdir()
-    Path("images/placeholder/.gitkeep").touch()
+    Path("images/removed/old").mkdir(parents=True)
     assert changed_images(before, snapshot()) == []
+    other = image("kasm-core-other", "kasmweb/core-other")
+    assert changed_images(before, snapshot()) == [other]
 
-    Path("images/desktop/scripts").mkdir()
-    Path("images/desktop/scripts/install tools.sh").touch()
-    Path("images/desktop/.zshrc").touch()
-    desktop = {"image": "desktop", "target": "standalone"}
-    assert changed_images(before, snapshot()) == [desktop]
-
-    Path("images/browser").rename("images/firefox")
-    Path("images/editor/Dockerfile").unlink()
-    firefox = {"image": "firefox", "target": "standalone"}
-    assert changed_images(before, snapshot()) == [desktop, firefox]
-
-    before = snapshot()
-    for distro in ("ubuntu-noble", "other"):
-        folder = Path("images/core", distro)
-        folder.mkdir(parents=True)
-        (folder / "Dockerfile").write_text("FROM scratch\n")
-    noble = {"image": "core-ubuntu-noble", "target": "core", "core": "ubuntu-noble"}
-    other = {"image": "core-other", "target": "core", "core": "other"}
-    assert changed_images(before, snapshot()) == [other, noble]
-
-    # A core can have features of its own. Its desktops inherit them.
+    # The images built on another one inherit its features.
     before = snapshot()
     extra = feature("extra")
-    features = Path("images/core/ubuntu-noble/features.txt")
-    features.write_text("extra\n")
-    noble["features"] = ["extra"]
+    noble = image("kasm-core-noble", "kasmweb/core-noble", "extra")
     assert changed_images(before, snapshot()) == [noble]
     before = snapshot()
     extra.write_text(extra.read_text() + "\n")
     assert changed_images(before, snapshot()) == [noble]
 
     before = snapshot()
-    workspace = Path("images/workspaces/desktop")
-    variants = workspace / "variants/ubuntu-noble"
-    variants.mkdir(parents=True)
-    plain = variants / "zsh.txt"
-    omz = variants / "zsh-omz.txt"
-    common = workspace / "features.txt"
-    (workspace / "Dockerfile").write_text("FROM scratch\n")
-    common.write_text("")
-    plain.write_text("zsh\n")
-    omz.write_text("oh-my-zsh\n")
-
-    feature("helm")
-    feature("fish")
+    for name in ("helm", "fish"):
+        feature(name)
     zsh = feature("zsh")
     feature("oh-my-zsh", "zsh")
-    children = [
-        {"image": f"ubuntu-noble-desktop-{v}", "target": "workspace",
-         "core": "ubuntu-noble", "workspace": "desktop", "variant": v}
-        for v in ("zsh", "zsh-omz")
-    ]
-    children[0]["features"] = ["zsh"]
+    children = [image("kasm-core-noble-zsh", "kasm-core-noble", "zsh"),
+                image("kasm-core-noble-zsh-omz", "kasm-core-noble", "oh-my-zsh")]
     children[1]["features"] = ["zsh", "oh-my-zsh"]
+    everything = [noble, *children, other]
     assert changed_images(before, snapshot()) == children
-    assert resolve_features(Path("."), "desktop", "ubuntu-noble", "zsh-omz") == (
-        [], ["zsh", "oh-my-zsh"]
-    )
+    assert resolve_features(Path("."), "kasm-core-noble-zsh-omz") == (["extra"], ["zsh", "oh-my-zsh"])
 
     for path, expected in (
-        ("../features/fish/install.sh", []),
-        ("../features/zsh/install.sh", children),
-        ("../features/zsh/test.sh", children),
-        ("../features/helm/install.sh", []),
-        ("../features/kubectl/install.sh", []),
-        ("../features/oh-my-zsh/feature.json", children[1:]),
-        ("../features/oh-my-zsh/install.sh", children[1:]),
-        ("../features/oh-my-zsh/files/theme", children[1:]),
-        ("../features/oh-my-zsh/files/README.md", children[1:]),
-        ("../features/oh-my-zsh/README.md", []),
-        ("../features/oh-my-zsh/form.json", []),
-        ("../features/oh-my-zsh/session.sh", children[1:]),
-        ("../features/extra/start.sh", [noble, *children]),
-        ("../features/extra/form.json", []),
+        ("features/fish/install.sh", []),
+        ("features/zsh/install.sh", children),
+        ("features/zsh/test.sh", children),
+        ("features/helm/install.sh", []),
+        ("features/kubectl/install.sh", []),
+        ("features/oh-my-zsh/feature.json", children[1:]),
+        ("features/oh-my-zsh/install.sh", children[1:]),
+        ("features/oh-my-zsh/files/theme", children[1:]),
+        ("features/oh-my-zsh/files/README.md", children[1:]),
+        ("features/oh-my-zsh/README.md", []),
+        ("features/oh-my-zsh/form.json", []),
+        ("features/oh-my-zsh/session.sh", children[1:]),
+        ("features/extra/start.sh", [noble, *children]),
+        ("features/extra/form.json", []),
+        ("features/README.md", []),
         ("common/form.json", []),
-        ("common/settings.json", [other, noble, *children]),
-        ("../features/README.md", []),
-        ("core/ubuntu-noble/README.md", []),
-        ("workspaces/desktop/README.md", []),
         ("common/README.md", []),
-        ("desktop/README.md", [desktop]),
-        ("core/ubuntu-noble/test.sh", [noble, *children]),
-        ("common/entrypoint.sh", [other, noble, *children]),
-        ("common/smoke-test.sh", [other, noble, *children]),
-        ("versions.json", [other, noble, *children]),
-        ("resolve_features.py", [noble, *children]),
-        ("workspaces/desktop/test.sh", children),
-        ("workspaces/desktop/files/theme", children),
-        ("test-features.sh", [noble, *children]),
-        ("workspaces/desktop/Dockerfile.dockerignore", children),
-        ("workspaces/desktop/variants/ubuntu-noble/zsh.txt.bak", []),
+        ("common/settings.json", everything),
+        ("common/entrypoint.sh", everything),
+        ("common/tests/desktop.sh", everything),
+        ("common/versions.json", everything),
+        ("images/kasm-core-noble/README.md", []),
+        ("images/kasm-core-noble/test.sh", [noble, *children]),
+        ("images/kasm-core-noble-zsh/README.md", []),
+        ("images/kasm-core-noble-zsh/image.json", children[:1]),
+        ("images/kasm-core-noble-zsh/files/theme", children[:1]),
     ):
         before = snapshot()
-        file = Path("images", path)
+        file = Path(path)
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text((file.read_text() if file.exists() else "") + "\n")
         assert changed_images(before, snapshot()) == expected, path
@@ -154,7 +123,7 @@ with TemporaryDirectory() as repo:
     # Every image carries the installer of a feature that sessions can add, even when no list names it.
     before = snapshot()
     feature("kubectl", on_demand=True, version="1.0", sha256="a" * 64)
-    assert changed_images(before, snapshot()) == [other, noble, *children]
+    assert changed_images(before, snapshot()) == everything
     before = snapshot()
     Path("features/kubectl/README.md").touch()
     assert changed_images(before, snapshot()) == []
@@ -162,12 +131,13 @@ with TemporaryDirectory() as repo:
     assert changed_images(before, snapshot()) == []
 
     # Promotion runs from the original checkout after fetching the current branch.
+    plain, omz = (Path("images", row["image"], "features.txt") for row in children)
     target = children[1]["image"]
     built = revision()
     git("update-ref", "HEAD", built)
     recipes = {r["image"]: r["recipe"] for r in select_images()}
     assert can_promote({target}, built, built)
-    (workspace / "README.md").write_text("Documentation only\n")
+    omz.with_name("README.md").write_text("Documentation only\n")
     plain.write_text("fish\n")
     unrelated = revision(built)
     git("update-ref", "HEAD", unrelated)
@@ -188,18 +158,16 @@ with TemporaryDirectory() as repo:
     assert not can_promote({target}, built, newer)
     assert not can_promote({target}, built, reverted)
     assert not can_promote({target}, reverted, built)
-    omz.unlink()
-    removed = revision(built)
-    omz.write_text("oh-my-zsh\n")
-    assert not can_promote({target}, built, removed)
+
+    # A new Kasm version changes no recipe, so the released images stay valid.
+    recipes = {r["image"]: r["recipe"] for r in select_images(revision=reverted)}
+    Path("common/versions.json").write_text("{}")
+    assert {r["image"]: r["recipe"] for r in select_images(revision=revision(reverted))} == recipes
 
     before = snapshot()
     plain.write_text("zsh\nfish\n")
     assert changed_images(before, snapshot()) == [dict(children[0], features=["zsh", "fish"])]
-    before = snapshot()
-    Path("images/core/other/Dockerfile").unlink()
     plain.write_text("zsh\n")
-    assert changed_images(before, snapshot()) == children[:1]
 
     # An indirect OMZ dependency must trigger the upstream revision step too.
     before = snapshot()
@@ -207,34 +175,60 @@ with TemporaryDirectory() as repo:
     omz.write_text("# Shell preferences\ndefault-prompt  # includes OMZ\n")
     children[1]["features"].append("default-prompt")
     assert changed_images(before, snapshot()) == children[1:]
-    before = snapshot()
-    common.write_text("helm\nzsh\n")
-    plain.write_text("")
-    for child in children:
-        child["features"].insert(0, "helm")
-    assert changed_images(before, snapshot()) == children
-    assert resolve_features(Path("."), "desktop", "ubuntu-noble", "zsh-omz") == (
-        ["helm", "zsh"], ["oh-my-zsh", "default-prompt"]
-    )
 
+    # A feature of the parent is not installed again.
+    before = snapshot()
+    Path("images/kasm-core-noble/features.txt").write_text("extra\nzsh\n")
+    plain.write_text("helm\n")
+    noble["features"], children[0]["features"], children[1]["features"] = ["extra", "zsh"], ["helm"], ["oh-my-zsh", "default-prompt"]
+    assert changed_images(before, snapshot()) == [noble, *children]
     before = snapshot()
     feature("helm", version="4.0.0")
-    assert changed_images(before, snapshot()) == children
+    assert changed_images(before, snapshot()) == children[:1]
 
     check = TestCase()
+
+    def rejects(error):
+        with check.assertRaisesRegex(ValueError, error):
+            changed_images(before, snapshot())
+
     for entry, error in (
         ("../common", "Invalid feature"),
         ("shells/zsh", "Invalid feature"),
-        ("missing", "Missing or invalid features/missing/feature.json, required by .*zsh.txt"),
+        ("missing", "Missing or invalid features/missing/feature.json, required by .*kasm-core-noble-zsh/features.txt"),
         ("zsh", "Duplicate feature"),
         ("fish\nfish", "Duplicate feature"),
         ("extra", "Duplicate feature"),
     ):
         plain.write_text(entry)
-        with check.assertRaisesRegex(ValueError, error):
-            changed_images(before, snapshot())
-
+        rejects(error)
     plain.write_text("")
+
+    good = {"title": "Zsh", "description": "Test", "from": "kasm-core-noble"}
+    file = plain.with_name("image.json")
+    for change, error in (
+        ({"title": ""}, "Invalid title"),
+        ({"base": "kasm-core-noble"}, "Unknown field base"),
+        ({"from": ["kasm-core-noble"]}, "Invalid from"),
+        ({"from": "kasmweb/core-noble:1.19.0", "update": "kasm"}, "Invalid from"),
+        ({"from": "kasm-core-missing"}, "Unknown image 'kasm-core-missing'"),
+        ({"from": "../images/kasm-core-noble"}, "Unknown image"),
+        ({"from": "kasm-core-noble-zsh"}, "Unknown image"),
+        ({"from": "kasm-core-noble-zsh-omz"}, "kasm-core-noble-zsh-omz is not built directly on an image from Kasm"),
+        ({"update": "kasm"}, "Remove update. This image follows kasm-core-noble"),
+        ({"from": "kasmweb/core-noble-zsh"}, 'Expected "update": "kasm"'),
+    ):
+        file.write_text(json.dumps({**good, **change}))
+        rejects(error + ".* in images/kasm-core-noble-zsh/image.json")
+    file.unlink()
+    rejects("Missing or invalid .*kasm-core-noble-zsh/image.json")
+    file.write_text(json.dumps(good))
+    folder = Path("images/Kasm_Core")
+    folder.mkdir()
+    (folder / "image.json").touch()
+    rejects("Invalid image name")
+    (folder / "image.json").unlink()
+
     feature("zsh", "oh-my-zsh")
     with check.assertRaisesRegex(ValueError, "zsh -> oh-my-zsh -> zsh"):
         changed_images(before, snapshot())
@@ -287,12 +281,8 @@ with TemporaryDirectory() as repo:
         changed_images(before, snapshot())
     zsh.unlink()
     feature("zsh")
-    plain.unlink()
+    omz_folder = omz.parent
     before = snapshot()
-    omz.unlink()
+    for path in omz_folder.iterdir():
+        path.unlink()
     assert changed_images(before, snapshot()) == []
-
-    Path("images/core-ubuntu-noble").mkdir()
-    Path("images/core-ubuntu-noble/Dockerfile").touch()
-    with check.assertRaisesRegex(ValueError, "Duplicate image name"):
-        changed_images(before, snapshot())

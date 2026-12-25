@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,51 +19,50 @@ for name, row, _, path in repositories():
 with TemporaryDirectory() as repo:
     os.chdir(repo)
     git("init", "-q")
-    core = Path("images/core/ubuntu-noble")
-    desktop = Path("images/workspaces/desktop")
-    variants = desktop / "variants/ubuntu-noble"
-    variants.mkdir(parents=True)
-    core.mkdir(parents=True)
-    for folder in (core, desktop):
-        (folder / "Dockerfile").write_text("FROM scratch\n")
+    names = ["kasm-core-noble", "kasm-core-noble-bash", "kasm-core-noble-zsh"]
+    core, bash, zsh = (Path("images", name) for name in names)
+
+    def image(folder, parent, **fields):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "image.json").write_text(json.dumps({"title": "Test", "description": "A desktop", "from": parent, **fields}))
+        (folder / "features.txt").touch()
+
+    Path("common").mkdir()
+    image(core, "kasmweb/core-noble", update="kasm")
+    image(bash, core.name)
+    for folder in (core, bash):
         (folder / "README.md").write_text("Overview")
-    (desktop / "features.txt").touch()
-    (variants / "bash.txt").touch()
-    core_name = "kasm-core-ubuntu-noble"
-    children = ["kasm-ubuntu-noble-desktop-bash", "kasm-ubuntu-noble-desktop-fish"]
     before = snapshot()
     Path("README.md").touch()
     assert targets(before, snapshot()) == []
-    feature = Path("features/fish/feature.json")
-    feature.parent.mkdir(parents=True)
-    feature.write_text('{"name": "Fish", "description": "Test", "category": "shell"}')
-    fish = variants / "fish.txt"
-    fish.write_text("# description: A new desktop\nfish\n")
-    assert targets(before, snapshot()) == children[1:]
-    assert targets(None) == targets("0" * 40) == [core_name, *children]
-    assert metadata(children[1]) == {"readme": str(desktop / "README.md"), "description": "A new desktop"}
-    assert metadata(children[0])["description"].startswith("Ubuntu Noble Desktop (Bash)")
+    # An image without a README has no overview to publish.
+    image(zsh, core.name, description="A new desktop")
+    assert targets(before, snapshot()) == []
+    (zsh / "README.md").write_text("Overview")
+    assert targets(before, snapshot()) == names[2:]
+    assert targets(None) == targets("0" * 40) == names
+    assert metadata(names[2]) == {"readme": str(zsh / "README.md"), "description": "A new desktop"}
     before = snapshot()
-    (desktop / "README.md").write_text("All variants")
-    assert targets(before, snapshot()) == children
-    before = snapshot()
+    (core / "features.txt").write_text("\n")
+    assert targets(before, snapshot()) == []
     readme = core / "README.md"
     readme.write_text("Core")
-    assert targets(before, snapshot()) == [core_name]
+    image(bash, core.name, description="Another description")
+    assert targets(before, snapshot()) == names[:2]
     before = snapshot()
     Path(".github/scripts").mkdir(parents=True)
     Path(".github/scripts/dockerhub_readmes.py").touch()
-    assert targets(before, snapshot()) == [core_name, *children]
+    assert targets(before, snapshot()) == names
 
     check = TestCase()
-    fish.write_text("# description: " + "é" * 51)
+    image(zsh, core.name, description="é" * 51)
     with check.assertRaisesRegex(ValueError, "short description"):
-        metadata(children[1])
+        metadata(names[2])
     for content in (" ", "é" * 12501):
         readme.write_text(content)
         with check.assertRaises(ValueError):
-            metadata(core_name)
+            metadata(names[0])
     readme.unlink()
-    readme.symlink_to((desktop / "README.md").resolve())
+    readme.symlink_to((bash / "README.md").resolve())
     with check.assertRaises(ValueError):
-        metadata(core_name)
+        metadata(names[0])

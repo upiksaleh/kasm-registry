@@ -37,60 +37,51 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME || 'codeupid' }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v4
-      - name: Get the tested core digest for this platform
-        if: env.PUBLISH == 'true' && matrix.target == 'workspace' && matrix.digest == ''
+      - name: Get the tested parent digest for this platform
+        if: env.PUBLISH == 'true' && matrix.parent_recipe && matrix.digest == ''
         uses: actions/download-artifact@v8
         with:
-          name: tested-${{ matrix.tag }}-${{ matrix.arch }}-core-${{ matrix.core }}
+          name: tested-${{ matrix.tag }}-${{ matrix.arch }}-${{ matrix.from }}
           path: ${{ runner.temp }}/tested
-      # Stable builds also restore the released images/ and features/ here, for the build and tests below.
+      # Stable builds also restore the files of the released revision here, for the build and tests below.
       - id: prepare
         env:
           JOB: ${{ toJSON(matrix) }}
         run: python3 -B .github/scripts/release_images.py prepare
       - id: bake
         uses: docker/bake-action@v7
-        env:
-          KASM_TAG: ${{ steps.prepare.outputs.kasm_tag || matrix.version }}
-          CORE_IMAGE: ${{ steps.prepare.outputs.context || 'target:core' }}
-          CORE: ${{ matrix.core }}
-          WORKSPACE: ${{ matrix.workspace }}
-          VARIANT: ${{ matrix.variant }}
-          FEATURE_VERSIONS: ${{ steps.prepare.outputs.versions }}
-          APT_SNAPSHOT: ${{ steps.prepare.outputs.snapshot }}
-          STANDALONE: ${{ matrix.image }}
         with:
           source: .
-          files: images/docker-bake.hcl
-          targets: ${{ matrix.target }}
+          files: ${{ steps.prepare.outputs.bake }}
+          targets: ${{ matrix.image }}
           pull: true
           provenance: false
           no-cache: ${{ matrix.tag != 'develop' || github.event.inputs.mode == 'rebuild' }}
           set: |
-            ${{ matrix.target }}.platform=linux/${{ matrix.arch }}
-            ${{ matrix.target }}.output=${{ env.PUBLISH == 'true' && 'type=image,oci-mediatypes=true,push-by-digest=true,name-canonical=true,push=true' || 'type=docker' }}
-            ${{ matrix.target }}.tags=${{ steps.prepare.outputs.image }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.title=${{ steps.prepare.outputs.title }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.vendor=CodeUP
-            ${{ matrix.target }}.labels.org.opencontainers.image.description=${{ steps.prepare.outputs.description }}
-            ${{ matrix.target }}.labels.io.codeup.kasm.sources=${{ steps.prepare.outputs.sources }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.version=${{ matrix.version }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.created=${{ steps.prepare.outputs.created }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.revision=${{ matrix.revision || github.sha }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.base.name=${{ matrix.base }}
-            ${{ matrix.target }}.labels.org.opencontainers.image.base.digest=${{ steps.prepare.outputs.digest }}
-            ${{ matrix.target }}.labels.io.codeup.kasm.channel=${{ matrix.tag }}
-            ${{ matrix.target }}.labels.io.codeup.kasm.apt-snapshot=${{ steps.prepare.outputs.snapshot }}
-            ${{ matrix.target }}.labels.io.codeup.kasm.recipe=${{ matrix.recipe }}
-            ${{ matrix.target }}.cache-from=type=gha,scope=${{ env.RECORD }}
-            ${{ matrix.target }}.cache-to=type=gha,scope=${{ env.RECORD }},mode=max
+            ${{ matrix.image }}.platform=linux/${{ matrix.arch }}
+            ${{ matrix.image }}.output=${{ env.PUBLISH == 'true' && 'type=image,oci-mediatypes=true,push-by-digest=true,name-canonical=true,push=true' || 'type=docker' }}
+            ${{ matrix.image }}.tags=${{ steps.prepare.outputs.image }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.title=${{ matrix.title }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.vendor=CodeUP
+            ${{ matrix.image }}.labels.org.opencontainers.image.description=${{ matrix.description }}
+            ${{ matrix.image }}.labels.io.codeup.kasm.sources=${{ steps.prepare.outputs.sources }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.version=${{ matrix.version }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.created=${{ steps.prepare.outputs.created }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.revision=${{ matrix.revision || github.sha }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.base.name=${{ matrix.base }}
+            ${{ matrix.image }}.labels.org.opencontainers.image.base.digest=${{ steps.prepare.outputs.digest }}
+            ${{ matrix.image }}.labels.io.codeup.kasm.channel=${{ matrix.tag }}
+            ${{ matrix.image }}.labels.io.codeup.kasm.apt-snapshot=${{ steps.prepare.outputs.snapshot }}
+            ${{ matrix.image }}.labels.io.codeup.kasm.recipe=${{ matrix.recipe }}
+            ${{ matrix.image }}.cache-from=type=gha,scope=${{ env.RECORD }}
+            ${{ matrix.image }}.cache-to=type=gha,scope=${{ env.RECORD }},mode=max
       - name: Verify the native image
         id: verify
         env:
           ARCH: ${{ matrix.arch }}
           IMAGE: ${{ steps.prepare.outputs.image }}
-          DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)[matrix.target]['containerimage.digest'] }}
+          DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)[matrix.image]['containerimage.digest'] }}
         run: |
           if [[ "$PUBLISH" == true ]]; then
             [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -101,20 +92,18 @@ jobs:
           [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" == "linux/$ARCH" ]]
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Test the image and desktop startup
-        if: matrix.target != 'standalone'
         env:
+          NAME: ${{ matrix.image }}
           IMAGE: ${{ steps.verify.outputs.image }}
-          CORE: ${{ matrix.core }}
-          WORKSPACE: ${{ matrix.workspace }}
-          VARIANT: ${{ matrix.variant }}
+          LEGACY: ${{ matrix.legacy }}
         run: |
-          if [[ -n "$WORKSPACE" ]]; then
-            "images/workspaces/$WORKSPACE/test.sh" "$CORE" "$VARIANT" "$IMAGE"
-            images/test-features.sh "$WORKSPACE" "$CORE" "$VARIANT" "$IMAGE"
+          if [[ -n "$LEGACY" ]]; then
+            # The tests of releases from before images/<name>/. See .github/scripts/legacy_images.py.
+            "images/core/$LEGACY/test.sh" "$IMAGE"
+            images/common/smoke-test.sh "$IMAGE"
           else
-            "images/core/$CORE/test.sh" "$IMAGE"
+            common/test.sh "$NAME" "$IMAGE"
           fi
-          images/common/smoke-test.sh "$IMAGE"
       - name: Measure the tested image
         env:
           IMAGE: ${{ steps.verify.outputs.image }}

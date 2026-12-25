@@ -1,4 +1,0 @@
-# title: Ubuntu Noble Desktop (Docker)
-# description: Ubuntu Noble XFCE desktop with Oh My Zsh and rootless Docker, Compose and Buildx.
-oh-my-zsh
-docker

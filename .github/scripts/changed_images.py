@@ -1,17 +1,17 @@
 import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "images"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
 import legacy_images
-import resolve_features
+from resolve_features import FOLDER, IMAGES, load_images, on_demand_features, resolve_features
 
 
-INPUTS = ("images/", "features/")
+INPUTS = ("common/", "images/", "features/")
+VERSIONS = "common/versions.json"
 
 
 def git(*args):
@@ -45,92 +45,21 @@ def can_promote(images, built, tip):
     return newer is not None and (not newer if images is None else newer.isdisjoint(images))
 
 
-def feature_layout(root):
-    """Pick the reader for a checkout. Released stable recipes can predate features/."""
-    old = (root / legacy_images.FOLDER).is_dir() and not (root / resolve_features.FOLDER).is_dir()
-    return legacy_images if old else resolve_features
-
-
 def discover_images(root=Path(".")):
     """Describe build inputs once for selection, releases and Docker Hub overviews."""
-    targets = {}
-    layout = feature_layout(root)
-    images = root / "images"
-    # Every image carries the installers that a session can run. Older releases have none.
-    shared = ["images/docker-bake.hcl", "images/.dockerignore", "images/common/",
-              *(f"{resolve_features.FOLDER}/{feature}/" for feature in resolve_features.on_demand_features(root))]
-
-    def add(name, target, inputs, features=None, **args):
-        for part in (name, *args.values()):
-            if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", part):
-                raise ValueError(f"Invalid image name: {part!r}")
-        if name in targets:
-            raise ValueError(f"Duplicate image name: {name!r}")
-        row = {"image": name, "target": target, **args}
-        if features:
-            row["features"] = features
-        targets[name] = (row, inputs)
-
-    for dockerfile in images.glob("*/Dockerfile"):
-        if dockerfile.is_file() and dockerfile.resolve() == dockerfile.absolute():
-            folder = dockerfile.parent
-            add(folder.name, "standalone", [f"images/{folder.name}/", "images/docker-bake.hcl"])
-
-    cores = {}
-    for dockerfile in (images / "core").glob("*/Dockerfile"):
-        if not dockerfile.is_file() or dockerfile.resolve() != dockerfile.absolute():
-            continue
-        folder = dockerfile.parent
-        cores[folder.name] = [*shared, f"images/core/{folder.name}/"]
-        features = []
-        # Releases from before the core had features keep the inputs that their recipe label was made from.
-        if resolve_features.core_manifest(root, folder.name).exists():
-            features, _ = resolve_features.resolve_features(root, "core", folder.name)
-            cores[folder.name] += ["images/resolve_features.py", "images/test-features.sh",
-                                   *(f"{resolve_features.FOLDER}/{feature}/" for feature in features)]
-        add(f"core-{folder.name}", "core", cores[folder.name], features, core=folder.name)
-
-    for manifest in (images / "workspaces").glob("*/variants/*/*.txt"):
-        core, workspace = manifest.parents[0], manifest.parents[2]
-        variant = manifest.stem
-        if core.name not in cores:
-            raise ValueError(f"Missing core for {manifest}")
-        dockerfile = workspace / "Dockerfile"
-        if not dockerfile.is_file() or dockerfile.is_symlink():
-            raise ValueError(f"Missing or invalid {dockerfile}")
-        common, extra = layout.resolve_features(root, workspace.name, core.name, variant)
-        inputs = [*cores[core.name], f"images/workspaces/{workspace.name}/", str(manifest.relative_to(root)),
-                  "images/resolve_features.py", "images/test-features.sh",
-                  *(f"{layout.FOLDER}/{feature}/" for feature in common + extra)]
-        name = f"{core.name}-{workspace.name}-{variant}"
-        add(name, "workspace", inputs, common + extra, core=core.name, workspace=workspace.name, variant=variant)
-
-    return [targets[name] for name in sorted(targets)]
-
-
-def recipe_file(row):
-    root = Path("images")
-    if row["target"] == "workspace":
-        return root / "workspaces" / row["workspace"] / "variants" / row["core"] / (row["variant"] + ".txt")
-    if row["target"] == "core":
-        return root / "core" / row["core"] / "Dockerfile"
-    return root / row["image"] / "Dockerfile"
-
-
-def image_metadata(row):
-    if row["target"] == "core":
-        title = row["core"].replace("-", " ").title() + " Core"
-    elif row["target"] == "workspace":
-        title = f"{row['core']} {row['workspace']} ({row['variant']})".replace("-", " ").title()
-    else:
-        title = row["image"].replace("-", " ").title()
-    fields = {}
-    for line in recipe_file(row).read_text().splitlines():
-        match = re.fullmatch(r"# (title|description): (.+)", line)
-        if match:
-            fields[match[1]] = match[2].strip()
-    title = fields.get("title", title)
-    return title, fields.get("description", f"{title} for Kasm Workspaces.")
+    if (root / legacy_images.FOLDER).is_dir():
+        return legacy_images.discover_images(root)
+    # Every image carries the installers that a session can run.
+    shared = ["common/", *(f"{FOLDER}/{feature}/" for feature in on_demand_features(root))]
+    images = load_images(root)
+    rows = []
+    for name, image in images.items():
+        inherited, added = resolve_features(root, name)
+        folders = [name, image["from"]] if image["from"] in images else [name]
+        inputs = [*shared, *(f"{IMAGES}/{folder}/" for folder in folders),
+                  *(f"{FOLDER}/{feature}/" for feature in inherited + added)]
+        rows.append(({"image": name, **{key: image[key] for key in ("title", "description", "from")}, "features": added}, inputs))
+    return rows
 
 
 def select_images(paths=None, *, revision="HEAD", root=Path(".")):
@@ -144,18 +73,13 @@ def select_images(paths=None, *, revision="HEAD", root=Path(".")):
     selected = []
     for row, inputs in discover_images(root):
         prefixes = tuple(path for path in inputs if path.endswith("/"))
-        ignored = set()
-        if row["target"] != "standalone":
-            # Neither file reaches an image. form.json only describes the launch form. See features/README.md.
-            ignored = {prefix + name for prefix in prefixes for name in ("README.md", "form.json")}
-        # A workspace shares all its assets except the other variant manifests.
-        variants = f"images/workspaces/{row['workspace']}/variants/" if "workspace" in row else None
-        matches = [path for path in changed - ignored if path in inputs or (
-            path.startswith(prefixes) and not (variants and path.startswith(variants)))]
+        # These do not reach an image. form.json only describes the launch form. See features/README.md.
+        ignored = {VERSIONS, *(prefix + name for prefix in prefixes for name in ("README.md", "form.json"))}
+        matches = [path for path in changed - ignored if path in inputs or path.startswith(prefixes)]
         if paths is None:
             records = b"\0".join(tree[path] for path in sorted(matches))
             row["recipe"] = hashlib.sha256(records).hexdigest()
-        if paths is None or matches or (row["target"] != "standalone" and "images/versions.json" in changed):
+        if paths is None or matches or VERSIONS in changed:
             selected.append(row)
     return selected
 

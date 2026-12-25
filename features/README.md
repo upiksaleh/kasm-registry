@@ -1,9 +1,9 @@
 # Features
 
 A feature adds one thing to a desktop image, such as a shell, a command-line tool or a choice
-in the launch form. Everything about it lives in `features/<name>/`. An image is a list of feature names:
-[`features.txt`](../images/core/ubuntu-noble/features.txt) for the core and one file for each
-[desktop variant](../images/workspaces/desktop/README.md#add-a-variant), which inherits the core's features.
+in the launch form. Everything about it lives in `features/<name>/`. Each image names its features in
+[`features.txt`](../images/kasm-core-ubuntu-noble/features.txt). An [image built on another one](../docs/images.md#add-an-image)
+of this repository also has the features of that image.
 A session can also [add some features](#let-users-pick-a-feature) that its image does not have.
 
 | Feature | Category | Adds |
@@ -22,9 +22,9 @@ A session can also [add some features](#let-users-pick-a-feature) that its image
 | [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |
 | [`docker`](docker/) | container | [Docker, Compose and Buildx](docker/README.md) without root. Needs more container permissions |
 
-Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
-every `tool` and `network` feature for a session. `fish` is ready for new variants. The Linux username and the shell choice belong to
-[the images themselves](../images/common/settings.json), because every session needs them.
+Every image has `git`, `dotfiles` and `sudo` from the core. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
+every `tool` and `network` feature for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
+[the images themselves](../common/settings.json), because every session needs them.
 
 ## Files
 
@@ -107,7 +107,7 @@ builds install the commit in `version`. Stable releases keep the version they we
    install -m 0755 kubectl /usr/local/bin/kubectl
    ```
 
-3. Add `test.sh`. Its [helpers](../images/common/tests/helpers.sh) start new containers without network
+3. Add `test.sh`. Its [helpers](../common/tests/helpers.sh) start new containers without network
    access. `profile` runs commands as the desktop user, `form` does the same with launch form answers,
    and `refuses` checks that a wrong workspace setting stops the session. `$image` holds the image name.
 
@@ -118,7 +118,7 @@ builds install the commit in `version`. Stable releases keep the version they we
    CHECK
    ```
 
-4. Add the name to a [variant](../docs/images.md#add-a-variant) or to the core's `features.txt`, then
+4. Add the name to the `features.txt` of an [image](../docs/images.md#add-an-image), then
    [build and test](../docs/images.md#build-and-test) that image.
 
 To update a tool, change `version` and `sha256` in its `feature.json`.
@@ -148,7 +148,7 @@ Every image gets the `install.sh` and two variables, named after the feature.
 
 Administrators set both on the **New** page. The label and help in the form come from `name` and `description`.
 
-[`install-features.sh`](../images/common/install-features.sh) runs the same `install.sh` as root once the desktop is
+[`install-features.sh`](../common/install-features.sh) runs the same `install.sh` as root once the desktop is
 open. Picks install side by side and stop after 5 minutes. The `session.sh` scripts wait for them, so `dotfiles` can use
 the tools. A notification says what is ready and what failed. The logs are in `/var/lib/codeup-features`.
 
@@ -217,7 +217,7 @@ The form, the **New** page and the checks in the image follow. Test the image as
 
 ### Rules in feature.json
 
-[`settings.py`](../images/common/settings.py) applies these rules at startup, to the workspace and to the form.
+[`settings.py`](../common/settings.py) applies these rules at startup, to the workspace and to the form.
 
 | Field | Purpose |
 | --- | --- |

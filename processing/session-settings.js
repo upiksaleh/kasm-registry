@@ -24,7 +24,7 @@ function pickFields({ on_demand, installed }, features, friendlyName) {
 const permissions = ['cap_add', 'devices', 'security_opt']
 
 function sessionConfig(image, features, container, friendlyName) {
-  const [, name] = /^(?:docker\.io\/)?codeupid\/kasm-([a-z0-9._-]+)/.exec(image || '') || []
+  const [, name] = /^(?:docker\.io\/)?codeupid\/([a-z0-9._-]+)/.exec(image || '') || []
   if (!Object.hasOwn(images, name)) return null
   const { form, switches } = images[name]
   const launch_form = [...form, ...pickFields(images[name], features, friendlyName)]

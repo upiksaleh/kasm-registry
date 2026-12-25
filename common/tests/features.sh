@@ -1,15 +1,11 @@
 #!/bin/bash
-# Run the test.sh of each feature that an image adds. Use "core" as the workspace of a core image.
+# Run the test.sh of each feature that an image adds. Usage: features.sh <name> <image>
 set -euo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd)
-workspace=${1:?Pass the workspace, or core}
-core=${2:?Pass the core}
-variant=${3-}
-name=$core-$workspace-$variant
-[[ $workspace != core ]] || name=core-$core
-image=${4:-codeupid/kasm-$name:local}
-features=$(python3 -B "$root/images/resolve_features.py" "$workspace" "$core" ${variant:+"$variant"})
-source "$root/images/common/tests/helpers.sh"
+root=$(cd "$(dirname "$0")/../.." && pwd)
+name=${1:?Pass the name of the image}
+image=${2:?Pass the image to test}
+features=$(python3 -B "$root/common/resolve_features.py" "$name")
+source "$root/common/tests/helpers.sh"
 
 while read -r feature; do
     [[ -n $feature ]] || continue
@@ -19,9 +15,9 @@ while read -r feature; do
     (source "$folder/test.sh") </dev/null
 done <<< "$features"
 
-# Install the features that sessions can add, then run the same checks. This needs the network. The desktops of
-# a core run the same installers, so test them once.
-[[ $workspace == core ]] || exit 0
+# Install the features that sessions can add, then run the same checks. This needs the network. The images built
+# on ours run the same installers, so test them once.
+grep -q '"from": "kasmweb/' "$root/images/$name/image.json" || exit 0
 session_profile() {
     docker run --rm -i --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init -e "$pick=true" "$@" "$image" \
         /dockerstartup/kasm_default_profile.sh bash -euc '

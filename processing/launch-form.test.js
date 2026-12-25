@@ -14,7 +14,7 @@ const docker = 'codeupid/kasm-ubuntu-noble-desktop-docker:develop'
 
 test('Kasm writes the answers where the image reads them', () => {
   const { file_mapping } = addSessionSettings(example(omz)).launch_config
-  const entrypoint = fs.readFileSync(path.join(root, 'images/common/entrypoint.sh'), 'utf8')
+  const entrypoint = fs.readFileSync(path.join(root, 'common/entrypoint.sh'), 'utf8')
   assert.ok(entrypoint.includes(`\nlaunch_form=${file_mapping.destination}\n`))
   assert.deepEqual([file_mapping.is_readable, file_mapping.is_writeable, file_mapping.is_executable], [true, false, false])
 })
@@ -119,7 +119,7 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
 
 test('every codeupid catalog image has a recipe', () => {
   const images = definitions.flatMap(({ compatibility }) => compatibility.map(({ image }) => image.split(':')[0]))
-    .filter(image => image.startsWith('codeupid/')).map(image => image.replace('codeupid/kasm-', ''))
+    .filter(image => image.startsWith('codeupid/')).map(image => image.replace('codeupid/', ''))
   assert.ok(images.length)
   assert.deepEqual(images.filter(image => !Object.hasOwn(pageSettings, image)), [])
 })

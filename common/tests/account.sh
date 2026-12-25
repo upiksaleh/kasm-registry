@@ -1,17 +1,16 @@
 #!/bin/bash
+# Check the account setup, the launch form and the session scripts. Usage: account.sh <image>
 set -euo pipefail
-image=${1:-codeupid/kasm-core-ubuntu-noble:local}
+image=${1:?Pass the image to test}
 
-root=$(cd "$(dirname "$0")/../../.." && pwd)
-source "$root/images/common/tests/helpers.sh"
+root=$(cd "$(dirname "$0")/../.." && pwd)
+source "$root/common/tests/helpers.sh"
 
 profile <<'CHECK'
 [[ $(id -u):$(id -g) == 1000:1000 && $(whoami) == kasm-user ]]
 for path in /opt /opt/codeup-kasm /opt/codeup-kasm/bin /opt/codeup-kasm/bin/codeup-init; do
     [[ -x $path && ! -w $path && $(stat -c %u "$path") == 0 ]]
 done
-source /etc/os-release
-[[ $ID == ubuntu && $VERSION_CODENAME == noble ]]
 command -v xfce4-terminal
 grep -q 'exo-open --launch TerminalEmulator' "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
 [[ $SHELL == /bin/bash && -f $HOME/.bashrc ]]
@@ -137,7 +136,7 @@ grep -q 'Could not resolve host' /var/lib/codeup-features/kubectl.log
 [[ ! -e /usr/local/bin/kubectl ]]
 grep -q 'could not be downloaded' ~/.dotfiles.log
 CHECK
-docker run --rm --network none -v "$root/images/common/tests:/tests:ro" --entrypoint /bin/bash "$image" /tests/on-demand.sh
+docker run --rm --network none -v "$root/common/tests:/tests:ro" --entrypoint /bin/bash "$image" /tests/on-demand.sh
 
 # Reusing a container keeps the tools and retries what failed.
 docker run --rm --network none --entrypoint /bin/bash -e CODEUP_INSTALL_KUBECTL=true -e CODEUP_INSTALL_HELM=true "$image" -ec '
@@ -147,6 +146,4 @@ docker run --rm --network none --entrypoint /bin/bash -e CODEUP_INSTALL_KUBECTL=
     for run in 1 2 3; do /opt/codeup-kasm/bin/codeup-init /opt/codeup-kasm/bin/session.sh; done
     [[ $(wc -l < /var/kubectl) == 1 && $(wc -l < /var/helm) == 2 ]]'
 
-# Every feature of the core runs its own checks.
-"$root/images/test-features.sh" core ubuntu-noble "" "$image"
-echo "Ubuntu Noble core runtime checks passed."
+echo "$image account checks passed."

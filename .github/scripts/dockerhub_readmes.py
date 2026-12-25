@@ -6,16 +6,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from changed_images import batches, discover_images, git, image_metadata, recipe_file
+from changed_images import IMAGES, batches, discover_images, git
 
 
 def repositories():
     for row, _ in discover_images():
-        recipe = recipe_file(row)
-        folder = recipe.parents[2] if row["target"] == "workspace" else recipe.parent
+        folder = Path(IMAGES, row["image"])
         readme = folder / "README.md"
         if readme.exists() or readme.is_symlink():
-            yield "kasm-" + row["image"], row, recipe, readme
+            yield row["image"], row, folder / "image.json", readme
 
 
 def targets(before, after="HEAD"):
@@ -42,8 +41,8 @@ def validate(repository, row, path):
     content = path.read_bytes()
     if not content.decode("utf-8").strip() or len(content) > 25000:
         raise ValueError(f"Expected a nonempty README of at most 25000 bytes: {path}")
-    _, description = image_metadata(row)
-    if not description.strip() or len(description.encode("utf-8")) > 100:
+    description = row["description"]
+    if len(description.encode("utf-8")) > 100:
         raise ValueError(f"Invalid Docker Hub short description for {repository}")
     return {"readme": str(path), "description": description}
 

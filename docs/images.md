@@ -1,72 +1,86 @@
 # Building and publishing images
 
-Ubuntu Noble desktops inherit XFCE from the core and target Kasm 1.19 on Linux amd64 and arm64.
-See [account settings](../images/core/ubuntu-noble/README.md#configure-a-session) and
-[shell configuration](../images/workspaces/desktop/README.md#configure-kasm) for runtime options.
+Each folder in [`images/`](../images/) is one image. The folder has the name of the image on Docker Hub, `codeupid/<folder>`.
+All images target Kasm 1.19 on Linux amd64 and arm64.
 
-| Image | Docker Hub repository | Default shell |
+| Image | Built on | Default shell |
 | --- | --- | --- |
-| Core | `codeupid/kasm-core-ubuntu-noble` | Bash |
-| Desktop | `codeupid/kasm-ubuntu-noble-desktop-zsh` | Zsh |
-| Desktop with Oh My Zsh | `codeupid/kasm-ubuntu-noble-desktop-zsh-omz` | Zsh |
-| Desktop with Docker | `codeupid/kasm-ubuntu-noble-desktop-docker` | Zsh |
+| [`kasm-core-ubuntu-noble`](../images/kasm-core-ubuntu-noble/README.md) | `kasmweb/core-ubuntu-noble` | Bash |
+| [`kasm-ubuntu-noble-desktop-zsh`](../images/kasm-ubuntu-noble-desktop-zsh/README.md) | `kasm-core-ubuntu-noble` | Zsh |
+| [`kasm-ubuntu-noble-desktop-zsh-omz`](../images/kasm-ubuntu-noble-desktop-zsh-omz/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
+| [`kasm-ubuntu-noble-desktop-docker`](../images/kasm-ubuntu-noble-desktop-docker/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
+
+## Files of an image
+
+| File | Required | Purpose |
+| --- | --- | --- |
+| `image.json` | Yes | Title, description, base and update schedule |
+| `features.txt` | Yes | One [feature](../features/README.md) per line. Blank lines and `#` comments are allowed |
+| `README.md` | No | Overview on [Docker Hub](#docker-hub-descriptions) |
+| `test.sh` | No | Extra checks for the programs of this image. It gets the image as `$1` |
+
+This is [`kasm-core-ubuntu-noble/image.json`](../images/kasm-core-ubuntu-noble/image.json).
+
+```json
+{
+  "title": "Ubuntu Noble Core",
+  "description": "Ubuntu Noble XFCE desktop and base image with Bash and configurable user settings.",
+  "from": "kasmweb/core-ubuntu-noble",
+  "update": "kasm"
+}
+```
+
+| Field | Purpose |
+| --- | --- |
+| `title`, `description` | Image labels. The description is also the short description on Docker Hub, with at most 100 bytes |
+| `from` | An image from Kasm without a tag, or the folder name of an image here that is built directly on Kasm's |
+| `update` | `kasm` follows Kasm's [release channels](#release-channels). Leave it out for an image built on another one here, because it is updated together with that image |
+
+The build uses the shared [`Dockerfile`](../common/Dockerfile). It adds the account setup and startup scripts, installs the
+features and changes nothing else in the base.
+
+## Add an image
+
+1. Create `images/<name>/` with `image.json` and `features.txt`. This image adds Fish to the core.
+
+   ```json
+   {
+     "title": "Ubuntu Noble with Fish",
+     "description": "Ubuntu Noble XFCE desktop with Fish.",
+     "from": "kasm-core-ubuntu-noble"
+   }
+   ```
+
+   `features.txt` contains `fish`. The features of the core are included. Check the result without Docker.
+
+   ```sh
+   python3 -B common/resolve_features.py <name>
+   ```
+
+2. [Build and test](#build-and-test) it.
+3. Create a public repository `codeupid/<name>` on Docker Hub.
+4. To offer it in the registry, copy the closest `workspaces/ubuntu-noble-*` folder and change its name, description,
+   `image_src`, image and size. The [session form](registry.md#session-settings) follows from the feature list.
+
+CI finds the folder by itself. See [adding a feature](../features/README.md#add-a-feature) to install something new.
 
 ## Build and test
 
-Run these commands from the repository root with Docker Buildx, Python 3.9+
-and OpenSSL. [Bake](../images/docker-bake.hcl) builds from the local checkout
-and tags each image `:local` for the Docker host's architecture.
+Run these commands from the repository root with Docker Buildx, Python 3.9+ and OpenSSL.
+[`bake.py`](../common/bake.py) describes the builds of the local checkout and tags each image `:local` for the Docker
+host's architecture. Bake builds the parent first if it is one of ours.
 
 ```sh
-docker buildx bake -f images/docker-bake.hcl --load core
-./images/core/ubuntu-noble/test.sh
-./images/common/smoke-test.sh codeupid/kasm-core-ubuntu-noble:local
-
-for variant in zsh zsh-omz docker; do
-  VARIANT="$variant" docker buildx bake -f images/docker-bake.hcl --load workspace
-  ./images/workspaces/desktop/test.sh ubuntu-noble "$variant"
-  ./images/test-features.sh desktop ubuntu-noble "$variant"
-  ./images/common/smoke-test.sh "codeupid/kasm-ubuntu-noble-desktop-$variant:local"
-done
+python3 -B common/bake.py | docker buildx bake -f - --load kasm-ubuntu-noble-desktop-zsh
+./common/test.sh kasm-ubuntu-noble-desktop-zsh
 ```
 
-The [smoke test](../images/common/smoke-test.sh) verifies the desktop user's
-identity and capabilities, XFCE startup and authenticated KasmVNC access.
-It uses a random password, publishes no host ports and removes its container.
+[`common/test.sh`](../common/test.sh) checks the account setup, every feature and the desktop. The
+[desktop test](../common/tests/desktop.sh) verifies the user's identity and capabilities, XFCE startup and authenticated
+KasmVNC access. It uses a random password, publishes no host ports and removes its container.
 
-| Bake variable | Default | Purpose |
-| --- | --- | --- |
-| `CORE` | `ubuntu-noble` | Name under [`images/core/`](../images/core/) |
-| `WORKSPACE` | `desktop` | Name under [`images/workspaces/`](../images/workspaces/) |
-| `VARIANT` | `zsh` | Variant name, such as `zsh-omz` |
-| `KASM_TAG` | `1.19.0` for Noble | Upstream tag, such as `1.19.0-rolling-daily` |
-| `CORE_IMAGE` | `target:core` | Local or published parent for a workspace |
-
-To pin a published parent, set
-`CORE_IMAGE=docker-image://docker.io/codeupid/kasm-core-ubuntu-noble@sha256:<digest>`.
-
-## Add a variant
-
-Create `images/workspaces/<workspace>/variants/<core>/<variant>.txt` with one
-[feature](../features/README.md) per line. A `fish.txt` containing `fish` installs and
-tests Fish. Shared features belong in the workspace's `features.txt`.
-
-The [Oh My Zsh variant](../images/workspaces/desktop/variants/ubuntu-noble/zsh-omz.txt)
-lists only `oh-my-zsh`. Its [`feature.json`](../features/oh-my-zsh/feature.json)
-depends on `zsh`, so Zsh is installed first. Check the order without Docker.
-
-```sh
-python3 images/resolve_features.py desktop ubuntu-noble zsh-omz
-```
-
-See [adding a feature](../features/README.md#add-a-feature) for install scripts,
-versions, session settings and tests. CI discovers variants automatically.
-Features for every desktop of a core belong in the core's
-[`features.txt`](../images/core/ubuntu-noble/features.txt).
-Create `codeupid/kasm-<core>-<workspace>-<variant>` on Docker Hub before publishing.
-To list the variant in the registry, copy the closest `workspaces/ubuntu-noble-*` folder and
-change its name, description, `image_src`, image and size. The [session form](registry.md#session-settings)
-follows from the variant's feature list.
+Set `KASM_TAG=1.19.0-rolling-daily` for another tag of Kasm's images. To build on a published image, pass
+`--base docker-image://docker.io/codeupid/kasm-core-ubuntu-noble@sha256:<digest>` to `bake.py`.
 
 ## Docker Hub access
 
@@ -95,28 +109,22 @@ changed by a push. New branches use the fork point from the default branch.
 
 | Changed input | Affected builds |
 | --- | --- |
-| Core or its tests | That core and its variants |
-| Shared startup or smoke tests | All cores and their variants |
-| Workspace files outside `variants/` | Every variant of that workspace |
-| Variant manifest | That variant |
-| Feature under [`features/`](../features/) | All direct and indirect users. An unused feature selects none |
-| Feature with `on_demand` | All cores and their variants. The next nightly check applies its removal |
-| `form.json` | None. It only changes the site |
-| Feature resolver or test runner | All cores and their variants |
-| Standalone image directory | That standalone image |
-| Bake file or `images/versions.json` | All images |
+| Folder of an image | That image and the ones built on it |
+| Feature under [`features/`](../features/) | All images that have it. An unused feature selects none |
+| Feature with `on_demand` | All images. The next nightly check applies its removal |
+| `common/` | All images |
+| `form.json`, `README.md` | None. They do not reach an image |
 
-The [selector](../.github/scripts/changed_images.py) excludes top-level README and `form.json`
-files in core, workspace, common and feature directories. Nested assets count
-as build inputs. Standalone images use `images/<name>/Dockerfile`.
+The [selector](../.github/scripts/changed_images.py) skips `README.md` and `form.json` only directly in `common/`, an image folder
+or a feature folder. Files further down count as build inputs.
 
 At **03:15 Asia/Makassar** daily, the [planner](../.github/scripts/release_images.py)
 checks the source, version, recipe and parent digest separately for each platform.
-An ARM64 parent change rebuilds only the ARM64 core and its descendants. Missing
+An ARM64 parent change rebuilds only the ARM64 image and the ones built on it. Missing
 platforms are built independently. Package updates alone do not trigger builds.
 Development and daily builds resolve each selected GitHub archive once per run.
 Stable and local builds use
-[checked-in versions](../images/workspaces/desktop/README.md#oh-my-zsh-builds).
+[checked-in versions](../images/kasm-ubuntu-noble-desktop-zsh-omz/README.md#oh-my-zsh-version).
 
 ## Multi-platform publishing
 
@@ -124,7 +132,7 @@ Stable and local builds use
    on `ubuntu-24.04` and arm64 on `ubuntu-24.04-arm`, with separate caches.
 2. On the default branch, Buildx uploads each manifest **by digest** without
    assigning a tag. The runner pulls that digest for runtime and smoke tests.
-   Each workspace uses its tested core for the same architecture. Other branches
+   An image built on another one uses the tested parent of the same architecture. Other branches
    build and test locally on the runner.
 3. After testing, each runner records the digest and [uncompressed size](registry.md#image-sizes).
    CI verifies all platforms and publishes one OCI index per tag. Each platform
@@ -144,7 +152,7 @@ Check the platforms on a published tag with
 | `1.19.0-rolling-weekly` | Sunday's promotion of the complete tested daily set |
 | `latest` | Weekly digest for the default Kasm version |
 | `1.19.0-previous` | The preceding weekly digest for each changed repository |
-| `1.19.0` | Independent stable build from `kasmweb/core-ubuntu-noble:1.19.0` |
+| `1.19.0` | Independent stable build from Kasm's `1.19.0` |
 
 Weekly promotion reuses the tested daily index. The `previous` tag tracks weekly
 rollbacks only. Pin a digest from the job summary for a fixed deployment.
@@ -157,7 +165,7 @@ checks, CI reads each released Git revision from its image labels. It rebuilds
 only missing platforms or those whose parent changed, using the same recipes,
 tests and feature pins. A change to the official ARM64 parent leaves AMD64 intact.
 
-Use `release` to publish changed recipes or add new variants to an existing
+Use `release` to publish changed recipes or add new images to an existing
 version. Review the changes first. Both automatic and manual builds must pass
 the same tests before the tag moves. A legacy tag promoted from weekly needs
 one manual `release` to switch to the official parent.
@@ -167,7 +175,7 @@ Stable desktops use the recipe commit's UTC timestamp for the
 revisions and checksums from each feature's `feature.json`. If an old revision
 or dependency is unavailable, the build fails. Use weekly for regular updates.
 
-Releases made before features moved to `features/` keep their old folder structure
+Releases made before every image had its own folder keep their old folder structure
 until the next `release`. The [legacy reader](../.github/scripts/legacy_images.py) handles them.
 
 ### Manual runs
@@ -180,22 +188,20 @@ Choose **Actions → Build Kasm images → Run workflow** on the default branch.
 | `daily` | Check daily builds for one supported version or all versions |
 | `weekly` | Check daily builds and promote the verified set. Use for the first publication |
 | `release` | Approve current recipes for one exact stable version, such as `1.19.0` |
-| `rebuild` | Force a development build. Specify an image such as `ubuntu-noble-desktop-zsh` or leave blank for all. Rebuilding a core includes its variants |
+| `rebuild` | Force a development build. Specify an image such as `kasm-core-ubuntu-noble` or leave blank for all. Images built on it are included |
 
 CI refreshes [GitHub Pages](registry.md#github-pages) when a channel, platform
 or measured size changes. A digest change alone keeps the existing catalog.
 For a self-hosted registry, rerun `./build.sh` after catalog changes. To support
 a new Kasm release, test the upstream tags and runtime before updating
-[`images/versions.json`](../images/versions.json), the core's default tag and catalog entries.
+[`common/versions.json`](../common/versions.json) and the catalog entries.
 
 ## Docker Hub descriptions
 
 [Sync Docker Hub READMEs](../.github/workflows/sync-dockerhub-readmes.yml)
-publishes the README next to each core or standalone Dockerfile. A workspace
-README covers all its variants. Recipes without a README skip sync.
+publishes the `README.md` of each image and the `description` of its `image.json`. Images without a README skip sync.
 
-Pushes to the default branch update affected repositories. A manifest edit
-selects its own variant. A shared README edit selects every variant that uses it.
+Pushes to the default branch update the repositories whose files changed.
 Changing the sync workflow or running it manually refreshes all overviews.
 This overwrites edits made directly on Docker Hub.
 
@@ -203,15 +209,12 @@ When there are updates, missing credentials or insufficient permissions fail
 the workflow on both push and manual runs. A rejected override fails the sync
 without retrying with the publishing token.
 
-Override the generated title and description with `# title:` and `# description:`
-in a variant manifest. For core and standalone images, put these comments in
-the Dockerfile. The repository limits overviews to 25,000 bytes and short
-descriptions to 100 bytes.
+The repository limits overviews to 25,000 bytes and short descriptions to 100 bytes.
 
 ## Test the workflows locally
 
 These checks need no registry credentials. They read earlier releases from the Git history,
-so use a full clone and commit changes to `images/` and `features/` first.
+so use a full clone and commit changes to `common/`, `images/` and `features/` first.
 
 ```sh
 python3 -B .github/scripts/test_changed_images.py

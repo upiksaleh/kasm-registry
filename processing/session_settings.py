@@ -8,10 +8,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "images"), str(ROOT / ".github/scripts")]
-from changed_images import discover_images
-from resolve_features import (BASE, FOLDER, check_settings, load_feature, merge_settings, on_demand_features, on_demand_setting,
-                              read_json, resolve_features, session_features)
+sys.path.insert(0, str(ROOT / "common"))
+from resolve_features import (BASE, FOLDER, check_settings, load_feature, load_images, merge_settings, on_demand_features,
+                              on_demand_setting, read_json, resolve_features, session_features)
 
 # Kasm's launch form fields and their empty values.
 FIELD = {"label": None, "value": None, "input_type": "text", "required": False, "allow_saving": True,
@@ -122,12 +121,9 @@ def image_settings(root, features):
 
 def all_settings(root):
     result = {}
-    for row, _ in discover_images(root):
-        if row["target"] == "standalone":
-            continue
-        inherited, _ = resolve_features(root, "core", row["core"])
-        added = row.get("features", []) if row["target"] == "workspace" else []
-        result[row["image"]] = image_settings(root, session_features(root, inherited + added))
+    for name in load_images(root):
+        inherited, added = resolve_features(root, name)
+        result[name] = image_settings(root, session_features(root, inherited + added))
     # Features without an image never reach a catalog, so check them here.
     for path in sorted((root / FOLDER).glob("*/feature.json")):
         load_form(path.parent, load_feature(root, path.parent.name)["settings"])

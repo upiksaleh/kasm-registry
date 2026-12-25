@@ -5,10 +5,10 @@ on:
     branches-ignore:
       - gh-pages
     paths:
+      - 'common/**'
+      - '!common/form.json'
       - 'images/**'
-      - '!images/core/*/README.md'
-      - '!images/workspaces/*/README.md'
-      - '!images/common/form.json'
+      - '!images/*/README.md'
       - 'features/**'
       - '!features/README.md'
       - '!features/*/README.md'
@@ -38,7 +38,7 @@ on:
 permissions:
   contents: read
 
-# Keep the core, its children and channel promotion in one serialized run.
+# Keep all images and channel promotion in one serialized run.
 concurrency:
   group: docker-images-${{ github.ref }}
   queue: max
@@ -52,7 +52,7 @@ jobs:
     if: ${{ !github.event.deleted && (github.event_name == 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     outputs:
-      cores: ${{ steps.detect.outputs.cores }}
+      bases: ${{ steps.detect.outputs.bases }}
       children: ${{ steps.detect.outputs.children }}
       targets: ${{ steps.detect.outputs.targets }}
       promote: ${{ steps.detect.outputs.promote }}
@@ -81,28 +81,29 @@ jobs:
           IMAGE_NAME: ${{ inputs.image }}
         run: python3 -B .github/scripts/release_images.py plan
 
-  core:
+  # The images built on Kasm's come first, then the ones built on those.
+  base:
     needs: plan
-    if: needs.plan.outputs.cores != '[]'
-    name: Core ${{ matrix.batch }}
+    if: needs.plan.outputs.bases != '[]'
+    name: Base ${{ matrix.batch }}
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.cores) }}
+        include: ${{ fromJSON(needs.plan.outputs.bases) }}
     uses: ./.github/workflows/build-image-batch.yml
     with:
       images: ${{ matrix.entries }}
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  workspace:
-    needs: [plan, core]
+  child:
+    needs: [plan, base]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
-      (needs.core.result == 'success' || needs.core.result == 'skipped') &&
+      (needs.base.result == 'success' || needs.base.result == 'skipped') &&
       needs.plan.outputs.children != '[]'
-    name: Workspace ${{ matrix.batch }}
+    name: Child ${{ matrix.batch }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -115,13 +116,13 @@ jobs:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   publish:
-    needs: [plan, core, workspace]
+    needs: [plan, base, child]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (needs.plan.outputs.promote != '' || needs.plan.outputs.targets != '{}') &&
-      (needs.core.result == 'success' || needs.core.result == 'skipped') &&
-      (needs.workspace.result == 'success' || needs.workspace.result == 'skipped')
+      (needs.base.result == 'success' || needs.base.result == 'skipped') &&
+      (needs.child.result == 'success' || needs.child.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       catalog: ${{ steps.publish.outputs.catalog }}

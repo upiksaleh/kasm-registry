@@ -56,7 +56,7 @@ description. See [frontend development](../site/README.md) for live reload.
    named by `image_src` beside `workspace.json`.
 
 The [Zsh desktop](../workspaces/ubuntu-noble-desktop-zsh/workspace.json) shares
-its Ubuntu icon with the other desktop variants.
+its Ubuntu icon with the other desktops.
 
 ```json
 {
@@ -77,11 +77,11 @@ hash. Everything in `public/` is downloadable. Keep credentials out of metadata 
 Open a CodeUP image on the site's **New** page to set its `CODEUP_*` defaults. The
 page writes them to `run_config.environment` in the downloaded `workspace.json` and
 keeps other `run_config` values. It offers only the settings of the features in the image,
-and sets `"user": "root"` because [the account setup needs it](../images/core/ubuntu-noble/README.md#configure-a-session).
+and sets `"user": "root"` because [the account setup needs it](../images/kasm-core-ubuntu-noble/README.md#configure-a-session).
 Values in a published catalog are public.
 
 The Ubuntu entries also carry a `launch_config` with the
-[form users see](../images/core/ubuntu-noble/README.md#launch-form) when they start a
+[form users see](../images/kasm-core-ubuntu-noble/README.md#launch-form) when they start a
 session. Their `workspace.json` sets `"codeup_settings": true`, and the generator replaces
 it with the `run_config` and `launch_config` of the image. It builds them from the
 [features](../features/README.md) in the image's recipe, so both always match.
@@ -127,7 +127,7 @@ edit **Docker Image** to change the tag. Refreshing the registry preserves exist
 
 For each Kasm version, set [`available_tags`](https://docs.kasm.com/docs/1.19.0/how-to/workspaces-sessions/container-workspace/workspace-registry#schema)
 in `workspace.json`. The registry defaults to weekly. Stable, weekly and daily
-use versioned tags. Only the [default Kasm version](../images/versions.json)
+use versioned tags. Only the [default Kasm version](../common/versions.json)
 offers `develop`. The `latest` and `-previous` aliases stay on Docker Hub.
 
 The [channel filter](../processing/channels.js) checks Docker Hub at build time.
@@ -184,7 +184,7 @@ python3 check.py https://registry.example.org/
 The [workflow](../.github/workflows/build-and-deploy.yml) sets the Pages URL,
 builds each schema and redirects the root to the default schema. Other branches
 run a local build check. It ignores `gh-pages` and image-only changes, except
-[`images/versions.json`](../images/versions.json).
+[`common/versions.json`](../common/versions.json).
 
 **Use `./build.sh` locally.** The [multi-branch script](../build_all_branches.sh)
 runs `git checkout --force` and can discard local edits. Run it only in a disposable checkout.

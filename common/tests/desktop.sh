@@ -1,4 +1,5 @@
 #!/bin/bash
+# Start the complete desktop and check it from inside the container. Usage: desktop.sh <image>
 set -euo pipefail
 image=${1:?Pass the image to test}
 VNC_PW=$(openssl rand -hex 16)

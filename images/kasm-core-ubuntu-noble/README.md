@@ -1,8 +1,7 @@
 # Ubuntu Noble Core
 
 `codeupid/kasm-core-ubuntu-noble` provides an XFCE desktop for Kasm Workspaces
-1.19. Run it with Bash or extend it to build a
-[Desktop workspace](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/workspaces/desktop).
+1.19. Run it with Bash, or [build another image on it](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/images.md#add-an-image).
 In the registry, this Bash desktop appears as **Ubuntu Noble (Minimal)**.
 It inherits Git, Bash, sudo and XFCE Terminal from `kasmweb/core-ubuntu-noble`.
 Local builds default to Kasm 1.19.0. CI pins each rolling parent by digest.
@@ -38,7 +37,7 @@ Start a new session after changing the settings.
   "user": "root",
   "environment": {
     "CODEUP_USERNAME": "kasm-user",
-    "CODEUP_SHELL": "bash",
+    "CODEUP_SHELL": "auto",
     "CODEUP_SUDO": "false"
   }
 }
@@ -47,7 +46,7 @@ Start a new session after changing the settings.
 | Variable | Default | Behavior |
 | --- | --- | --- |
 | `CODEUP_USERNAME` | `kasm-user` | Renames the Linux user and primary group. Start with `a-z` or `_`, then use ASCII lowercase letters, digits, underscores or hyphens. Maximum 32 characters. |
-| `CODEUP_SHELL` | `bash` | Sets the login shell and session `SHELL`. The core defaults to Bash. `auto` picks the first shell that the image's [features](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md) add, or Bash. Explicitly requesting an unavailable shell stops startup. |
+| `CODEUP_SHELL` | `auto` | Sets the login shell and session `SHELL`. `auto` picks the first shell that the image's [features](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md) add, or Bash if there is none, as in this image. Explicitly requesting an unavailable shell stops startup. |
 | `CODEUP_SUDO` | `false` | Set to `true` only for trusted users. It grants passwordless root access inside the container. |
 | `CODEUP_FORM_SUDO` | `false` | Set to `true` to let users turn on sudo in the [launch form](#launch-form). |
 | `CODEUP_GIT_NAME`, `CODEUP_GIT_EMAIL` | Unset | Container-wide Git defaults. Existing user and repository settings take precedence. |
