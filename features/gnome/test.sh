@@ -39,7 +39,8 @@ for size in 1280x800 1920x1080; do
     until [[ \$(wmctrl -lG | awk '{print \$3, \$4, \$5 "x" \$6}') == "0 0 \$size" ]]; do sleep 0.5; done
 done
 CHECK
-docker logs "$container" 2>&1 | grep -q 'KasmVNC environment started'
+docker logs "$container" > "$work/log" 2>&1
+grep -q 'KasmVNC environment started' "$work/log"
 
 # A user with sudo can group processes, but cannot raise the memory limit of the session.
 inside 0 <<'CHECK'
