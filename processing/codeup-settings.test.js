@@ -4,8 +4,8 @@ const { pageSettings } = require('./session-settings')
 const { applySettings, canAsk, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')(pageSettings)
 
 const core = 'codeupid/kasm-core-ubuntu-noble:1.19.0'
-const zsh = 'codeupid/kasm-ubuntu-noble-desktop-zsh:develop'
-const omz = 'codeupid/kasm-ubuntu-noble-desktop-zsh-omz:develop'
+const zsh = 'codeupid/kasm-core-ubuntu-noble-zsh:develop'
+const omz = 'codeupid/kasm-core-ubuntu-noble-zsh-omz:develop'
 
 test('offers only the shells and themes in the image', () => {
   const values = (image, key) => pageFields(image).find(field => field.key === key)?.options.map(option => option.value)
@@ -39,7 +39,7 @@ test('keeps the rest of run_config', () => {
 })
 
 test('keeps the permissions of the Docker entry and leaves sudo out', () => {
-  const docker = 'codeupid/kasm-ubuntu-noble-desktop-docker:develop'
+  const docker = 'codeupid/kasm-core-ubuntu-noble-docker:develop'
   const container = { cap_add: ['SYS_ADMIN'], security_opt: ['apparmor=unconfined'], devices: ['/dev/fuse'] }
   const workspace = { run_config: { user: 'root', ...container, environment: { CODEUP_SUDO: 'true', CODEUP_FORM_SUDO: 'true' } } }
   assert.equal(pageFields(docker).some(field => field.key === 'CODEUP_SUDO'), false)

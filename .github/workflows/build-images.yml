@@ -56,6 +56,7 @@ jobs:
       children: ${{ steps.detect.outputs.children }}
       targets: ${{ steps.detect.outputs.targets }}
       promote: ${{ steps.detect.outputs.promote }}
+      missing: ${{ steps.detect.outputs.missing }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -144,6 +145,7 @@ jobs:
         env:
           TARGETS: ${{ needs.plan.outputs.targets }}
           PROMOTE: ${{ needs.plan.outputs.promote }}
+          MISSING: ${{ needs.plan.outputs.missing }}
           MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
         run: |

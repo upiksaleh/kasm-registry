@@ -1,6 +1,6 @@
 # Ubuntu Noble with Oh My Zsh
 
-`codeupid/kasm-ubuntu-noble-desktop-zsh-omz` is the [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble) for Kasm Workspaces
+`codeupid/kasm-core-ubuntu-noble-zsh-omz` is the [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble) for Kasm Workspaces
 1.19 with Zsh, Oh My Zsh and the Git plugin.
 
 It inherits XFCE Terminal, Git, SSH and curl. In the registry it appears as **Ubuntu Noble (Oh My Zsh)** and as
@@ -14,7 +14,7 @@ Set a unique `VNC_PW` in your shell first. For a local build, replace `:1.19.0-r
 ```sh
 docker run --rm --shm-size=512m -p 127.0.0.1:6901:6901 \
   -e VNC_PW="${VNC_PW:?Set VNC_PW first}" \
-  codeupid/kasm-ubuntu-noble-desktop-zsh-omz:1.19.0-rolling-weekly
+  codeupid/kasm-core-ubuntu-noble-zsh-omz:1.19.0-rolling-weekly
 ```
 
 Open [KasmVNC](https://127.0.0.1:6901/), sign in as `kasm_user` with that password and press **Ctrl+Alt+T** in a new
@@ -62,5 +62,5 @@ from the job summary, with one space between them.
 
 ```sh
 FEATURE_VERSIONS='{"oh-my-zsh":"<commit> <sha256>"}' \
-  python3 -B common/bake.py | docker buildx bake -f - --load kasm-ubuntu-noble-desktop-zsh-omz
+  python3 -B common/bake.py | docker buildx bake -f - --load kasm-core-ubuntu-noble-zsh-omz
 ```

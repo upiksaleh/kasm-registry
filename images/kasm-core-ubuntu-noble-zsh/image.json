@@ -1,5 +1,5 @@
 {
-  "title": "Ubuntu Noble Desktop (Zsh)",
+  "title": "Ubuntu Noble Core (Zsh)",
   "description": "Ubuntu Noble XFCE desktop with Zsh and Ubuntu's default shell configuration.",
   "from": "kasm-core-ubuntu-noble"
 }

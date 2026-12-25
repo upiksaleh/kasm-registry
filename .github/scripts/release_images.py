@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from typing import NamedTuple, Optional
 
 import legacy_images
-from changed_images import INPUTS, VERSIONS as VERSIONS_FILE, batches, can_promote, git, push_images, select_images
+from changed_images import INPUTS, VERSIONS as VERSIONS_FILE, batches, can_promote, git, push_images, repository_exists, select_images
 from resolve_features import KASM, archive_pin, archive_source
 
 
@@ -263,8 +263,21 @@ def plan_channel(rows, version, channel, selected=None, force=False, approve=Fal
     return jobs
 
 
+def missing_repositories(rows):
+    """Find the images that cannot be published yet, so the others still get their updates."""
+    missing = {row["image"] for row in rows if not repository_exists(row["image"])}
+    for name in sorted(missing):
+        print(f"::warning::Create the public repository codeupid/{name} on Docker Hub. This run leaves the image out.")
+    # An image is built on the published parent.
+    return sorted(row["image"] for row in rows if {row["image"], row["from"]} & missing)
+
+
 def plan():
     rows = select_images()
+    missing = []
+    if os.environ["PUBLISH"] == "true":
+        missing = missing_repositories(rows)
+        rows = [row for row in rows if row["image"] not in missing]
     event = os.environ["GITHUB_EVENT_NAME"]
     mode = os.environ.get("MODE") or "check"
     version = os.environ.get("VERSION")
@@ -284,7 +297,7 @@ def plan():
             name = os.environ.get("IMAGE_NAME")
             selected = {r["image"] for r in rows if not name or r["image"] == name}
             if not selected or (version and version != DEFAULT):
-                raise ValueError("Choose a known image and the default Kasm version for develop")
+                raise ValueError("Choose a known image with a public repository and the default Kasm version for develop")
         direct = [r for r in rows if r["image"] in selected]
         if os.environ["PUBLISH"] == "true":
             jobs = plan_channel(rows, DEFAULT, "develop", selected, force=mode == "rebuild")
@@ -317,6 +330,7 @@ def plan():
     output("bases", batches(bases))
     output("children", batches(children))
     output("promote", promote)
+    output("missing", missing)
     summary(f"Selected {len(jobs)} build(s).")
 
 
@@ -532,7 +546,8 @@ if __name__ == "__main__":
     elif command == "prepare":
         prepare(json.loads(os.environ["JOB"]))
     elif command == "publish":
-        rows = select_images()
+        missing = json.loads(os.environ["MISSING"])
+        rows = [row for row in select_images() if row["image"] not in missing]
         targets = json.loads(os.environ["TARGETS"])
         selected = {name for group in targets.values() for name in group}
         mode = os.environ["PROMOTE"]

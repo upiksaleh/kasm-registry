@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from changed_images import IMAGES, batches, discover_images, git
+from changed_images import IMAGES, batches, discover_images, git, repository_exists
 
 
 def repositories():
@@ -48,4 +48,11 @@ def validate(repository, row, path):
 
 
 if __name__ == "__main__":
-    print(json.dumps(metadata(sys.argv[1]) if len(sys.argv) > 1 else batches(targets(os.environ.get("BEFORE")))))
+    if len(sys.argv) > 1:
+        print(json.dumps(metadata(sys.argv[1])))
+    else:
+        selected = targets(os.environ.get("BEFORE"))
+        missing = {name for name in selected if not repository_exists(name)}
+        for name in sorted(missing):
+            print(f"::warning::Create the public repository codeupid/{name} on Docker Hub, then run this workflow.", file=sys.stderr)
+        print(json.dumps(batches([name for name in selected if name not in missing])))

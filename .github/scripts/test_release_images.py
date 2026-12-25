@@ -219,11 +219,11 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLI
         for a in release.ARCHES]))
     output.assert_any_call("targets", {})
 
-with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION=""):
+with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION="", PUBLISH="false"):
     with check.assertRaisesRegex(ValueError, "exact Kasm version"):
         release.plan()
 
-with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 19 * * 6", VERSION=""), \
+with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 19 * * 6", VERSION="", PUBLISH="false"), \
         patch.object(release, "select_images", return_value=rows), \
         patch.object(release, "plan_channel", return_value=[]) as channel, \
         patch.object(release, "output") as output, patch.object(release, "git") as omz_lookup:
@@ -333,11 +333,20 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
 
     with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION=version), \
             patch.object(release, "select_images", return_value=rows), patch.object(release, "output") as output, \
-            patch.object(release, "git") as external:
+            patch.object(release, "git") as external, patch.object(release, "repository_exists", return_value=True):
         release.plan()
         external.assert_not_called()
         output.assert_any_call("promote", "")
         output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in rows}})
+        output.assert_any_call("missing", [])
+        # An image without a repository on Docker Hub waits, and so do the images built on it.
+        for absent, left in ((omz, [core, plain]), (core, [])):
+            with patch.object(release, "repository_exists", side_effect=lambda name: name != absent["image"]), \
+                    patch.object(release, "print", create=True) as warning:
+                release.plan()
+            assert "codeupid/" + absent["image"] in warning.call_args_list[0].args[0]
+            output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in left}} if left else {})
+            output.assert_any_call("missing", sorted(row["image"] for row in rows if row not in left))
 
 example = {"name": "Example", "description": "Test", "category": "test", "version": "c" * 40, "sha256": "d" * 64,
            "source": {"type": "github-archive", "repository": "example/project", "ref": "main"}}

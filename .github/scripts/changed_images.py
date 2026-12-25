@@ -3,7 +3,10 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
 import legacy_images
@@ -82,6 +85,23 @@ def select_images(paths=None, *, revision="HEAD", root=Path(".")):
         if paths is None or matches or VERSIONS in changed:
             selected.append(row)
     return selected
+
+
+def repository_exists(name):
+    """Ask Docker Hub without signing in, as the catalog does. A private repository also counts as missing."""
+    url = f"https://hub.docker.com/v2/namespaces/codeupid/repositories/{name}"
+    for wait in (2, 10, 0):
+        try:
+            with urlopen(url, timeout=20):
+                return True
+        except HTTPError as error:
+            if error.code == 404:
+                return False
+            problem = error
+        except URLError as error:
+            problem = error
+        time.sleep(wait)
+    raise RuntimeError(f"Cannot check codeupid/{name} on Docker Hub: {problem}")
 
 
 def push_images():

@@ -3,7 +3,10 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
 
+import changed_images as selector
 from changed_images import batches, can_promote, changed_images, git, select_images
 from resolve_features import load_feature, load_images, resolve_features
 
@@ -19,6 +22,17 @@ matrix = [{"image": f"image-{i}"} for i in range(258)]
 groups = [json.loads(batch["entries"]) for batch in batches(matrix)]
 assert [len(group) for group in groups] == [256, 2]
 assert groups[0] + groups[1] == matrix
+
+# A missing repository is an answer. Any other failure stops the run.
+with patch.object(selector, "urlopen") as urlopen, patch.object(selector.time, "sleep"):
+    assert selector.repository_exists("kasm-test")
+    urlopen.side_effect = HTTPError("", 404, "Not Found", None, None)
+    assert not selector.repository_exists("kasm-test")
+    urlopen.side_effect = [HTTPError("", 503, "Busy", None, None), URLError("timeout"), MagicMock()]
+    assert selector.repository_exists("kasm-test")
+    urlopen.side_effect = URLError("offline")
+    with TestCase().assertRaisesRegex(RuntimeError, "offline"):
+        selector.repository_exists("kasm-test")
 
 
 def snapshot():
@@ -217,6 +231,8 @@ with TemporaryDirectory() as repo:
         ({"from": "kasm-core-noble-zsh-omz"}, "kasm-core-noble-zsh-omz is not built directly on an image from Kasm"),
         ({"update": "kasm"}, "Remove update. This image follows kasm-core-noble"),
         ({"from": "kasmweb/core-noble-zsh"}, 'Expected "update": "kasm"'),
+        ({"from": "kasmweb/noble-desktop", "update": "kasm"}, "The folder of kasmweb/noble-desktop must be kasm-noble-desktop"),
+        ({"from": "kasm-core-other"}, "The folder name must start with kasm-core-other-"),
     ):
         file.write_text(json.dumps({**good, **change}))
         rejects(error + ".* in images/kasm-core-noble-zsh/image.json")
@@ -228,6 +244,12 @@ with TemporaryDirectory() as repo:
     (folder / "image.json").touch()
     rejects("Invalid image name")
     (folder / "image.json").unlink()
+    image("kasm-ubuntu-noble-desktop", "kasmweb/ubuntu-noble-desktop")
+    image("kasm-ubuntu-noble-desktop-zsh", "kasm-ubuntu-noble-desktop", "zsh")
+    rejects("Choose another name than kasm-ubuntu-noble-desktop-zsh")
+    for name in ("kasm-ubuntu-noble-desktop", "kasm-ubuntu-noble-desktop-zsh"):
+        for path in Path("images", name).iterdir():
+            path.unlink()
 
     feature("zsh", "oh-my-zsh")
     with check.assertRaisesRegex(ValueError, "zsh -> oh-my-zsh -> zsh"):

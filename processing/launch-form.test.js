@@ -9,8 +9,8 @@ const definitions = fs.readdirSync(path.join(root, 'workspaces'), { withFileType
   .filter(entry => entry.isDirectory())
   .map(({ name }) => JSON.parse(fs.readFileSync(path.join(root, 'workspaces', name, 'workspace.json'))))
 const example = (image, extra) => ({ friendly_name: 'Example', compatibility: [{ image }], codeup_settings: true, ...extra })
-const omz = 'codeupid/kasm-ubuntu-noble-desktop-zsh-omz:develop'
-const docker = 'codeupid/kasm-ubuntu-noble-desktop-docker:develop'
+const omz = 'codeupid/kasm-core-ubuntu-noble-zsh-omz:develop'
+const docker = 'codeupid/kasm-core-ubuntu-noble-docker:develop'
 
 test('Kasm writes the answers where the image reads them', () => {
   const { file_mapping } = addSessionSettings(example(omz)).launch_config
@@ -25,7 +25,7 @@ test('each desktop offers the settings its image supports', () => {
   const shells = image => fields(image).find(field => field.key === 'CODEUP_SHELL').options.map(option => option.value)
   const personal = ['GIT_NAME', 'GIT_EMAIL', 'DOTFILES', 'SUDO']
   assert.deepEqual(keys('codeupid/kasm-core-ubuntu-noble:develop'), ['USERNAME', ...personal])
-  assert.deepEqual(keys('codeupid/kasm-ubuntu-noble-desktop-zsh:develop'), ['USERNAME', 'SHELL', ...personal])
+  assert.deepEqual(keys('codeupid/kasm-core-ubuntu-noble-zsh:develop'), ['USERNAME', 'SHELL', ...personal])
   assert.deepEqual(keys(omz), ['USERNAME', 'SHELL', 'OMZ_THEME', ...personal])
   assert.deepEqual(shells(omz), ['default', 'zsh', 'bash'])
   // Root in that container could take over the server, so sudo is not on offer.
@@ -83,7 +83,7 @@ test('the form accepts only public HTTPS dotfiles addresses', () => {
 test('rejects unclear or conflicting entries', () => {
   assert.deepEqual(addSessionSettings({ friendly_name: 'Plain' }), { friendly_name: 'Plain' })
   assert.throws(() => addSessionSettings(example('kasmweb/firefox:1.19.0')), /needs a codeupid image/)
-  assert.throws(() => addSessionSettings(example('codeupid/kasm-ubuntu-noble-desktop-missing:develop')), /needs a codeupid image/)
+  assert.throws(() => addSessionSettings(example('codeupid/kasm-core-ubuntu-noble-missing:develop')), /needs a codeupid image/)
   assert.throws(() => addSessionSettings(example(omz, { run_config: {} })), /its own run_config/)
   assert.throws(() => addSessionSettings(example(omz, { codeup_settings: 'true' })), /true, false/)
   assert.throws(() => addSessionSettings(example(omz, { codeup_settings: null })), /true, false/)

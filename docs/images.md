@@ -6,9 +6,9 @@ All images target Kasm 1.19 on Linux amd64 and arm64.
 | Image | Built on | Default shell |
 | --- | --- | --- |
 | [`kasm-core-ubuntu-noble`](../images/kasm-core-ubuntu-noble/README.md) | `kasmweb/core-ubuntu-noble` | Bash |
-| [`kasm-ubuntu-noble-desktop-zsh`](../images/kasm-ubuntu-noble-desktop-zsh/README.md) | `kasm-core-ubuntu-noble` | Zsh |
-| [`kasm-ubuntu-noble-desktop-zsh-omz`](../images/kasm-ubuntu-noble-desktop-zsh-omz/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
-| [`kasm-ubuntu-noble-desktop-docker`](../images/kasm-ubuntu-noble-desktop-docker/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
+| [`kasm-core-ubuntu-noble-zsh`](../images/kasm-core-ubuntu-noble-zsh/README.md) | `kasm-core-ubuntu-noble` | Zsh |
+| [`kasm-core-ubuntu-noble-zsh-omz`](../images/kasm-core-ubuntu-noble-zsh-omz/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
+| [`kasm-core-ubuntu-noble-docker`](../images/kasm-core-ubuntu-noble-docker/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
 
 ## Files of an image
 
@@ -35,6 +35,9 @@ This is [`kasm-core-ubuntu-noble/image.json`](../images/kasm-core-ubuntu-noble/i
 | `title`, `description` | Image labels. The description is also the short description on Docker Hub, with at most 100 bytes |
 | `from` | An image from Kasm without a tag, or the folder name of an image here that is built directly on Kasm's |
 | `update` | `kasm` follows Kasm's [release channels](#release-channels). Leave it out for an image built on another one here, because it is updated together with that image |
+
+The folder of an image on Kasm's has the name of that image with `kasm-` in front. An image built on another one here adds to
+that name, as in `kasm-core-ubuntu-noble-zsh`. So the name tells whether Kasm's small core or its full desktop is inside.
 
 The build uses the shared [`Dockerfile`](../common/Dockerfile). It adds the account setup and startup scripts, installs the
 features and changes nothing else in the base.
@@ -71,8 +74,8 @@ Run these commands from the repository root with Docker Buildx, Python 3.9+ and 
 host's architecture. Bake builds the parent first if it is one of ours.
 
 ```sh
-python3 -B common/bake.py | docker buildx bake -f - --load kasm-ubuntu-noble-desktop-zsh
-./common/test.sh kasm-ubuntu-noble-desktop-zsh
+python3 -B common/bake.py | docker buildx bake -f - --load kasm-core-ubuntu-noble-zsh
+./common/test.sh kasm-core-ubuntu-noble-zsh
 ```
 
 [`common/test.sh`](../common/test.sh) checks the account setup, every feature and the desktop. The
@@ -100,7 +103,16 @@ requires a personal token with Read, Write and Delete permissions and a Docker I
 with Admin access to the target repositories. Set the README overrides to use
 a separate account or keep the publishing token limited to pull and push.
 
-For private images, configure pull credentials in Kasm.
+CI leaves out an image whose repository is missing or private and shows a warning in the run. All other images still get
+their updates. After you create the repository, run [**Build Kasm images**](#manual-runs) with mode `weekly` and then
+[**Sync Docker Hub READMEs**](#docker-hub-descriptions), or wait for Sunday.
+
+### Old names
+
+`kasm-core-ubuntu-noble-zsh` and `kasm-core-ubuntu-noble-zsh-omz` were called `kasm-ubuntu-noble-desktop-zsh` and
+`kasm-ubuntu-noble-desktop-zsh-omz` until December 2026. The old repositories stay on Docker Hub for installed workspaces, but
+get no more updates. CI refuses these two names for a new image, so it can never replace them. To get updates again, install
+the workspace from the registry again or change its **Docker Image** to the new name.
 
 ## Selective builds
 
@@ -124,7 +136,7 @@ An ARM64 parent change rebuilds only the ARM64 image and the ones built on it. M
 platforms are built independently. Package updates alone do not trigger builds.
 Development and daily builds resolve each selected GitHub archive once per run.
 Stable and local builds use
-[checked-in versions](../images/kasm-ubuntu-noble-desktop-zsh-omz/README.md#oh-my-zsh-version).
+[checked-in versions](../images/kasm-core-ubuntu-noble-zsh-omz/README.md#oh-my-zsh-version).
 
 ## Multi-platform publishing
 

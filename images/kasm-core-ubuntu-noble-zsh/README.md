@@ -1,6 +1,6 @@
 # Ubuntu Noble with Zsh
 
-`codeupid/kasm-ubuntu-noble-desktop-zsh` is the [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble) for Kasm Workspaces
+`codeupid/kasm-core-ubuntu-noble-zsh` is the [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble) for Kasm Workspaces
 1.19 with Zsh and Ubuntu's recommended shell configuration.
 
 It inherits XFCE Terminal, Git, SSH and curl. In the registry it appears as **Ubuntu Noble (Zsh)**.
@@ -13,7 +13,7 @@ Set a unique `VNC_PW` in your shell first. For a local build, replace `:1.19.0-r
 ```sh
 docker run --rm --shm-size=512m -p 127.0.0.1:6901:6901 \
   -e VNC_PW="${VNC_PW:?Set VNC_PW first}" \
-  codeupid/kasm-ubuntu-noble-desktop-zsh:1.19.0-rolling-weekly
+  codeupid/kasm-core-ubuntu-noble-zsh:1.19.0-rolling-weekly
 ```
 
 Open [KasmVNC](https://127.0.0.1:6901/), sign in as `kasm_user` with that password and press **Ctrl+Alt+T** in a new
@@ -33,5 +33,5 @@ On the first interactive launch, the session user gets a writable copy of `/opt/
 `~/.zshrc` is missing. Existing files and symlinks are preserved. It holds Ubuntu's
 `/etc/zsh/newuser.zshrc.recommended` (wizard option 2).
 
-A profile from the [Oh My Zsh image](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-ubuntu-noble-desktop-zsh-omz) also opens here. It falls back to these defaults
+A profile from the [Oh My Zsh image](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble-zsh-omz) also opens here. It falls back to these defaults
 and keeps running your own settings below the framework's block.

@@ -15,6 +15,8 @@ IMAGES = "images"
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 # The images of Kasm Technologies on Docker Hub. Their tags follow the version of Kasm.
 KASM = "kasmweb/"
+# These repositories hold images on Kasm's small core from before the rename. Installed workspaces can still use them.
+RETIRED = ("kasm-ubuntu-noble-desktop-zsh", "kasm-ubuntu-noble-desktop-zsh-omz")
 REQUIRED = {"name", "description", "category"}
 FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "shell", "settings", "on_demand"}
 SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
@@ -163,6 +165,8 @@ def load_image(root, name):
     """Read and check images/<name>/image.json. See docs/images.md for the fields."""
     if not matches(NAME, name):
         raise ValueError(f"Invalid image name: {name!r}")
+    if name in RETIRED:
+        raise ValueError(f"Choose another name than {name}, which older workspaces still use")
     path = root / IMAGES / name / "image.json"
     data = read_json(path)
 
@@ -180,6 +184,8 @@ def load_image(root, name):
     check(isinstance(parent, str), "Invalid from")
     if parent.startswith(KASM):
         check(matches(NAME, parent.removeprefix(KASM)), "Invalid from")
+        # The name says what is inside, such as Kasm's small core or its full desktop.
+        check(name == "kasm-" + parent.removeprefix(KASM), f"The folder of {parent} must be kasm-{parent.removeprefix(KASM)}")
         check(data.get("update") == "kasm", 'Expected "update": "kasm"')
     else:
         check(parent != name and matches(NAME, parent) and (root / IMAGES / parent / "image.json").is_file(),
@@ -187,6 +193,7 @@ def load_image(root, name):
         # CI builds the images on Kasm's first, then everything on top of those.
         check(read_json(root / IMAGES / parent / "image.json").get("from", "").startswith(KASM),
               f"{parent} is not built directly on an image from Kasm. Use its own base as from")
+        check(name.startswith(parent + "-"), f"The folder name must start with {parent}-")
         check("update" not in data, f"Remove update. This image follows {parent}")
     return data
 

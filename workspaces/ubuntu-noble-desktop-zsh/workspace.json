@@ -16,7 +16,7 @@
   "compatibility": [
     {
       "version": "1.19.x",
-      "image": "codeupid/kasm-ubuntu-noble-desktop-zsh:1.19.0-rolling-weekly",
+      "image": "codeupid/kasm-core-ubuntu-noble-zsh:1.19.0-rolling-weekly",
       "available_tags": [
         "1.19.0",
         "1.19.0-rolling-weekly",
