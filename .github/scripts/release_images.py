@@ -278,6 +278,11 @@ def new_images(rows):
     return sorted(row["image"] for row in rows if published(f"{repo(row)}:{tag}", optional=True)[0] is None)
 
 
+def is_published(row):
+    """Tell whether the version of a custom image is on Docker Hub for every platform."""
+    return set(published(f"{repo(row)}:{row['version']}", optional=True)[1]) == set(ARCHES)
+
+
 def due(row, now):
     """Decide whether the version tag of a custom image needs a new build. A failed one is due again the next night."""
     if row["update"] == "manual":
@@ -337,7 +342,11 @@ def plan():
             jobs = plan_channel(rows, DEFAULT, "develop", selected | set(new), force=mode == "rebuild")
             if new:
                 jobs += plan_channel(rows, DEFAULT, "daily", set(new))
-            jobs += plan_custom([row for row in custom if row["image"] in selected], "develop")
+            changed = [row for row in custom if row["image"] in selected]
+            jobs += plan_custom(changed, "develop")
+            if event == "push":
+                # The catalog offers a custom image by its version, so a new version does not wait for the night.
+                jobs += plan_custom([row for row in changed if row["update"] != "manual" and not is_published(row)], None)
         else:
             jobs = [dict(r, tag="develop", version=r.get("version", DEFAULT), arch=arch)
                     for r in rows + custom if r["image"] in selected for arch in ARCHES]
@@ -560,6 +569,7 @@ def publish(rows, targets, approve=False):
 def publish_custom(rows, targets):
     """Publish each custom image that passed its tests. One that failed keeps its tags and does not hold up the others."""
     done = set()
+    refresh = False
     for tag, selected in targets.items():
         for row in rows:
             if row["image"] not in selected:
@@ -578,6 +588,9 @@ def publish_custom(rows, targets):
                     raise ValueError(f"Unexpected build for {repository}:{tag} on {arch}")
                 values[arch] = (value, size)
                 command += ["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"]
+            if tag != "develop":
+                previous = catalog_sizes(published(f"{repository}:{tag}", optional=True)[1])
+                refresh |= previous != {arch: size for arch, (_, size) in values.items()}
             # latest follows the released version, never develop.
             names = [tag] if tag == "develop" else [tag, "latest"]
             subprocess.run([*IMAGETOOLS, "create", *(part for name in names for part in ("-t", f"{repository}:{name}")), *command],
@@ -587,7 +600,7 @@ def publish_custom(rows, targets):
                     raise RuntimeError(f"Platform digest or size mismatch after publishing {repository}:{name}")
                 summary(f"Published `{repository}:{name}`")
             done.add(row["image"])
-    return done
+    return done, refresh
 
 
 def alias(repository, tag, value):
@@ -673,7 +686,10 @@ if __name__ == "__main__":
         elif new:
             refresh |= promote_weekly(rows, DEFAULT, new)
         output("catalog", refresh)
-        done = {name for group in targets.values() for name in group} | publish_custom(custom, custom_targets)
+        done, refresh = publish_custom(custom, custom_targets)
+        if refresh:
+            output("catalog", refresh)
+        done |= {name for group in targets.values() for name in group}
         hidden = check_public(sorted(done))
         absent = json.loads(os.environ["ABSENT"])
         output("readmes", [name for name in absent if name in done.difference(hidden) and Path("images", name, "README.md").is_file()])

@@ -59,13 +59,15 @@ async function fetchTags(repository, wanted, request) {
 
 // Kasm declares architectures per workspace, so every offered tag must support the same CPUs.
 async function publishedWorkspace(workspace, request = fetch) {
-  const wanted = new Set(workspace.compatibility.flatMap(entry => entry.available_tags || []))
+  const wanted = new Set(workspace.compatibility.flatMap(entry => entry.available_tags || entry.image.split(':')[1] || []))
   const repositories = new Map()
   const available = []
   let architecture = workspace.architecture
   for (const entry of workspace.compatibility) {
     const [repository, base] = entry.image.split(':')
-    if (!entry.available_tags || !/^(codeupid\/kasm-|kasmweb\/)[a-z0-9][a-z0-9._-]*$/.test(repository)) {
+    // A custom image of this repository has one version instead of channels. It is offered once that version is published.
+    const custom = !entry.available_tags && /^codeupid\/(?!kasm-)/.test(repository)
+    if ((!entry.available_tags && !custom) || !/^(codeupid|kasmweb)\/[a-z0-9][a-z0-9._-]*$/.test(repository)) {
       available.push({ entry })
       continue
     }
@@ -81,14 +83,15 @@ async function publishedWorkspace(workspace, request = fetch) {
   if (!available.length || !architecture.length) return null
   const compatibility = available.map(({ entry, version, tags, sizes }) => {
     if (!tags) return entry
-    const available_tags = entry.available_tags.filter(tag =>
+    const offered = (entry.available_tags || [entry.image.split(':')[1]]).filter(tag =>
       (tag !== 'develop' || version === versions.default) && architecture.every(arch => tags.get(tag)?.has(arch))
     )
-    if (!sizes.size) return { ...entry, available_tags }
-    const estimates = available_tags.flatMap(tag => architecture.map(arch =>
+    const result = entry.available_tags ? { ...entry, available_tags: offered } : entry
+    if (!sizes.size) return result
+    const estimates = offered.flatMap(tag => architecture.map(arch =>
       sizes.get(tags.get(tag).get(arch)) ?? entry.uncompressed_size_mb
     ))
-    return { ...entry, available_tags, uncompressed_size_mb: Math.max(...estimates) }
+    return { ...result, uncompressed_size_mb: Math.max(...estimates) }
   })
   return { ...workspace, architecture, compatibility }
 }

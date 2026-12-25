@@ -21,6 +21,25 @@ test('prefer weekly and leave entries without channels untouched', async () => {
   assert.deepEqual(await publishedWorkspace(firefox, assert.fail), firefox)
 })
 
+test('a custom image appears without channels once its version is published', async () => {
+  const image = 'codeupid/ubuntu-test:1.0.0'
+  const custom = { ...workspace, compatibility: [{ version: '1.19.x', image, uncompressed_size_mb: 5000 }] }
+  assert.equal(await publishedWorkspace(custom, async () => ({ status: 404 })), null)
+  assert.equal(await publishedWorkspace(custom, reply({ name: 'develop', images: [amd, arm] })), null)
+  const partial = await publishedWorkspace(custom, reply({ name: 'develop', images: [arm] }, { name: '1.0.0', images: [amd] }))
+  assert.deepEqual(partial, { ...custom, architecture: ['amd64'] })
+  const digest = id => 'sha256:' + id.repeat(64)
+  const tag = { name: '1.0.0', media_type: 'application/vnd.oci.image.index.v1+json', digest: digest('1'),
+    images: [{ ...amd, digest: digest('a') }, { ...arm, digest: digest('b') }] }
+  const measured = await publishedWorkspace(custom, async url => {
+    if (url.startsWith('https://hub.docker.com/')) return reply(tag)()
+    if (url.startsWith('https://auth.docker.io/')) return { ok: true, json: async () => ({ token: 'test' }) }
+    return { ok: true, json: async () => ({ manifests: [['a', '6100'], ['b', '6200']].map(([id, size]) =>
+      ({ digest: digest(id), annotations: { 'io.codeup.kasm.uncompressed-size-mb': size } })) }) }
+  })
+  assert.deepEqual(measured, { ...custom, compatibility: [{ version: '1.19.x', image, uncompressed_size_mb: 6200 }] })
+})
+
 test('hide missing weekly images, ignore other operating systems and surface lookup failures', async () => {
   assert.equal(await publishedWorkspace(workspace, async () => ({ status: 404 })), null)
   await assert.rejects(publishedWorkspace(workspace, async () => ({ status: 429 })), /429/)
