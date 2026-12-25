@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "common"))
 from resolve_features import (BASE, FOLDER, check_settings, load_feature, load_images, merge_settings, on_demand_features,
-                              on_demand_setting, read_json, resolve_features, session_features)
+                              on_demand_setting, own_dockerfile, read_json, resolve_features, session_features)
 
 # Kasm's launch form fields and their empty values.
 FIELD = {"label": None, "value": None, "input_type": "text", "required": False, "allow_saving": True,
@@ -122,6 +122,8 @@ def image_settings(root, features):
 def all_settings(root):
     result = {}
     for name in load_images(root):
+        if own_dockerfile(root, name):
+            continue
         inherited, added = resolve_features(root, name)
         result[name] = image_settings(root, session_features(root, inherited + added))
     # Features without an image never reach a catalog, so check them here.

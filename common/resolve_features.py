@@ -15,6 +15,8 @@ IMAGES = "images"
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 # The images of Kasm Technologies on Docker Hub. Their tags follow the version of Kasm.
 KASM = "kasmweb/"
+# Custom images name their base with its tag, such as ubuntu:24.04 or ghcr.io/example/desktop:2.
+REFERENCE = r"[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9._-]+)*:[A-Za-z0-9_][A-Za-z0-9_.-]*"
 # These repositories hold images on Kasm's small core from before the rename. Installed workspaces can still use them.
 RETIRED = ("kasm-ubuntu-noble-desktop-zsh", "kasm-ubuntu-noble-desktop-zsh-omz")
 REQUIRED = {"name", "description", "category"}
@@ -174,15 +176,26 @@ def load_image(root, name):
         if not valid:
             raise ValueError(f"{message} in {path}")
 
-    unknown = sorted(data.keys() - {"title", "description", "from", "update"})
+    custom = not name.startswith("kasm-")
+    fields = {"title", "description", "from", *(("version", "update") if custom else ())}
+    unknown = sorted(data.keys() - fields - {"update"})
     check(not unknown, f"Unknown field {', '.join(unknown)}")
-    missing = sorted({"title", "description", "from"} - data.keys())
+    missing = sorted(fields - data.keys())
     check(not missing, f"Missing field {', '.join(missing)}")
     for field in ("title", "description"):
         check(isinstance(data[field], str) and data[field].strip() and data[field].isprintable(), f"Invalid {field}")
     parent = data["from"]
     check(isinstance(parent, str), "Invalid from")
-    if parent.startswith(KASM):
+    folder = path.parent
+    if own_dockerfile(root, name):
+        check(custom, "The Dockerfile in common/ builds every kasm- image. Remove the one")
+        check((folder / "test.sh").is_file(), "An image with its own Dockerfile needs test.sh. Missing")
+        check(not (folder / "features.txt").exists(), "The Dockerfile in common/ installs features. Remove Dockerfile or features.txt")
+    if custom:
+        check(matches(REFERENCE, parent), "Expected an image with its tag as from")
+        check(matches(r"\d+\.\d+\.\d+", data["version"]), "Expected a version such as 1.0.0")
+        check(data["update"] in ("weekly", "monthly", "manual"), "Expected weekly, monthly or manual as update")
+    elif parent.startswith(KASM):
         check(matches(NAME, parent.removeprefix(KASM)), "Invalid from")
         # The name says what is inside, such as Kasm's small core or its full desktop.
         check(name == "kasm-" + parent.removeprefix(KASM), f"The folder of {parent} must be kasm-{parent.removeprefix(KASM)}")
@@ -198,6 +211,11 @@ def load_image(root, name):
     return data
 
 
+def own_dockerfile(root, name):
+    """Tell whether an image has its own Dockerfile. All others share the one in common/."""
+    return (root / IMAGES / name / "Dockerfile").exists()
+
+
 def load_images(root):
     """Return the image.json of every image, by the folder name that is also its name on Docker Hub."""
     images = {}
@@ -211,6 +229,8 @@ def load_images(root):
 def resolve_features(root, image):
     """Return the features that an image inherits and those it adds, in order. Prerequisites come first, once."""
     parent = load_image(root, image)["from"]
+    if own_dockerfile(root, image):
+        return [], []
     explicit = set()
     visiting = []
     resolved = {}
@@ -247,7 +267,8 @@ def resolve_features(root, image):
             visit(feature, manifest)
         return list(resolved)[start:]
 
-    inherited = [] if parent.startswith(KASM) else read_list(parent)
+    # The features of a base outside this repository are unknown.
+    inherited = read_list(parent) if (root / IMAGES / parent / "image.json").is_file() else []
     return inherited, read_list(image)
 
 

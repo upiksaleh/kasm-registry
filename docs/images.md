@@ -1,7 +1,10 @@
 # Building and publishing images
 
 Each folder in [`images/`](../images/) is one image. The folder has the name of the image on Docker Hub, `codeupid/<folder>`.
-All images target Kasm 1.19 on Linux amd64 and arm64.
+All images target Kasm 1.19 on Linux amd64 and arm64. There are two kinds:
+
+- **`kasm-*`** images are built on Kasm's, directly or through another one here. They follow Kasm's versions and updates.
+- **All other names** are [custom images](#add-a-custom-image). Each has its own version and update schedule.
 
 | Image | Built on | Default shell |
 | --- | --- | --- |
@@ -16,9 +19,10 @@ All images target Kasm 1.19 on Linux amd64 and arm64.
 | File | Required | Purpose |
 | --- | --- | --- |
 | `image.json` | Yes | Title, description, base and update schedule |
-| `features.txt` | Yes | One [feature](../features/README.md) per line. Blank lines and `#` comments are allowed |
+| `features.txt` | Yes, unless it has a `Dockerfile` | One [feature](../features/README.md) per line. Blank lines and `#` comments are allowed |
+| `Dockerfile` | No | Only for a [custom image](#add-a-custom-image) that does not use the shared one |
 | `README.md` | No | Overview on [Docker Hub](#docker-hub-descriptions) |
-| `test.sh` | No | Extra checks for the programs of this image. It gets the image as `$1` |
+| `test.sh` | With a `Dockerfile` | Checks for the programs of this image. It gets the image as `$1` |
 
 This is [`kasm-core-ubuntu-noble/image.json`](../images/kasm-core-ubuntu-noble/image.json).
 
@@ -34,8 +38,9 @@ This is [`kasm-core-ubuntu-noble/image.json`](../images/kasm-core-ubuntu-noble/i
 | Field | Purpose |
 | --- | --- |
 | `title`, `description` | Image labels. The description is also the short description on Docker Hub, with at most 100 bytes |
-| `from` | An image from Kasm without a tag, or the folder name of an image here that is built directly on Kasm's |
-| `update` | `kasm` follows Kasm's [release channels](#release-channels). Leave it out for an image built on another one here, because it is updated together with that image |
+| `from` | An image from Kasm without a tag, or the folder name of an image here that is built directly on Kasm's. A custom image names any image with its tag |
+| `version` | Only for a custom image, such as `1.0.0` |
+| `update` | `kasm` follows Kasm's [release channels](#release-channels). Leave it out for an image built on another one here, because it is updated together with that image. A custom image has `weekly`, `monthly` or `manual` |
 
 The folder of an image on Kasm's has the name of that image with `kasm-` in front. An image built on another one here adds to
 that name, as in `kasm-core-ubuntu-noble-zsh`. So the name tells whether Kasm's small core or its full desktop is inside.
@@ -44,6 +49,8 @@ The build uses the shared [`Dockerfile`](../common/Dockerfile). It adds the acco
 features and changes nothing else in the base.
 
 ## Add an image
+
+This adds an image that follows Kasm.
 
 1. Create `images/<name>/` with `image.json` and `features.txt`. This image adds Fish to the core.
 
@@ -66,7 +73,53 @@ features and changes nothing else in the base.
 4. To offer it in the registry, copy the closest `workspaces/ubuntu-noble-*` folder and change its name, description,
    `image_src`, image and size. The [session form](registry.md#session-settings) follows from the feature list.
 
+For another image from Kasm, set `from` to its name, such as `kasmweb/debian-bookworm-desktop`, and `update` to `kasm`. Name
+the folder `kasm-debian-bookworm-desktop`. The features were only tested on Ubuntu 24.04, so test them well on another
+distribution.
+
 CI finds the folder by itself. See [adding a feature](../features/README.md#add-a-feature) to install something new.
+
+## Add a custom image
+
+A custom image has its own version and is updated when you say so, not when Kasm publishes something.
+
+1. Create `images/<name>/` with a name that does not start with `kasm-`, and add `image.json`.
+
+   ```json
+   {
+     "title": "My tools",
+     "description": "Ubuntu Noble XFCE desktop with the tools of my team.",
+     "from": "kasmweb/core-ubuntu-noble:1.19.0-rolling-weekly",
+     "version": "1.0.0",
+     "update": "monthly"
+   }
+   ```
+
+2. Choose how to build it.
+   - **With features:** add `features.txt` and list every feature it should have. This needs a base from Kasm or one built on it.
+   - **With your own `Dockerfile`:** start it with `FROM base`, which is the image in `from`. `COPY --from=common` reads files
+     from [`common/`](../common/), and `ARG VERSION` holds the version. Add an executable `test.sh`, because the shared tests do
+     not know the image. It can run those that fit, such as `common/tests/desktop.sh`.
+3. [Build and test](#build-and-test) it, then create a public repository `codeupid/<name>` on Docker Hub.
+4. For the registry, add a [catalog entry](registry.md#catalog-entries) once the first version is published. Its image is
+   `codeupid/<name>:1.0.0`, without `available_tags`, because the channels belong to Kasm's versions. Set `codeup_settings`
+   only for an image with features.
+
+| `update` | When CI rebuilds the version tag |
+| --- | --- |
+| `weekly` | Every Sunday at 03:15 Asia/Makassar |
+| `monthly` | On the first day of the month at 03:15 |
+| `manual` | Only when you run [**Build Kasm images**](#manual-runs) with mode `release` and the name of the image |
+
+A rebuild uses what the tag in `from` holds at that time, and moves the version tag and `latest`. Fixes for the programs in the
+base come only with a newer base, so choose a tag that its owner keeps updating. If a rebuild fails, the old image stays and
+CI tries again the next night. A merge only updates `develop`. To publish a change earlier, use mode `release`, or raise
+`version`, which CI publishes the next night for a `weekly` or `monthly` image.
+
+**A `manual` image gets no security updates by itself.** Problems that Ubuntu has fixed stay in the published image until
+someone runs `release`. Use it only for an image that you check regularly, and `weekly` for one that people work in every day.
+
+A custom image that fails does not hold up the images that follow Kasm.
 
 ## Build and test
 
@@ -125,7 +178,7 @@ changed by a push. New branches use the fork point from the default branch.
 | Folder of an image | That image and the ones built on it |
 | Feature under [`features/`](../features/) | All images that have it. An unused feature selects none |
 | Feature with `on_demand` | All images. The next nightly check applies its removal |
-| `common/` | All images |
+| `common/` | All images, except custom ones with their own `Dockerfile` |
 | `form.json`, `README.md` | None. They do not reach an image |
 
 The [selector](../.github/scripts/changed_images.py) skips `README.md` and `form.json` only directly in `common/`, an image folder
@@ -157,6 +210,8 @@ Check the platforms on a published tag with
 `docker buildx imagetools inspect codeupid/kasm-core-ubuntu-noble:1.19.0-rolling-weekly`.
 
 ## Release channels
+
+These are the channels of the `kasm-*` images. A [custom image](#add-a-custom-image) has `develop`, its version and `latest`.
 
 | Tag | Source |
 | --- | --- |
@@ -200,7 +255,7 @@ Choose **Actions → Build Kasm images → Run workflow** on the default branch.
 | `check` | Check development, daily and stable inputs. Keep existing stable recipes |
 | `daily` | Check daily builds for one supported version or all versions |
 | `weekly` | Check daily builds and promote the verified set. Use for the first publication |
-| `release` | Approve current recipes for one exact stable version, such as `1.19.0` |
+| `release` | Approve current recipes for one exact stable version, such as `1.19.0`. With the name of a custom image and no version, publish that image |
 | `rebuild` | Force a development build. Specify an image such as `kasm-core-ubuntu-noble` or leave blank for all. Images built on it are included |
 
 CI refreshes [GitHub Pages](registry.md#github-pages) when a channel, platform

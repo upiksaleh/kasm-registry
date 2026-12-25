@@ -68,7 +68,7 @@ python3 -B common/bake.py | docker buildx bake -f - --load kasm-core-ubuntu-nobl
 | [`features/<name>/`](features/README.md) | One thing that images can have, such as Zsh or a launch form setting |
 | [`common/`](common/) | The Dockerfile, startup scripts and tests that all images share |
 
-See the [image guide](docs/images.md) to [add an image](docs/images.md#add-an-image) and set up Docker Hub.
+See the [image guide](docs/images.md) to add an image [from Kasm](docs/images.md#add-an-image) or [of your own](docs/images.md#add-a-custom-image) and set up Docker Hub.
 
 ### Release channels
 

@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -129,9 +129,14 @@ def repo(row):
     return "codeupid/" + row["image"]
 
 
+def is_custom(row):
+    """Tell the images with their own version and schedule from those that follow Kasm."""
+    return "update" in row
+
+
 def on_kasm(row):
     """Tell the images built on Kasm's from those built on another image of ours."""
-    return row["from"].startswith(KASM)
+    return row["from"].startswith(KASM) and not is_custom(row)
 
 
 def parents_first(rows):
@@ -272,6 +277,33 @@ def missing_repositories(rows):
     return sorted(row["image"] for row in rows if {row["image"], row["from"]} & missing)
 
 
+def due(row, now):
+    """Decide whether the version tag of a custom image needs a new build. A failed one is due again the next night."""
+    if row["update"] == "manual":
+        return False
+    _, members = published(f"{repo(row)}:{row['version']}", optional=True)
+    if set(members) != set(ARCHES):
+        return True
+    # Weekly images are rebuilt on Sunday and monthly ones on the first day, in the time zone of the schedule.
+    start = now.astimezone(timezone(timedelta(hours=8))).replace(hour=0, minute=0, second=0, microsecond=0)
+    start -= timedelta(days=(start.weekday() + 1) % 7 if row["update"] == "weekly" else start.day - 1)
+    return any(datetime.fromisoformat(item.labels[OCI + "created"]) < start for item in members.values())
+
+
+def plan_custom(rows, tag):
+    """Build both platforms of custom images on the current digest of their base."""
+    jobs = []
+    for row in rows:
+        try:
+            parents = upstream(row["from"])
+        except (RuntimeError, ValueError) as error:
+            # Let the build of this image fail and all others go on.
+            print(f"::error::{row['image']}: {error}")
+            parents = dict.fromkeys(ARCHES, "")
+        jobs.extend(dict(row, tag=tag or row["version"], arch=arch, base=row["from"], digest=parents[arch]) for arch in ARCHES)
+    return jobs
+
+
 def plan():
     rows = select_images()
     missing = []
@@ -283,8 +315,12 @@ def plan():
     version = os.environ.get("VERSION")
     if mode not in ("check", "daily", "weekly", "rebuild", "release"):
         raise ValueError("Unknown operation")
-    if os.environ.get("IMAGE_NAME") and mode != "rebuild":
-        raise ValueError("The image input only applies to rebuild")
+    name = os.environ.get("IMAGE_NAME")
+    custom = [row for row in rows if is_custom(row)]
+    rows = [row for row in rows if not is_custom(row)]
+    release = [row for row in custom if mode == "release" and row["image"] == name]
+    if name and mode != "rebuild" and not release:
+        raise ValueError("The image input only applies to rebuild, and to release for a custom image")
     if version and version not in SUPPORTED:
         raise ValueError("Unsupported Kasm version")
     versions = [version] if version else SUPPORTED
@@ -294,15 +330,19 @@ def plan():
         if event == "push":
             selected = {r["image"] for r in push_images()}
         else:
-            name = os.environ.get("IMAGE_NAME")
-            selected = {r["image"] for r in rows if not name or r["image"] == name}
+            selected = {r["image"] for r in rows + custom if not name or r["image"] == name}
             if not selected or (version and version != DEFAULT):
                 raise ValueError("Choose a known image with a public repository and the default Kasm version for develop")
-        direct = [r for r in rows if r["image"] in selected]
         if os.environ["PUBLISH"] == "true":
             jobs = plan_channel(rows, DEFAULT, "develop", selected, force=mode == "rebuild")
+            jobs += plan_custom([row for row in custom if row["image"] in selected], "develop")
         else:
-            jobs = [dict(r, tag="develop", version=DEFAULT, arch=arch) for r in direct for arch in ARCHES]
+            jobs = [dict(r, tag="develop", version=r.get("version", DEFAULT), arch=arch)
+                    for r in rows + custom if r["image"] in selected for arch in ARCHES]
+    elif release:
+        if version:
+            raise ValueError("A custom image has its own version. Leave the Kasm version empty")
+        jobs = plan_custom(release, None)
     elif mode == "release":
         if not version:
             raise ValueError("Specify the exact Kasm version for a stable release")
@@ -316,19 +356,24 @@ def plan():
                 jobs.extend(plan_channel(rows, v, "stable"))
         if mode == "weekly" or os.environ.get("SCHEDULE") == "15 19 * * 6":
             promote = "weekly"
+        if mode == "check" and not version:
+            now = datetime.now(timezone.utc)
+            jobs.extend(plan_custom([row for row in custom if due(row, now)], None))
 
-    bases = [row for row in jobs if on_kasm(row)]
-    children = [row for row in jobs if not on_kasm(row)]
-    resolve_sources([row for row in jobs if row["tag"] != row["version"]])
+    # Only stable builds have a released revision. They keep its versions of the features.
+    resolve_sources([row for row in jobs if "revision" not in row])
     for row in jobs:
         row.pop("features", None)
-    targets = {}
+    targets, custom_targets = {}, {}
     if os.environ.get("PUBLISH") == "true":
         for job in jobs:
-            targets.setdefault(job["tag"], {}).setdefault(job["image"], []).append(job["arch"])
+            group = custom_targets if is_custom(job) else targets
+            group.setdefault(job["tag"], {}).setdefault(job["image"], []).append(job["arch"])
     output("targets", targets)
-    output("bases", batches(bases))
-    output("children", batches(children))
+    output("custom_targets", custom_targets)
+    output("bases", batches([row for row in jobs if on_kasm(row)]))
+    output("children", batches([row for row in jobs if not on_kasm(row) and not is_custom(row)]))
+    output("custom", batches([row for row in jobs if is_custom(row)]))
     output("promote", promote)
     output("missing", missing)
     summary(f"Selected {len(jobs)} build(s).")
@@ -368,7 +413,7 @@ def prepare(row):
         git("restore", "--source=" + row["revision"], "--worktree", "--", *INPUTS)
     pins = row.get("pins", {})
     snapshot = ""
-    if row["tag"] == row["version"]:
+    if "revision" in row:
         pins = {}
         revision = row["revision"]
         stamp = int(git("show", "-s", "--format=%ct", revision))
@@ -392,7 +437,9 @@ def prepare(row):
     base = ""
     if "base" in row:
         base, parent = row["base"], row["digest"]
-        if not on_kasm(row):
+        if is_custom(row):
+            digest(parent)
+        elif not on_kasm(row):
             arch = row["arch"]
             staged = not parent
             if staged:
@@ -416,7 +463,7 @@ def write_bake_file(row, base, pins, snapshot):
         file.write_text(json.dumps(legacy_images.bake_file(Path("."), row, base, snapshot)))
     else:
         env = dict(os.environ, KASM_TAG=row["version"], APT_SNAPSHOT=snapshot, FEATURE_VERSIONS=json.dumps(pins) if pins else "")
-        command = [sys.executable, "-B", "common/bake.py", *(["--base", f"docker-image://docker.io/{base}"] if base else [])]
+        command = [sys.executable, "-B", "common/bake.py", *(["--base", f"docker-image://{base}"] if base else [])]
         file.write_text(subprocess.check_output(command, env=env, text=True))
     output("bake", str(file))
 
@@ -502,6 +549,36 @@ def publish(rows, targets, approve=False):
     return refresh
 
 
+def publish_custom(rows, targets):
+    """Publish each custom image that passed its tests. One that failed keeps its tags and does not hold up the others."""
+    for tag, selected in targets.items():
+        for row in rows:
+            if row["image"] not in selected:
+                continue
+            repository, command, values = repo(row), [], {}
+            try:
+                tested = {arch: tested_image(row["image"], tag, arch) for arch in ARCHES}
+            except FileNotFoundError:
+                print(f"::error::{row['image']}:{tag} did not pass its build and tests. The published image stays.")
+                continue
+            for arch, (value, size) in tested.items():
+                _, part = published(f"{repository}@{value}")
+                current = part.get(arch)
+                if (not current or current.digest != value or current.labels.get(OCI + "revision") != os.environ["GITHUB_SHA"]
+                        or current.labels.get(RECIPE) != row["recipe"]):
+                    raise ValueError(f"Unexpected build for {repository}:{tag} on {arch}")
+                values[arch] = (value, size)
+                command += ["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"]
+            # latest follows the released version, never develop.
+            names = [tag] if tag == "develop" else [tag, "latest"]
+            subprocess.run([*IMAGETOOLS, "create", *(part for name in names for part in ("-t", f"{repository}:{name}")), *command],
+                           check=True)
+            for name in names:
+                if platforms(json.loads(inspect(f"{repository}:{name}", "{{json .Manifest}}"))) != values:
+                    raise RuntimeError(f"Platform digest or size mismatch after publishing {repository}:{name}")
+                summary(f"Published `{repository}:{name}`")
+
+
 def alias(repository, tag, value):
     ref = f"{repository}:{tag}"
     subprocess.run([*IMAGETOOLS, "create", "--prefer-index=false", "-t", ref,
@@ -549,7 +626,10 @@ if __name__ == "__main__":
         missing = json.loads(os.environ["MISSING"])
         rows = [row for row in select_images() if row["image"] not in missing]
         targets = json.loads(os.environ["TARGETS"])
-        selected = {name for group in targets.values() for name in group}
+        custom_targets = json.loads(os.environ["CUSTOM_TARGETS"])
+        custom = [row for row in rows if is_custom(row)]
+        rows = [row for row in rows if not is_custom(row)]
+        selected = {name for group in [*targets.values(), *custom_targets.values()] for name in group}
         mode = os.environ["PROMOTE"]
         if not can_promote(None if mode else selected, "HEAD", "FETCH_HEAD"):
             raise RuntimeError("Newer image changes must pass verification before publication")
@@ -559,3 +639,4 @@ if __name__ == "__main__":
             for version in versions:
                 refresh |= promote_weekly(rows, version)
         output("catalog", refresh)
+        publish_custom(custom, custom_targets)

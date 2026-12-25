@@ -7,7 +7,8 @@ source "$(dirname "$0")/helpers.sh"
 
 profile -e IMAGE_NAME="$name" <<'CHECK'
 source /etc/os-release
-[[ -$IMAGE_NAME- == *"-$ID-$VERSION_CODENAME-"* ]]
+# The name of an image on Kasm's says which distribution it has.
+[[ $IMAGE_NAME != kasm-* || $IMAGE_NAME- == *"-$ID-$VERSION_CODENAME-"* ]]
 [[ $(id -u):$(id -g) == 1000:1000 && $(whoami) == kasm-user ]]
 [[ ! -e /features/install.sh && ! -e /plan && ! -e /src/common ]]
 [[ $(getent passwd 1000) == *:/home/kasm-user:"$SHELL" && $CODEUP_SHELL == "${SHELL##*/}" ]]

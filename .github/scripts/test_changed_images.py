@@ -303,6 +303,54 @@ with TemporaryDirectory() as repo:
         changed_images(before, snapshot())
     zsh.unlink()
     feature("zsh")
+    # A custom image has its own Dockerfile, or a list of features for the shared one.
+    before = snapshot()
+    own = {"title": "Own", "description": "Test", "from": "ubuntu:24.04", "version": "1.0.0", "update": "monthly"}
+    folder = Path("images/own")
+    folder.mkdir()
+    for name, content in (("image.json", json.dumps(own)), ("Dockerfile", "FROM base\n"), ("test.sh", "")):
+        (folder / name).write_text(content)
+    row = {"image": "own", **own, "features": []}
+    assert changed_images(before, snapshot()) == [row]
+    assert resolve_features(Path("."), "own") == ([], [])
+    before = snapshot()
+    Path("common/entrypoint.sh").write_text("changed\n")
+    Path("common/versions.json").write_text("changed\n")
+    assert row not in changed_images(before, snapshot())
+    before = snapshot()
+    (folder / "Dockerfile").write_text("FROM base AS desktop\n")
+    assert changed_images(before, snapshot()) == [row]
+
+    def rejects_own(error, **change):
+        (folder / "image.json").write_text(json.dumps({key: value for key, value in {**own, **change}.items() if value}))
+        rejects(error + ".* images/own/image.json")
+
+    rejects_own("Missing field update, version", update=None, version=None)
+    rejects_own("Expected weekly, monthly or manual as update", update="kasm")
+    rejects_own("Expected a version such as 1.0.0", version="latest")
+    for base in ("ubuntu", "kasm-core-noble", "ubuntu:24.04 --privileged", "UBUNTU:24.04", "docker-image://ubuntu:24.04"):
+        rejects_own("Expected an image with its tag as from", **{"from": base})
+    (folder / "features.txt").write_text("fish\n")
+    rejects_own("The Dockerfile in common/ installs features")
+    (folder / "features.txt").unlink()
+    (folder / "test.sh").unlink()
+    rejects_own("An image with its own Dockerfile needs test.sh")
+    (folder / "Dockerfile").unlink()
+    for base in ("kasmweb/noble-desktop:1.19.0", "ghcr.io/example/desktop:2", "registry.example.com:5000/a/b:v1.0_x"):
+        (folder / "image.json").write_text(json.dumps({**own, "from": base}))
+        (folder / "features.txt").write_text("fish\n")
+        assert changed_images(before, snapshot()) == [{**row, "from": base, "features": ["fish"]}]
+    before = snapshot()
+    Path("common/entrypoint.sh").write_text("changed again\n")
+    assert "own" in [row["image"] for row in changed_images(before, snapshot())]
+    file.write_text(json.dumps({**good, "version": "1.0.0"}))
+    rejects("Unknown field version in images/kasm-core-noble-zsh")
+    file.write_text(json.dumps(good))
+    dockerfile = file.with_name("Dockerfile")
+    dockerfile.touch()
+    rejects("The Dockerfile in common/ builds every kasm- image")
+    dockerfile.unlink()
+
     omz_folder = omz.parent
     before = snapshot()
     for path in omz_folder.iterdir():

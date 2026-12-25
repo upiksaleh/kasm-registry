@@ -29,10 +29,10 @@ on:
         options: [check, daily, weekly, rebuild, release]
         default: check
       version:
-        description: Kasm version (required for release, empty checks all supported versions)
+        description: Kasm version (required to release its images, empty checks all supported versions)
         type: string
       image:
-        description: Image name for rebuild (leave empty for all)
+        description: Image to rebuild (empty for all) or custom image to release
         type: string
 
 permissions:
@@ -54,7 +54,9 @@ jobs:
     outputs:
       bases: ${{ steps.detect.outputs.bases }}
       children: ${{ steps.detect.outputs.children }}
+      custom: ${{ steps.detect.outputs.custom }}
       targets: ${{ steps.detect.outputs.targets }}
+      custom_targets: ${{ steps.detect.outputs.custom_targets }}
       promote: ${{ steps.detect.outputs.promote }}
       missing: ${{ steps.detect.outputs.missing }}
     steps:
@@ -116,12 +118,28 @@ jobs:
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
+  # A custom image that fails does not hold up the others.
+  custom:
+    needs: plan
+    if: needs.plan.outputs.custom != '[]'
+    name: Custom ${{ matrix.batch }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.custom) }}
+    uses: ./.github/workflows/build-image-batch.yml
+    with:
+      images: ${{ matrix.entries }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
   publish:
-    needs: [plan, base, child]
+    needs: [plan, base, child, custom]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (needs.plan.outputs.promote != '' || needs.plan.outputs.targets != '{}') &&
+      (needs.plan.outputs.promote != '' || needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}') &&
       (needs.base.result == 'success' || needs.base.result == 'skipped') &&
       (needs.child.result == 'success' || needs.child.result == 'skipped')
     runs-on: ubuntu-latest
@@ -134,7 +152,7 @@ jobs:
           persist-credentials: false
       - *login
       - name: Collect tested digests and sizes
-        if: needs.plan.outputs.targets != '{}'
+        if: needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}'
         uses: actions/download-artifact@v8
         with:
           pattern: tested-*
@@ -144,6 +162,7 @@ jobs:
         name: Verify platforms, publish indexes and promote channels
         env:
           TARGETS: ${{ needs.plan.outputs.targets }}
+          CUSTOM_TARGETS: ${{ needs.plan.outputs.custom_targets }}
           PROMOTE: ${{ needs.plan.outputs.promote }}
           MISSING: ${{ needs.plan.outputs.missing }}
           MODE: ${{ inputs.mode }}
