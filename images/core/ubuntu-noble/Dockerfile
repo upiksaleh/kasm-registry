@@ -20,7 +20,7 @@ RUN --mount=type=bind,source=common/configure-xfce.py,target=/tmp/configure-xfce
     printf '%s\n' 'PS1="\u:\w$ "' >> /home/kasm-default-profile/.bashrc
 COPY --chmod=755 common/entrypoint.sh /opt/codeup-kasm/bin/codeup-init
 COPY --chmod=644 common/settings.py common/load-bashrc.sh /opt/codeup-kasm/bin/
-COPY --chmod=755 common/session.sh /opt/codeup-kasm/bin/session.sh
+COPY --chmod=755 common/install-features.sh common/session.sh /opt/codeup-kasm/bin/
 COPY --chmod=644 common/session.desktop /etc/xdg/autostart/codeup-session.desktop
 RUN sed -i 's|^\( *\)source $HOME/.bashrc$|\1source /opt/codeup-kasm/bin/load-bashrc.sh|' /dockerstartup/vnc_startup.sh && \
     grep -q '^ *source /opt/codeup-kasm/bin/load-bashrc.sh$' /dockerstartup/vnc_startup.sh

@@ -10,7 +10,7 @@ import images from '../../session-settings.json'
 import codeupSettings from '../../lib/codeup-settings'
 import { majorMinor } from '../../lib/versions'
 
-const { applySettings, hasFormField, pageFields, readSettings, settingErrors } = codeupSettings(images)
+const { applySettings, canAsk, pageFields, readSettings, settingErrors } = codeupSettings(images)
 
 
 export async function getStaticPaths() {
@@ -316,7 +316,7 @@ export default function New({ workspace }) {
                 onChange={updateSetting}
                 selectStyles={customStyles}
                 hasLaunchForm={Boolean(combined.launch_config)}
-                canAsk={key => hasFormField(combined, key)}
+                canAsk={key => canAsk(combined, key, image)}
               />
             )}
 

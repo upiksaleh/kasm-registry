@@ -13,10 +13,13 @@ from pathlib import Path
 FOLDER = "features"
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 REQUIRED = {"name", "description", "category"}
-FIELDS = REQUIRED | {"depends", "version", "sha256", "source", "shell", "settings"}
+FIELDS = REQUIRED | {"depends", "version", "sha256", "source", "shell", "settings", "on_demand"}
 SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
 # The username and shell belong to every image. images/common/entrypoint.sh applies them.
 BASE = "images/common"
+SESSION = "/opt/codeup-kasm/session"
+# Files that only the resolver, the tests or people read. install.sh never sees them.
+DESCRIPTIONS = ("feature.json", "form.json", "start.sh", "session.sh", "test.sh", "README.md")
 MACHINES = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 
 
@@ -53,7 +56,8 @@ def check_settings(settings, path):
                 raise ValueError(f"{message} for {key} in {path}")
 
         # Every key becomes an environment variable. This prefix keeps PATH and the like out of reach.
-        check(matches(r"CODEUP_[A-Z][A-Z0-9_]*", key) and not key.startswith("CODEUP_FORM_"), "Invalid setting name")
+        check(matches(r"CODEUP_[A-Z][A-Z0-9_]*", key) and not key.startswith(("CODEUP_FORM_", "CODEUP_INSTALL_")),
+              "Invalid setting name")
         check(isinstance(setting, dict), "Expected an object")
         unknown = sorted(setting.keys() - {"default", "values", "pattern", "file", "switch"})
         check(not unknown, f"Unknown field {', '.join(unknown)}")
@@ -116,7 +120,26 @@ def load_feature(root, name):
               and matches(r"\w[\w./-]*", source["ref"]) and ".." not in source["ref"], "Invalid source")
         check(matches(r"[0-9a-f]{40}", version) and matches(checksum, sha256),
               "A source needs a commit as version and one sha256")
+    if "on_demand" in data:
+        check(data["on_demand"] is True, "Invalid on_demand")
+        # Root runs this installer while the desktop user is active. It only gets a pinned download.
+        check((folder / "install.sh").exists() and sha256, "on_demand needs install.sh, version and sha256")
+        extra = sorted(field for field in ("depends", "settings", "shell", "source") if data.get(field))
+        extra += [script for script in ("start.sh", "session.sh") if (folder / script).exists()]
+        check(not extra, f"on_demand does not support {', '.join(extra)}")
     return data
+
+
+def on_demand_features(root, installed=()):
+    """List the features that a session can add to an image. Those in the image already are not offered."""
+    names = sorted(path.parent.name for path in (root / FOLDER).glob("*/feature.json") if read_json(path).get("on_demand"))
+    return [name for name in names if load_feature(root, name) and name not in installed]
+
+
+def on_demand_setting(name):
+    """Return the variable that picks a feature and its rules. Users can answer only when its switch is on."""
+    suffix = "INSTALL_" + name.upper().replace("-", "_")
+    return "CODEUP_" + suffix, {"default": "false", "values": ["true", "false"], "switch": "CODEUP_FORM_" + suffix}
 
 
 def archive_source(root, name):
@@ -190,8 +213,8 @@ def resolve_features(root, workspace, core, variant=""):
     return shared, extra
 
 
-def install_command(root, name, pin=None):
-    """Build the line that runs a feature's install.sh with its version and checksum."""
+def install_command(root, name, folder, pin=None):
+    """Build the command that runs the install.sh in folder with the feature's version and checksum."""
     feature = load_feature(root, name)
     values = {"FEATURE_VERSION": feature.get("version"), "FEATURE_SHA256": feature.get("sha256")}
     if isinstance(values["FEATURE_SHA256"], dict):
@@ -206,7 +229,13 @@ def install_command(root, name, pin=None):
             raise ValueError(f"Invalid archive pin for {name}")
         values["FEATURE_VERSION"], values["FEATURE_SHA256"] = pin.split()
     settings = "".join(f"{key}={shlex.quote(value)} " for key, value in values.items() if value)
-    return f'echo "Installing {name}"\n{settings}bash /features/{name}/install.sh </dev/null\n'
+    return f"{settings}bash {folder}/install.sh </dev/null"
+
+
+def copy_installer(root, name, target):
+    shutil.copytree(root / FOLDER / name, target, symlinks=True)
+    for extra in DESCRIPTIONS:
+        (target / extra).unlink(missing_ok=True)
 
 
 def stage_features(root, target, features, pins):
@@ -214,12 +243,10 @@ def stage_features(root, target, features, pins):
     target.mkdir(parents=True)
     commands = "set -eu\n"
     for name in features:
-        folder = root / FOLDER / name
-        if (folder / "install.sh").exists():
-            commands += install_command(root, name, pins.get(name))
-            shutil.copytree(folder, target / name, symlinks=True)
-            for extra in ("feature.json", "form.json", "start.sh", "session.sh", "test.sh", "README.md"):
-                (target / name / extra).unlink(missing_ok=True)
+        if (root / FOLDER / name / "install.sh").exists():
+            command = install_command(root, name, f"/features/{name}", pins.get(name))
+            commands += f'echo "Installing {name}"\nwork=$(mktemp -d)\n(cd "$work" && {command})\nrm -rf "$work"\n'
+            copy_installer(root, name, target / name)
     (target / "install.sh").write_text(commands)
 
 
@@ -233,6 +260,7 @@ def merge_settings(root, features):
         if repeated:
             raise ValueError(f"{name} repeats the setting {', '.join(repeated)}")
         settings.update(added)
+    settings.update(on_demand_setting(name) for name in on_demand_features(root, features))
     return settings
 
 
@@ -250,6 +278,13 @@ def stage_session(root, target, features):
                 (target / name).mkdir(exist_ok=True)
                 shutil.copyfile(source, target / name / script)
                 (target / name / script).chmod(0o755)
+    # images/common/install-features.sh reads this list. A desktop can still hold the files that its core offered.
+    offered = on_demand_features(root, features)
+    (target / "on_demand.txt").write_text("".join(f"{name} {load_feature(root, name)['name']}\n" for name in offered))
+    for name in offered:
+        copy_installer(root, name, target / "on_demand" / name)
+        command = install_command(root, name, f"{SESSION}/on_demand/{name}")
+        (target / "on_demand" / f"{name}.sh").write_text(f"{command}\n")
 
 
 if __name__ == "__main__":

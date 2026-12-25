@@ -13,24 +13,36 @@ const file_mapping = {
   is_executable: false
 }
 
-function sessionConfig(image) {
+// Features that the image already has are not offered again.
+function pickFields({ on_demand, installed }, features, friendlyName) {
+  const unknown = features.filter(name => !Object.hasOwn(on_demand, name) && !installed.includes(name))
+  if (unknown.length) throw new Error(`The image of ${friendlyName} cannot install ${unknown.join(', ')} for a session`)
+  return Object.keys(on_demand).filter(name => features.includes(name)).map(name => on_demand[name])
+}
+
+function sessionConfig(image, features, friendlyName) {
   const [, name] = /^(?:docker\.io\/)?codeupid\/kasm-([a-z0-9._-]+)/.exec(image || '') || []
   if (!Object.hasOwn(images, name)) return null
   const { form, switches } = images[name]
-  // The entries in this registry let users answer every field.
-  const environment = Object.fromEntries(Object.values(switches).map(key => [key, 'true']))
-  return { run_config: { user: 'root', environment }, launch_config: { file_mapping, launch_form: form } }
+  const launch_form = [...form, ...pickFields(images[name], features, friendlyName)]
+  // The entries in this registry let users answer every field of their form.
+  const environment = Object.fromEntries(launch_form.filter(({ key }) => key in switches).map(({ key }) => [switches[key], 'true']))
+  return { run_config: { user: 'root', environment }, launch_config: { file_mapping, launch_form } }
 }
 
 // "codeup_settings": true stands for the run_config and launch_config of the image. It is not published.
+// "codeup_settings": { "features": ["kubectl"] } also lets users pick those features in the form.
 function addSessionSettings({ codeup_settings: shared = false, ...workspace }) {
   if (shared === false) return workspace
   const name = workspace.friendly_name
-  if (shared !== true) throw new Error(`Set codeup_settings to true or false in ${name}`)
+  const features = shared === true ? [] : shared?.features
+  if (!Array.isArray(features) || (shared !== true && (Object.keys(shared).length !== 1 || !features.length))) {
+    throw new Error(`Set codeup_settings to true, false or a list of features in ${name}`)
+  }
   if ('run_config' in workspace || 'launch_config' in workspace) {
     throw new Error(`Remove codeup_settings to give ${name} its own run_config or launch_config`)
   }
-  const configs = workspace.compatibility.map(({ image }) => sessionConfig(image))
+  const configs = workspace.compatibility.map(({ image }) => sessionConfig(image, features, name))
   if (configs.includes(null)) throw new Error(`codeup_settings needs a codeupid image from this repository in ${name}`)
   // Kasm keeps one form per workspace, so every listed version must support it.
   if (new Set(configs.map(config => JSON.stringify(config))).size !== 1) {
@@ -39,7 +51,8 @@ function addSessionSettings({ codeup_settings: shared = false, ...workspace }) {
   return { ...workspace, ...configs[0] }
 }
 
-// The New page needs only the administrator's fields.
-const pageSettings = Object.fromEntries(Object.entries(images).map(([name, { page, switches }]) => [name, { page, switches }]))
+// The New page needs the administrator's fields, and the form fields that administrators can add.
+const pageSettings = Object.fromEntries(Object.entries(images).map(([name, { page, switches, on_demand }]) =>
+  [name, { page, switches, picks: Object.values(on_demand) }]))
 
 module.exports = { addSessionSettings, pageSettings }

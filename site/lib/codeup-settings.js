@@ -1,5 +1,5 @@
 // Session settings of the codeupid images on the New page. processing/session_settings.py describes
-// the fields of each image: { "<image>": { page: [...fields], switches: { "<setting>": "<variable>" } } }.
+// the fields of each image: { "<image>": { page: [...fields], switches: { "<setting>": "<variable>" }, picks: [...form fields] } }.
 module.exports = images => {
   const known = Object.values(images)
   const switches = Object.assign({}, ...known.map(image => image.switches))
@@ -7,10 +7,12 @@ module.exports = images => {
   // A setting with this option shows its switch as one of the choices.
   const showsSwitch = field => field.options.some(option => option.value === 'form')
 
-  function pageFields(image) {
+  function findImage(image) {
     const [, name] = /^(?:docker\.io\/)?codeupid\/kasm-([a-z0-9._-]+)/.exec(image || '') || []
-    return Object.hasOwn(images, name) ? images[name].page : null
+    return Object.hasOwn(images, name) ? images[name] : null
   }
+
+  const pageFields = image => findImage(image)?.page ?? null
 
   function readSettings(workspace, image) {
     const environment = workspace.run_config?.environment || {}
@@ -22,6 +24,10 @@ module.exports = images => {
   }
 
   const hasFormField = (workspace, key) => Boolean(workspace.launch_config?.launch_form?.some(field => field.key === key))
+
+  // Features to pick can join any launch form. The other fields come with the catalog entry.
+  const canAsk = (workspace, key, image) => hasFormField(workspace, key) ||
+    Boolean(workspace.launch_config?.launch_form && findImage(image)?.picks.some(field => field.key === key))
 
   function settingErrors(settings, image) {
     const errors = {}
@@ -51,12 +57,14 @@ module.exports = images => {
     const result = { ...workspace, run_config: config }
     // The image ignores these answers unless their switch is on, so do not ask for them.
     const ignored = Object.keys(switches).filter(key => merged[switches[key]] !== 'true')
-    if (ignored.some(key => hasFormField(workspace, key))) {
+    const added = findImage(image).picks.filter(({ key }) => merged[switches[key]] === 'true' &&
+      canAsk(workspace, key, image) && !hasFormField(workspace, key))
+    if (added.length || ignored.some(key => hasFormField(workspace, key))) {
       const { launch_form, ...launch } = workspace.launch_config
-      result.launch_config = { ...launch, launch_form: launch_form.filter(field => !ignored.includes(field.key)) }
+      result.launch_config = { ...launch, launch_form: [...launch_form.filter(field => !ignored.includes(field.key)), ...added] }
     }
     return result
   }
 
-  return { applySettings, hasFormField, pageFields, readSettings, settingErrors }
+  return { applySettings, canAsk, pageFields, readSettings, settingErrors }
 }

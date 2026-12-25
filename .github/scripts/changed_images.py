@@ -56,7 +56,9 @@ def discover_images(root=Path(".")):
     targets = {}
     layout = feature_layout(root)
     images = root / "images"
-    shared = ["images/docker-bake.hcl", "images/.dockerignore", "images/common/"]
+    # Every image carries the installers that a session can run. Older releases have none.
+    shared = ["images/docker-bake.hcl", "images/.dockerignore", "images/common/",
+              *(f"{resolve_features.FOLDER}/{feature}/" for feature in resolve_features.on_demand_features(root))]
 
     def add(name, target, inputs, features=None, **args):
         for part in (name, *args.values()):

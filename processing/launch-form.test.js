@@ -29,6 +29,25 @@ test('each desktop offers the settings its image supports', () => {
   assert.deepEqual(shells(omz), ['default', 'zsh', 'bash'])
 })
 
+test('an entry decides which features users can pick', () => {
+  const settings = features => addSessionSettings(example(omz, { codeup_settings: features ? { features } : true }))
+  const plain = settings()
+  const picked = settings(['terraform', 'kubectl'])
+  const added = picked.launch_config.launch_form.slice(plain.launch_config.launch_form.length)
+  assert.deepEqual(picked.launch_config.launch_form.slice(0, -2), plain.launch_config.launch_form)
+  assert.deepEqual(added.map(({ key, value, options }) => [key, value, options.map(option => option.value)]),
+    ['KUBECTL', 'TERRAFORM'].map(name => ['CODEUP_INSTALL_' + name, 'false', ['false', 'true']]))
+  assert.deepEqual(picked.run_config.environment, {
+    ...plain.run_config.environment, CODEUP_FORM_INSTALL_KUBECTL: 'true', CODEUP_FORM_INSTALL_TERRAFORM: 'true'
+  })
+  assert.ok(!Object.keys(plain.run_config.environment).some(key => key.includes('INSTALL')))
+  // The image already has Zsh, so there is nothing to pick.
+  assert.deepEqual(settings(['zsh']), plain)
+  assert.throws(() => settings(['kubectl', 'fish']), /cannot install fish/)
+  assert.throws(() => settings([]), /list of features/)
+  assert.throws(() => addSessionSettings(example(omz, { codeup_settings: { features: ['helm'], sudo: true } })), /list of features/)
+})
+
 test('the form accepts only public HTTPS dotfiles addresses', () => {
   const form = addSessionSettings(example(omz)).launch_config.launch_form.find(field => field.key === 'CODEUP_DOTFILES')
   for (const url of ['https://github.com/me/dotfiles', 'https://git.example.com:8443/~me/dot.files.git', 'https://gitlab.com/a/b/c/']) {
@@ -45,7 +64,8 @@ test('rejects unclear or conflicting entries', () => {
   assert.throws(() => addSessionSettings(example('kasmweb/firefox:1.19.0')), /needs a codeupid image/)
   assert.throws(() => addSessionSettings(example('codeupid/kasm-ubuntu-noble-desktop-missing:develop')), /needs a codeupid image/)
   assert.throws(() => addSessionSettings(example(omz, { run_config: {} })), /its own run_config/)
-  assert.throws(() => addSessionSettings(example(omz, { codeup_settings: 'true' })), /true or false/)
+  assert.throws(() => addSessionSettings(example(omz, { codeup_settings: 'true' })), /true, false/)
+  assert.throws(() => addSessionSettings(example(omz, { codeup_settings: null })), /true, false/)
   assert.throws(() => addSessionSettings(example(omz, {
     compatibility: [{ image: omz }, { image: 'codeupid/kasm-core-ubuntu-noble:develop' }]
   })), /different session settings/)
@@ -57,15 +77,16 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     assert.equal(codeup_settings, undefined)
     assert.equal(workspace.friendly_name, definition.friendly_name)
     // Kasm starts containers as UID 1000 unless the entry asks for root.
-    assert.deepEqual(run_config, { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'true', CODEUP_FORM_SUDO: 'true' } })
+    const picks = (definition.codeup_settings.features || []).map(name => ['CODEUP_FORM_INSTALL_' + name.toUpperCase(), 'true'])
+    assert.deepEqual(run_config, { user: 'root', environment: { CODEUP_FORM_DOTFILES: 'true', CODEUP_FORM_SUDO: 'true', ...Object.fromEntries(picks) } })
 
-    // A blank form must be valid, keep the administrator's defaults and leave sudo off.
+    // A blank form must be valid, keep the administrator's defaults, leave sudo off and pick nothing.
     for (const field of launch_config.launch_form) {
       assert.deepEqual(Object.keys(field).sort(), ['allow_saving', 'display_if', 'help', 'input_type', 'key', 'label', 'options',
         'placeholder', 'required', 'validator_regex', 'validator_regex_description', 'value'])
       assert.ok(field.label && field.help)
       assert.equal(field.required, false)
-      assert.equal(field.value, field.key === 'CODEUP_SUDO' ? 'false' : field.input_type === 'select' ? 'default' : null)
+      assert.equal(field.value, /^CODEUP_(SUDO|INSTALL_)/.test(field.key) ? 'false' : field.input_type === 'select' ? 'default' : null)
       if (field.input_type === 'select') assert.ok(field.options.some(option => option.value === field.value))
       for (const option of field.options) assert.deepEqual(Object.keys(option), ['label', 'value'])
       if (field.validator_regex) assert.match('', new RegExp(field.validator_regex))

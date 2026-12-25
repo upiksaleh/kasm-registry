@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "images"), str(ROOT / ".github/scripts")]
 from changed_images import discover_images
-from resolve_features import BASE, FOLDER, check_settings, load_feature, merge_settings, read_json, resolve_features
+from resolve_features import (BASE, FOLDER, check_settings, load_feature, merge_settings, on_demand_features, on_demand_setting,
+                              read_json, resolve_features)
 
 # Kasm's launch form fields and their empty values.
 FIELD = {"label": None, "value": None, "input_type": "text", "required": False, "allow_saving": True,
@@ -50,13 +51,25 @@ def load_form(folder, settings):
     return form
 
 
+def pick_form(feature):
+    """Describe the choice to install a feature at session start. Its text comes from feature.json."""
+    label, help = f"Install {feature['name']}", feature["description"]
+    return {
+        "form": {"label": label, "value": "false", "input_type": "select", "help": f"{help} Ready shortly after the desktop opens.",
+                 "options": [{"value": "false", "label": "No"}, {"value": "true", "label": "Yes"}]},
+        "page": {"label": label, "help": f"{help} Each session downloads it, so the server needs internet access.",
+                 "options": [{"value": "false", "label": "Disabled"}, {"value": "true", "label": "Enabled for everyone"},
+                             {"value": "form", "label": "Let users choose"}]},
+    }
+
+
 def with_shells(options, shells):
     # The shells of the image follow the first choice, which keeps the default.
     return [*options[:1], *shells, *options[1:]]
 
 
 def image_settings(root, features):
-    """Return the launch form fields and the New page fields of an image."""
+    """Return the launch form fields and the New page fields of an image, and the features it has or can install."""
     settings = merge_settings(root, features)
     base = root / BASE
     entries = list(load_form(base, check_settings(read_json(base / "settings.json"), base / "settings.json")).items())
@@ -71,7 +84,13 @@ def image_settings(root, features):
                 raise ValueError(f"{key} of {name} follows {entry['after']}, which this image does not have")
             entries.insert(keys.index(entry["after"]) + 1 if "after" in entry else len(entries), (key, entry))
 
-    form, page, switches = [], [], {}
+    picks = {}
+    for name in on_demand_features(root, features):
+        key, _ = on_demand_setting(name)
+        picks[key] = name
+        entries.append((key, pick_form(load_feature(root, name))))
+
+    form, page, switches, on_demand = [], [], {}, {}
     for key, entry in entries:
         setting = settings[key]
         field = {"key": key, **FIELD, **entry["form"]}
@@ -84,8 +103,11 @@ def image_settings(root, features):
             for item in (field, defaults):
                 if item["input_type"] != "select":
                     item["validator_regex"] = f"^({setting['pattern']})?$"
+        # A catalog entry names the features that its form offers.
+        if key in picks:
+            on_demand[picks[key]] = field
         # Bash alone is not a choice.
-        if field["input_type"] != "select" or len([o for o in field["options"] if o["value"] != "default"]) > 1:
+        elif field["input_type"] != "select" or len([o for o in field["options"] if o["value"] != "default"]) > 1:
             form.append(field)
         switch = defaults.pop("switch", None)
         page.append({name: defaults[name] for name in (
@@ -95,7 +117,7 @@ def image_settings(root, features):
         if switch:
             page.append({"key": setting["switch"], "asks": key, "input_type": "select", **switch, "options": [
                 {"value": "true", "label": "Let users choose"}, {"value": "false", "label": "Disabled"}]})
-    return {"form": form, "page": page, "switches": switches}
+    return {"form": form, "page": page, "switches": switches, "on_demand": on_demand, "installed": features}
 
 
 def all_settings(root):

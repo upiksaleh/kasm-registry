@@ -151,6 +151,16 @@ with TemporaryDirectory() as repo:
         file.write_text((file.read_text() if file.exists() else "") + "\n")
         assert changed_images(before, snapshot()) == expected, path
 
+    # Every image carries the installer of a feature that sessions can add, even when no list names it.
+    before = snapshot()
+    feature("kubectl", on_demand=True, version="1.0", sha256="a" * 64)
+    assert changed_images(before, snapshot()) == [other, noble, *children]
+    before = snapshot()
+    Path("features/kubectl/README.md").touch()
+    assert changed_images(before, snapshot()) == []
+    feature("kubectl")
+    assert changed_images(before, snapshot()) == []
+
     # Promotion runs from the original checkout after fetching the current branch.
     target = children[1]["image"]
     built = revision()
@@ -240,7 +250,8 @@ with TemporaryDirectory() as repo:
         ({"version": "1;id"}, "Invalid version"),
         ({"shell": "/bin/zsh"}, "Invalid shell"),
         ({"settings": []}, "Invalid settings"),
-        *(({"settings": {key: {}}}, "Invalid setting name") for key in ("PATH", "CODEUP_x", "CODEUP_FORM_SUDO")),
+        *(({"settings": {key: {}}}, "Invalid setting name") for key in (
+            "PATH", "CODEUP_x", "CODEUP_FORM_SUDO", "CODEUP_INSTALL_ZSH")),
         *(({"settings": {"CODEUP_TEST": setting}}, error) for setting, error in (
             ("on", "Expected an object"), ({"require": "x"}, "Unknown field require"), ({"default": True}, "Invalid default"),
             ({"values": []}, "Invalid values"), ({"values": ["a", "default"]}, "Invalid values"),
@@ -252,6 +263,12 @@ with TemporaryDirectory() as repo:
         ({"version": "1.0", "sha256": {"x86_64": checksum}}, "Invalid sha256"),
         ({"version": "1.0", "sha256": checksum, "source": archive}, "A source needs a commit"),
         ({"version": commit, "sha256": {"amd64": checksum}, "source": archive}, "A source needs a commit"),
+        *(({"on_demand": True, "version": "1.0", "sha256": checksum, **change}, error) for change, error in (
+            ({"on_demand": False}, "Invalid on_demand"), ({"sha256": {}}, "Invalid sha256"),
+            ({"depends": ["fish"], "shell": "zsh"}, "on_demand does not support depends, shell"),
+            ({"settings": {"CODEUP_TEST": {}}}, "on_demand does not support settings"),
+            ({"version": commit, "source": archive}, "on_demand does not support source"))),
+        ({"on_demand": True}, "on_demand needs install.sh, version and sha256"),
         *(({"version": commit, "sha256": checksum, "source": dict(archive, **change)}, "Invalid source") for change in (
             {"repository": "../parent"}, {"repository": "http://invalid"}, {"ref": "a..b"}, {"type": "git"})),
     ):

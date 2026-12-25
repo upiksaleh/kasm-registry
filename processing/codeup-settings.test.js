@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
 const { pageSettings } = require('./session-settings')
-const { applySettings, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')(pageSettings)
+const { applySettings, canAsk, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')(pageSettings)
 
 const core = 'codeupid/kasm-core-ubuntu-noble:1.19.0'
 const zsh = 'codeupid/kasm-ubuntu-noble-desktop-zsh:develop'
@@ -76,6 +76,32 @@ test('lets administrators turn off the dotfiles field and still set a shared rep
     launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }] }
   })
   assert.deepEqual(Object.keys(settingErrors({ CODEUP_DOTFILES: 'git@github.com:team/dotfiles' }, core)), ['CODEUP_DOTFILES'])
+})
+
+test('lets administrators choose which features users can pick', () => {
+  const workspace = {
+    run_config: { user: 'root', environment: { CODEUP_FORM_INSTALL_HELM: 'true' } },
+    launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }, { key: 'CODEUP_INSTALL_HELM' }] }
+  }
+  const settings = readSettings(workspace, core)
+  assert.deepEqual(settings, { CODEUP_INSTALL_HELM: 'form' })
+  assert.deepEqual(applySettings(workspace, settings, core), workspace)
+
+  // Users stop choosing Helm, everyone gets kubectl and Terraform joins the form.
+  const result = applySettings(workspace, {
+    CODEUP_INSTALL_HELM: 'false', CODEUP_INSTALL_KUBECTL: 'true', CODEUP_INSTALL_TERRAFORM: 'form'
+  }, core)
+  assert.deepEqual(result.run_config.environment,
+    { CODEUP_INSTALL_HELM: 'false', CODEUP_INSTALL_KUBECTL: 'true', CODEUP_FORM_INSTALL_TERRAFORM: 'true' })
+  const [username, terraform, ...rest] = result.launch_config.launch_form
+  assert.deepEqual([username.key, terraform.key, terraform.value, rest], ['CODEUP_USERNAME', 'CODEUP_INSTALL_TERRAFORM', 'false', []])
+  assert.equal(workspace.launch_config.launch_form.length, 2)
+
+  // Other fields and entries without a launch form cannot get one here.
+  assert.equal(canAsk(workspace, 'CODEUP_INSTALL_TERRAFORM', core), true)
+  assert.equal(canAsk(workspace, 'CODEUP_SUDO', core), false)
+  assert.equal(canAsk({}, 'CODEUP_INSTALL_TERRAFORM', core), false)
+  assert.equal(canAsk(workspace, 'CODEUP_INSTALL_TERRAFORM', 'kasmweb/firefox:1.19.0'), false)
 })
 
 test('reports names the image would reject', () => {

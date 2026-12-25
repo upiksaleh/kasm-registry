@@ -1,0 +1,35 @@
+{
+  "friendly_name": "Ubuntu Noble (Pick Your Tools)",
+  "description": "The Oh My Zsh desktop with a launch form for adding kubectl, Helm or Terraform to a session.",
+  "image_src": "ubuntu-noble-desktop-pick-tools.png",
+  "icon": {
+    "source": "distros/ubuntu.png"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/kasm-ubuntu-noble-desktop-zsh-omz:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
+      "uncompressed_size_mb": 3601
+    }
+  ],
+  "codeup_settings": {
+    "features": [
+      "helm",
+      "kubectl",
+      "terraform"
+    ]
+  }
+}

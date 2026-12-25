@@ -87,6 +87,16 @@ it with the `run_config` and `launch_config` of the image. It builds them from t
 [features](../features/README.md) in the image's recipe, so both always match.
 For an entry with its own values, remove that line and add both objects.
 
+The form offers no tools unless the entry names them. [Ubuntu Noble (Pick Your Tools)](../workspaces/ubuntu-noble-desktop-pick-tools/workspace.json)
+uses the Oh My Zsh image and lists [every feature that a session can install](../features/README.md#let-users-pick-a-feature).
+
+```json
+"codeup_settings": { "features": ["helm", "kubectl", "terraform"] }
+```
+
+On the **New** page, administrators set each tool to **Disabled**, **Enabled for everyone** or **Let users choose**,
+for any CodeUP entry with a launch form. The last one adds the field to the form.
+
 Kasm fills **Docker Run Config Override** and **Launch Config** when the
 workspace is installed. Later catalog changes do not reach installed workspaces.
 Reinstall the workspace or paste `run_config` and `launch_config` from the JSON on its **New** page.
@@ -95,7 +105,7 @@ The form appears for every channel, but an image built before a form setting was
 ignores that answer. New settings reach `develop` when the change is merged, daily with
 the next scheduled build and weekly on Sunday. To update these channels at once, run
 [**Build Kasm images**](images.md#manual-runs) with mode `weekly`. Changed stable images
-need mode `release`.
+need mode `release`. The entry with tools leaves out `1.19.0` until then, because that image would ignore every pick.
 
 To add or change a setting, edit its feature. See [adding a setting](../features/README.md#add-a-setting).
 A change to the text in `form.json` only rebuilds the site.

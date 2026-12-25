@@ -18,3 +18,24 @@ while read -r feature; do
     echo "Testing $feature"
     (source "$folder/test.sh") </dev/null
 done <<< "$features"
+
+# Install the features that sessions can add, then run the same checks. This needs the network. The desktops of
+# a core run the same installers, so test them once.
+[[ $workspace == core ]] || exit 0
+session_profile() {
+    docker run --rm -i --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init -e "$pick=true" "$@" "$image" \
+        /dockerstartup/kasm_default_profile.sh bash -euc '
+            /opt/codeup-kasm/bin/session.sh </dev/null
+            [[ $(< /var/lib/codeup-features/message) == "Ready to use: "* ]] || { cat /var/lib/codeup-features/*.log >&2; exit 1; }
+            exec bash -eu'
+}
+while read -r feature _; do
+    echo "Testing $feature, installed by a session"
+    pick=${feature^^}
+    pick=CODEUP_INSTALL_${pick//-/_}
+    (
+        profile() { session_profile "$@"; }
+        folder=$root/features/$feature
+        source "$folder/test.sh"
+    ) </dev/null
+done < <(docker run --rm --entrypoint cat "$image" /opt/codeup-kasm/session/on_demand.txt)

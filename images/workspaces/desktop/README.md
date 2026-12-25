@@ -82,7 +82,8 @@ from Bash. The plain variant ignores `CODEUP_OMZ_THEME`.
 ```
 
 Registry installations can also ask users for the shell and theme in a
-[launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#launch-form).
+[launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#launch-form),
+or offer [kubectl, Helm and Terraform](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#tools-for-a-session) for a session.
 To bring your own shell configuration, enter a [dotfiles repository](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/core/ubuntu-noble/README.md#dotfiles) there.
 
 On the first interactive Zsh launch, the session user gets a writable copy

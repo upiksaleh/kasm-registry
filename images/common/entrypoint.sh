@@ -105,6 +105,7 @@ while read -r feature; do
     [[ ! -e $session/$feature/start.sh ]] ||
         "$session/$feature/start.sh" </dev/null || fail "The $feature feature could not be set up."
 done < "$session/features.txt"
+/opt/codeup-kasm/bin/install-features.sh </dev/null || echo "codeup-init: The picked features could not be installed." >&2
 
 export HOME=/home/kasm-user USER=$username LOGNAME=$username
 cd "$HOME"

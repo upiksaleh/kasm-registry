@@ -99,6 +99,7 @@ changed by a push. New branches use the fork point from the default branch.
 | Workspace files outside `variants/` | Every variant of that workspace |
 | Variant manifest | That variant |
 | Feature under [`features/`](../features/) | All direct and indirect users. An unused feature selects none |
+| Feature with `on_demand` | All cores and their variants. The next nightly check applies its removal |
 | `form.json` | None. It only changes the site |
 | Feature resolver or test runner | All cores and their variants |
 | Standalone image directory | That standalone image |

@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from session_settings import ROOT, all_settings
+from resolve_features import stage_session
 
 check = TestCase()
 
@@ -61,6 +62,27 @@ with TemporaryDirectory() as tmp:
     assert fields["CODEUP_COLOR"]["validator_regex"] == "^([a-z]+)?$"
     assert desktop["switches"] == {"CODEUP_COLOR": "CODEUP_FORM_COLOR", "CODEUP_ACCESS": "CODEUP_FORM_ACCESS"}
     assert [field["key"] for field in desktop["page"]][2:] == ["CODEUP_COLOR", "CODEUP_FORM_COLOR", "CODEUP_ACCESS"]
+
+    # Every image offers the features that it does not have yet. A core with one built in passes it on.
+    Path(root, "features/kube-tool").mkdir(parents=True)
+    write("features/kube-tool/install.sh", "")
+    feature("kube-tool", on_demand=True, version="1.0", sha256="a" * 64)
+    core, desktop = all_settings(root).values()
+    assert core["switches"]["CODEUP_INSTALL_KUBE_TOOL"] == "CODEUP_FORM_INSTALL_KUBE_TOOL"
+    assert list(core["on_demand"]) == list(desktop["on_demand"]) == ["kube-tool"]
+    assert core["on_demand"]["kube-tool"]["key"] == core["page"][-1]["key"] == "CODEUP_INSTALL_KUBE_TOOL"
+    assert "CODEUP_INSTALL_KUBE_TOOL" not in [field["key"] for field in core["form"] + desktop["form"]]
+    staged = root / "staged"
+    stage_session(root, staged / "core", ["access"])
+    assert (staged / "core/on_demand.txt").read_text() == "kube-tool Kube-Tool\n"
+    assert sorted(path.name for path in (staged / "core/on_demand").rglob("*")) == ["install.sh", "kube-tool", "kube-tool.sh"]
+    write(variant, "prompt\nfish\nkube-tool\n")
+    core, desktop = all_settings(root).values()
+    assert list(core["on_demand"]) == ["kube-tool"] and not desktop["on_demand"] and "kube-tool" in desktop["installed"]
+    assert not [key for key in desktop["switches"] if "INSTALL" in key]
+    stage_session(root, staged / "desktop", ["access", "kube-tool"])
+    assert (staged / "desktop/on_demand.txt").read_text() == "" and not (staged / "desktop/on_demand").exists()
+    assert "INSTALL" not in (staged / "desktop/settings.json").read_text()
 
     def rejects(error, form, settings=None):
         feature("access", settings or {"CODEUP_ACCESS": switch}, form)

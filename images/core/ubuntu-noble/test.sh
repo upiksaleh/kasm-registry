@@ -119,6 +119,34 @@ docker run --rm --network none --entrypoint /bin/bash "$image" -ec '
     if /opt/codeup-kasm/bin/codeup-init touch /tmp/started; then exit 1; fi
     [[ ! -e /tmp/started ]]'
 
+# Nothing is installed unless the workspace or its user asks for it, and users can only ask when the administrator lets them.
+nothing='[[ ! -e /var/lib/codeup-features && ! -x /usr/local/bin/kubectl ]]'
+profile <<<"[[ \$CODEUP_INSTALL_KUBECTL == false ]]; $nothing"
+form '{"CODEUP_INSTALL_KUBECTL": "true", "CODEUP_FORM_INSTALL_KUBECTL": "true", "CODEUP_INSTALL_MISSING": "true"}' <<<"$nothing"
+for answer in false default yes '../../../tmp/x' '$(id)'; do
+    form "{\"CODEUP_INSTALL_KUBECTL\": \"$answer\"}" -e CODEUP_FORM_INSTALL_KUBECTL=true <<<"$nothing"
+done
+refuses -e CODEUP_INSTALL_KUBECTL=yes
+refuses -e CODEUP_FORM_INSTALL_KUBECTL=yes
+
+# Without a network, the other session scripts still run and the user can see what went wrong.
+form '{"CODEUP_INSTALL_KUBECTL": "true"}' -e CODEUP_FORM_INSTALL_KUBECTL=true -e CODEUP_DOTFILES=https://localhost:9/dotfiles <<'CHECK'
+/opt/codeup-kasm/bin/session.sh
+[[ $(cat /var/lib/codeup-features/message) == "Not installed: kubectl. See the logs in /var/lib/codeup-features." ]]
+grep -q 'Could not resolve host' /var/lib/codeup-features/kubectl.log
+[[ ! -e /usr/local/bin/kubectl ]]
+grep -q 'could not be downloaded' ~/.dotfiles.log
+CHECK
+docker run --rm --network none -v "$root/images/common/tests:/tests:ro" --entrypoint /bin/bash "$image" /tests/on-demand.sh
+
+# Reusing a container keeps the tools and retries what failed.
+docker run --rm --network none --entrypoint /bin/bash -e CODEUP_INSTALL_KUBECTL=true -e CODEUP_INSTALL_HELM=true "$image" -ec '
+    cd /opt/codeup-kasm/session/on_demand
+    echo "echo run >> /var/kubectl" > kubectl.sh
+    echo "echo run >> /var/helm; [[ \$(wc -l < /var/helm) == 2 ]]" > helm.sh
+    for run in 1 2 3; do /opt/codeup-kasm/bin/codeup-init /opt/codeup-kasm/bin/session.sh; done
+    [[ $(wc -l < /var/kubectl) == 1 && $(wc -l < /var/helm) == 2 ]]'
+
 # Every feature of the core runs its own checks.
 "$root/images/test-features.sh" core ubuntu-noble "" "$image"
 echo "Ubuntu Noble core runtime checks passed."

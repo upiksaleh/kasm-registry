@@ -53,6 +53,8 @@ Start a new session after changing the settings.
 | `CODEUP_GIT_NAME`, `CODEUP_GIT_EMAIL` | Unset | Container-wide Git defaults. Existing user and repository settings take precedence. |
 | `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
 | `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
+| `CODEUP_INSTALL_HELM`, `CODEUP_INSTALL_KUBECTL`, `CODEUP_INSTALL_TERRAFORM` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. |
+| `CODEUP_FORM_INSTALL_HELM`, `CODEUP_FORM_INSTALL_KUBECTL`, `CODEUP_FORM_INSTALL_TERRAFORM` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
 
@@ -66,7 +68,8 @@ startup. Use a fixed name for staged sessions where assignment happens later.
 
 The CodeUP registry entries include a [Kasm launch form](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form).
 Users can choose a Linux username, Git identity, dotfiles and sudo access before a session starts.
-The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme.
+The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme. **Ubuntu Noble (Pick Your Tools)** also
+offers [tools for the session](#tools-for-a-session).
 Blank fields and **Workspace default** keep the values from Docker Run Config Override.
 
 Kasm saves the answers in `/dockerstartup/codeup_launch_form.json`. The initializer
@@ -79,6 +82,7 @@ reads only the settings of the image's features and checks them like the variabl
 - `CODEUP_GIT_EMAIL`
 - `CODEUP_DOTFILES`, only when the administrator sets `CODEUP_FORM_DOTFILES=true`
 - `CODEUP_SUDO`, only when the administrator sets `CODEUP_FORM_SUDO=true`
+- `CODEUP_INSTALL_<TOOL>`, only when the administrator sets `CODEUP_FORM_INSTALL_<TOOL>=true`
 
 Other keys are ignored. The form also rejects names that appear in a sudo rule, such as
 `admin`. A rejected answer is logged and the workspace value is used. Without the
@@ -137,12 +141,29 @@ another repository, nothing changes until you rename it.
 On the Oh My Zsh desktop, a `.zshrc` that loads `~/.oh-my-zsh` gets a link to the bundled copy
 unless your script installs its own. Your `.zshrc` then sets the theme, not the launch form.
 
+## Tools for a session
+
+Users can add Helm, kubectl and Terraform when they start a session, without a separate image. Installation starts
+once the desktop is open and runs in the background. A notification says which tools are ready. If one fails, the
+desktop and the other tools still work, and `/var/lib/codeup-features` holds its log.
+
+- **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
+- **The server needs internet access** to `get.helm.sh`, `dl.k8s.io` and `releases.hashicorp.com`. Each tool has 5 minutes.
+- **Versions are fixed** by the image and checked against a checksum. Users can pick only the tools listed here and need no sudo.
+- **Dotfiles wait for the tools**, so an install script can use them.
+
+In the registry, **Ubuntu Noble (Pick Your Tools)** offers all three in its form. To offer them in another workspace, choose
+**Let users choose** on the entry's [New page](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
+A tool that is [built into an image](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md#let-users-pick-a-feature)
+is not offered.
+
 ## Session and profile behavior
 
 Keep the entrypoint and run the container as root. The root-owned initializer
 `/opt/codeup-kasm/bin/codeup-init` runs as root with the `start.sh` of each
 [feature](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md#session-scripts), then switches to UID/GID
-`1000:1000` before handing off to Kasm in `/dockerstartup`. Keep profile
+`1000:1000` before handing off to Kasm in `/dockerstartup`. Only the installer of
+[picked tools](#tools-for-a-session) stays root in the background until it is done. Keep profile
 mounts outside `/opt/codeup-kasm`. The home directory
 stays at `/home/kasm-user` for every username. Give each Kasm user a separate
 profile and make it writable by UID 1000. Renaming the account does not

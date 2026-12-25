@@ -4,6 +4,7 @@ A feature adds one thing to a desktop image, such as a shell, a command-line too
 in the launch form. Everything about it lives in `features/<name>/`. An image is a list of feature names:
 [`features.txt`](../images/core/ubuntu-noble/features.txt) for the core and one file for each
 [desktop variant](../images/workspaces/desktop/README.md#add-a-variant), which inherits the core's features.
+A session can also [add some features](#let-users-pick-a-feature) that its image does not have.
 
 | Feature | Category | Adds |
 | --- | --- | --- |
@@ -17,8 +18,8 @@ in the launch form. Everything about it lives in `features/<name>/`. An image is
 | [`helm`](helm/) | tool | Kubernetes package manager |
 | [`terraform`](terraform/) | tool | Terraform |
 
-Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`. The others are
-ready for new variants. The Linux username and the shell choice belong to
+Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`. Users can pick
+`kubectl`, `helm` and `terraform` for a session. `fish` is ready for new variants. The Linux username and the shell choice belong to
 [the images themselves](../images/common/settings.json), because every session needs them.
 
 ## Files
@@ -27,14 +28,14 @@ ready for new variants. The Linux username and the shell choice belong to
 | --- | --- | --- |
 | `feature.json` | Yes | What the feature is, what it needs, which version it installs and which settings it accepts |
 | `form.json` | With settings | The text of those settings in the launch form and on the **New** page. Editing it does not rebuild images |
-| `install.sh` | No | Runs as root while the image is built |
+| `install.sh` | No | Runs as root while the image is built, or at session start for a [picked feature](#let-users-pick-a-feature) |
 | `start.sh` | No | Runs as root at each session start, before the desktop |
 | `session.sh` | No | Runs as the desktop user after the desktop has started |
 | `test.sh` | No | Checks the finished image |
 | `README.md` | No | Notes. Editing it does not rebuild images |
 
 Use lowercase letters, digits and single hyphens in the folder name. Other files, such as
-a `files/` folder, are available to `install.sh` in the folder it runs from.
+a `files/` folder, are available to `install.sh` next to it, in `$(dirname "$0")`.
 
 ## feature.json
 
@@ -45,6 +46,7 @@ This is [`kubectl/feature.json`](kubectl/feature.json).
   "name": "kubectl",
   "description": "Kubernetes command-line client.",
   "category": "tool",
+  "on_demand": true,
   "version": "1.38.0",
   "sha256": {
     "amd64": "1926169e7cc6b4db41157ea544fb523ef2bf610602d2685839e5628fea9c6cdd",
@@ -63,6 +65,7 @@ This is [`kubectl/feature.json`](kubectl/feature.json).
 | `sha256` | No | Checksum of the download, or one checksum per architecture. Needs `version` |
 | `source` | No | GitHub branch to follow. Needs a commit as `version` and one `sha256` |
 | `shell` | No | Login shell in `/usr/bin` that the feature installs, such as `zsh`. The launch form offers it, and `CODEUP_SHELL=auto` picks the first one in the image |
+| `on_demand` | No | `true` if a session can [install the feature](#let-users-pick-a-feature) when its image does not have it |
 | `settings` | No | [Settings](#add-a-setting) that administrators and users can change for a session |
 
 An unknown or misspelled field stops the build.
@@ -87,16 +90,16 @@ builds install the commit in `version`. Stable releases keep the version they we
 1. Create `features/<name>/feature.json`.
 2. Add `install.sh` if there is something to install. It gets `FEATURE_VERSION` and
    `FEATURE_SHA256` for the architecture being built, and `FEATURE_REPOSITORY` when the
-   feature has a `source`. Check every download against the checksum.
+   feature has a `source`. It starts in an empty folder that only root can open and that is deleted afterwards.
+   Download there instead of `/tmp`, and check every download against the checksum.
 
    ```bash
    #!/bin/bash
    set -eu
    arch=$(dpkg --print-architecture)
-   curl -fsSL --retry 3 "https://dl.k8s.io/release/v$FEATURE_VERSION/bin/linux/$arch/kubectl" -o /tmp/kubectl
-   echo "$FEATURE_SHA256  /tmp/kubectl" | sha256sum -c -
-   install -m 0755 /tmp/kubectl /usr/local/bin/kubectl
-   rm /tmp/kubectl
+   curl -fsSL --retry 3 --connect-timeout 10 "https://dl.k8s.io/release/v$FEATURE_VERSION/bin/linux/$arch/kubectl" -o kubectl
+   echo "$FEATURE_SHA256  kubectl" | sha256sum -c -
+   install -m 0755 kubectl /usr/local/bin/kubectl
    ```
 
 3. Add `test.sh`. Its [helpers](../images/common/tests/helpers.sh) start new containers without network
@@ -116,7 +119,36 @@ builds install the commit in `version`. Stable releases keep the version they we
 To update a tool, change `version` and `sha256` in its `feature.json`.
 
 Dependencies run before the features that need them, and each feature runs once. Only the
-selected features are mounted during the build. Of the scripts, only `start.sh` and `session.sh` stay in the image.
+selected features are mounted during the build. Of their scripts, only `start.sh` and `session.sh` stay in the image.
+
+## Let users pick a feature
+
+A tool that is a single download does not need an image of its own. [`kubectl`](kubectl/) shows the two steps.
+
+1. Add `"on_demand": true` to its `feature.json`. The feature needs `install.sh`, `version` and `sha256`. It
+   cannot have `depends`, `settings`, `shell`, `source`, `start.sh` or `session.sh`.
+2. Name it in the `workspace.json` of each [catalog entry](../docs/registry.md#session-settings) whose launch form
+   should offer it.
+
+   ```json
+   "codeup_settings": { "features": ["helm", "kubectl", "terraform"] }
+   ```
+
+Every image gets the `install.sh` and two variables, named after the feature.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CODEUP_INSTALL_KUBECTL` | `false` | `true` installs the feature in every session |
+| `CODEUP_FORM_INSTALL_KUBECTL` | `false` | `true` lets users answer in the launch form |
+
+Administrators set both on the **New** page. The label and help in the form come from `name` and `description`.
+
+[`install-features.sh`](../images/common/install-features.sh) runs the same `install.sh` as root once the desktop is
+open. Picks install side by side and stop after 5 minutes. The `session.sh` scripts wait for them, so `dotfiles` can use
+the tools. A notification says what is ready and what failed. The logs are in `/var/lib/codeup-features`.
+
+An image that lists the feature has it built in. It has neither variable and never installs it again. Prefer that
+for shells, APT packages and servers without internet access.
 
 ## Add a setting
 
@@ -177,7 +209,7 @@ The form, the **New** page and the checks in the image follow. Test the image as
 | `file` | File that must exist, such as `/opt/oh-my-zsh/themes/{value}.zsh-theme`. With `values`, either one is enough |
 | `switch` | Administrator's `CODEUP_FORM_*` variable. Users can answer only when it is `true`. The entries in this registry turn it on |
 
-Names start with `CODEUP_`, and each belongs to one feature. A form answer that breaks a rule is logged,
+Names start with `CODEUP_`, and each belongs to one feature. `CODEUP_FORM_` and `CODEUP_INSTALL_` are reserved. A form answer that breaks a rule is logged,
 and the session uses the workspace value. An answer has at most 256 printable characters.
 
 ### Text in form.json
