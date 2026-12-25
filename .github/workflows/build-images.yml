@@ -58,7 +58,8 @@ jobs:
       targets: ${{ steps.detect.outputs.targets }}
       custom_targets: ${{ steps.detect.outputs.custom_targets }}
       promote: ${{ steps.detect.outputs.promote }}
-      missing: ${{ steps.detect.outputs.missing }}
+      absent: ${{ steps.detect.outputs.absent }}
+      new: ${{ steps.detect.outputs.new }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -139,12 +140,13 @@ jobs:
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (needs.plan.outputs.promote != '' || needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}') &&
+      (needs.plan.outputs.promote != '' || needs.plan.outputs.new != '[]' || needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}') &&
       (needs.base.result == 'success' || needs.base.result == 'skipped') &&
       (needs.child.result == 'success' || needs.child.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       catalog: ${{ steps.publish.outputs.catalog }}
+      readmes: ${{ steps.publish.outputs.readmes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -164,16 +166,28 @@ jobs:
           TARGETS: ${{ needs.plan.outputs.targets }}
           CUSTOM_TARGETS: ${{ needs.plan.outputs.custom_targets }}
           PROMOTE: ${{ needs.plan.outputs.promote }}
-          MISSING: ${{ needs.plan.outputs.missing }}
+          ABSENT: ${{ needs.plan.outputs.absent }}
+          NEW: ${{ needs.plan.outputs.new }}
           MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
         run: |
           git -c credential.helper='!gh auth git-credential' fetch --no-tags origin "$GITHUB_REF"
           python3 -B .github/scripts/release_images.py publish
 
+  # The README workflow ran before these repositories existed.
+  readmes:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.readmes != '' && needs.publish.outputs.readmes != '[]' }}
+    uses: ./.github/workflows/sync-dockerhub-batch.yml
+    with:
+      repositories: ${{ needs.publish.outputs.readmes }}
+    secrets:
+      DOCKERHUB_README_TOKEN: ${{ secrets.DOCKERHUB_README_TOKEN || secrets.DOCKERHUB_TOKEN }}
+
+  # A new repository that turned out private fails the job above after everything else is published.
   catalog:
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.catalog == 'true' }}
+    if: ${{ !cancelled() && needs.publish.outputs.catalog == 'true' }}
     permissions:
       contents: read
       pages: write

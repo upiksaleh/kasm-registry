@@ -69,9 +69,10 @@ This adds an image that follows Kasm.
    ```
 
 2. [Build and test](#build-and-test) it.
-3. Create a public repository `codeupid/<name>` on Docker Hub.
-4. To offer it in the registry, copy the closest folder in `workspaces/` to `workspaces/<name>/` and change its friendly name,
+3. To offer it in the registry, copy the closest folder in `workspaces/` to `workspaces/<name>/` and change its friendly name,
    description, `image_src`, image and size. The [session form](registry.md#session-settings) follows from the feature list.
+4. Merge it. The first push [creates `codeupid/<name>`](#new-repositories) on Docker Hub, and the same run publishes `develop`,
+   the daily and weekly tags and the README. The registry then offers the image. The stable tag waits for a [`release`](#stable-builds).
 
 For another image from Kasm, set `from` to its name, such as `kasmweb/debian-bookworm-desktop`, and `update` to `kasm`. Name
 the folder `kasm-debian-bookworm-desktop`. The features were only tested on Ubuntu 24.04, so test them well on another
@@ -100,7 +101,7 @@ A custom image has its own version and is updated when you say so, not when Kasm
    - **With your own `Dockerfile`:** start it with `FROM base`, which is the image in `from`. `COPY --from=common` reads files
      from [`common/`](../common/), and `ARG VERSION` holds the version. Add an executable `test.sh`, because the shared tests do
      not know the image. It can run those that fit, such as `common/tests/desktop.sh`.
-3. [Build and test](#build-and-test) it, then create a public repository `codeupid/<name>` on Docker Hub.
+3. [Build and test](#build-and-test) it. The first push to Docker Hub [creates its repository](#new-repositories).
 4. For the registry, add a [catalog entry](registry.md#catalog-entries) once the first version is published. Its image is
    `codeupid/<name>:1.0.0`, without `available_tags`, because the channels belong to Kasm's versions. Set `codeup_settings`
    only for an image with features.
@@ -141,8 +142,7 @@ Set `KASM_TAG=1.19.0-rolling-daily` for another tag of Kasm's images. To build o
 
 ## Docker Hub access
 
-Create the target repositories under `codeupid`. Set these values in GitHub
-under **Settings → Secrets and variables → Actions**.
+Set these values in GitHub under **Settings → Secrets and variables → Actions**.
 
 | Setting | Type | Value |
 | --- | --- | --- |
@@ -157,9 +157,12 @@ requires a personal token with Read, Write and Delete permissions and a Docker I
 with Admin access to the target repositories. Set the README overrides to use
 a separate account or keep the publishing token limited to pull and push.
 
-CI leaves out an image whose repository is missing or private and shows a warning in the run. All other images still get
-their updates. After you create the repository, run [**Build Kasm images**](#manual-runs) with mode `weekly` and then
-[**Sync Docker Hub READMEs**](#docker-hub-descriptions), or wait for Sunday.
+### New repositories
+
+You do not have to create a repository. Docker Hub does that at the first push of an image, with the default visibility of
+the `codeupid` organization. The Docker ID in `DOCKERHUB_USERNAME` needs the Editor or Owner role there. After publishing, CI
+checks without signing in that everyone can read the repository. If it is private, the run fails with its name, and the other
+images are still published. Make it public in its settings on Docker Hub.
 
 ### Old names
 
@@ -222,6 +225,9 @@ These are the channels of the `kasm-*` images. A [custom image](#add-a-custom-im
 | `1.19.0-previous` | The preceding weekly digest for each changed repository |
 | `1.19.0` | Independent stable build from Kasm's `1.19.0` |
 
+A new image does not wait for Sunday. Its first tested daily build also becomes its weekly one. The weekly tags of the other
+images do not move.
+
 Weekly promotion reuses the tested daily index. The `previous` tag tracks weekly
 rollbacks only. Pin a digest from the job summary for a fixed deployment.
 
@@ -254,7 +260,7 @@ Choose **Actions → Build Kasm images → Run workflow** on the default branch.
 | --- | --- |
 | `check` | Check development, daily and stable inputs. Keep existing stable recipes |
 | `daily` | Check daily builds for one supported version or all versions |
-| `weekly` | Check daily builds and promote the verified set. Use for the first publication |
+| `weekly` | Check daily builds and promote the verified set. No need to wait for Sunday |
 | `release` | Approve current recipes for one exact stable version, such as `1.19.0`. With the name of a custom image and no version, publish that image |
 | `rebuild` | Force a development build. Specify an image such as `kasm-core-ubuntu-noble` or leave blank for all. Images built on it are included |
 

@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -57,6 +58,9 @@ def inspect(ref, fmt, optional=False):
     if result.returncode:
         # Only an absent tag is a cache miss. Do not hide auth or network failures.
         if optional and (result.stderr.rstrip().endswith(": not found") or "manifest unknown" in result.stderr.lower()):
+            return None
+        # The registry can also refuse access to a repository that does not exist. Hub tells the two apart.
+        if optional and "insufficient_scope" in result.stderr and not repository_exists(re.split("[:@]", ref)[0].split("/")[-1]):
             return None
         raise RuntimeError(f"Cannot inspect {ref}: {result.stderr.strip()}")
     return result.stdout.strip()
@@ -268,13 +272,10 @@ def plan_channel(rows, version, channel, selected=None, force=False, approve=Fal
     return jobs
 
 
-def missing_repositories(rows):
-    """Find the images that cannot be published yet, so the others still get their updates."""
-    missing = {row["image"] for row in rows if not repository_exists(row["image"])}
-    for name in sorted(missing):
-        print(f"::warning::Create the public repository codeupid/{name} on Docker Hub. This run leaves the image out.")
-    # An image is built on the published parent.
-    return sorted(row["image"] for row in rows if {row["image"], row["from"]} & missing)
+def new_images(rows):
+    """Find the images without a weekly tag. Their first tested daily build gets it, so the catalog has them at once."""
+    tag = DEFAULT + "-rolling-weekly"
+    return sorted(row["image"] for row in rows if published(f"{repo(row)}:{tag}", optional=True)[0] is None)
 
 
 def due(row, now):
@@ -306,10 +307,6 @@ def plan_custom(rows, tag):
 
 def plan():
     rows = select_images()
-    missing = []
-    if os.environ["PUBLISH"] == "true":
-        missing = missing_repositories(rows)
-        rows = [row for row in rows if row["image"] not in missing]
     event = os.environ["GITHUB_EVENT_NAME"]
     mode = os.environ.get("MODE") or "check"
     version = os.environ.get("VERSION")
@@ -325,6 +322,7 @@ def plan():
         raise ValueError("Unsupported Kasm version")
     versions = [version] if version else SUPPORTED
     promote = ""
+    new = []
     jobs = []
     if event == "push" or mode == "rebuild":
         if event == "push":
@@ -332,9 +330,13 @@ def plan():
         else:
             selected = {r["image"] for r in rows + custom if not name or r["image"] == name}
             if not selected or (version and version != DEFAULT):
-                raise ValueError("Choose a known image with a public repository and the default Kasm version for develop")
+                raise ValueError("Choose a known image and the default Kasm version for develop")
         if os.environ["PUBLISH"] == "true":
-            jobs = plan_channel(rows, DEFAULT, "develop", selected, force=mode == "rebuild")
+            if event == "push":
+                new = new_images(rows)
+            jobs = plan_channel(rows, DEFAULT, "develop", selected | set(new), force=mode == "rebuild")
+            if new:
+                jobs += plan_channel(rows, DEFAULT, "daily", set(new))
             jobs += plan_custom([row for row in custom if row["image"] in selected], "develop")
         else:
             jobs = [dict(r, tag="develop", version=r.get("version", DEFAULT), arch=arch)
@@ -356,6 +358,9 @@ def plan():
                 jobs.extend(plan_channel(rows, v, "stable"))
         if mode == "weekly" or os.environ.get("SCHEDULE") == "15 19 * * 6":
             promote = "weekly"
+        elif DEFAULT in versions:
+            # Pick up new images whose first run failed.
+            new = new_images(rows)
         if mode == "check" and not version:
             now = datetime.now(timezone.utc)
             jobs.extend(plan_custom([row for row in custom if due(row, now)], None))
@@ -375,7 +380,10 @@ def plan():
     output("children", batches([row for row in jobs if not on_kasm(row) and not is_custom(row)]))
     output("custom", batches([row for row in jobs if is_custom(row)]))
     output("promote", promote)
-    output("missing", missing)
+    output("new", new)
+    # The push below creates these repositories, with the default visibility of the organization.
+    built = sorted({job["image"] for job in jobs}) if os.environ.get("PUBLISH") == "true" else []
+    output("absent", [name for name in built if not repository_exists(name)])
     summary(f"Selected {len(jobs)} build(s).")
 
 
@@ -551,6 +559,7 @@ def publish(rows, targets, approve=False):
 
 def publish_custom(rows, targets):
     """Publish each custom image that passed its tests. One that failed keeps its tags and does not hold up the others."""
+    done = set()
     for tag, selected in targets.items():
         for row in rows:
             if row["image"] not in selected:
@@ -577,6 +586,8 @@ def publish_custom(rows, targets):
                 if platforms(json.loads(inspect(f"{repository}:{name}", "{{json .Manifest}}"))) != values:
                     raise RuntimeError(f"Platform digest or size mismatch after publishing {repository}:{name}")
                 summary(f"Published `{repository}:{name}`")
+            done.add(row["image"])
+    return done
 
 
 def alias(repository, tag, value):
@@ -588,18 +599,25 @@ def alias(repository, tag, value):
     summary(f"Promoted `{ref}` to `{value}`")
 
 
-def promote_weekly(rows, version):
+def promote_weekly(rows, version, new=None):
+    """Move the weekly tags to the tested daily set, or give only the new images their first ones."""
     source, target = version + "-rolling-daily", version + "-rolling-weekly"
     digests = {}
     previous, updates = [], []
     refresh = False
     # Validate the entire set before moving any public release tag.
+    needed = {row["from"] for row in rows if new is not None and row["image"] in new}
     for row in parents_first(rows):
+        wanted = new is None or row["image"] in new
+        if not wanted and row["image"] not in needed:
+            continue
         repository = repo(row)
         ref = f"{repository}:{source}"
         value, members = published(ref)
         verify(row, members, version, None if on_kasm(row) else digests[row["from"]])
         digests[row["image"]] = {arch: item.digest for arch, item in members.items()}
+        if not wanted:
+            continue
         old, old_members = published(f"{repository}:{target}", optional=True)
         refresh |= catalog_sizes(old_members) != catalog_sizes(members)
         if old != value:
@@ -616,6 +634,20 @@ def promote_weekly(rows, version):
     return refresh
 
 
+def check_public(names, waits=(5, 15, 30)):
+    """Report the published images that nobody else can pull. Docker Hub lists a new repository after a moment."""
+    hidden = [name for name in names if not repository_exists(name)]
+    for wait in waits:
+        if not hidden:
+            break
+        time.sleep(wait)
+        hidden = [name for name in hidden if not repository_exists(name)]
+    for name in hidden:
+        print(f"::error::codeupid/{name} was published, but it is private. Make it public in its settings on Docker Hub, "
+              "and let new repositories be public by default.")
+    return hidden
+
+
 if __name__ == "__main__":
     command = sys.argv[1]
     if command == "plan":
@@ -623,20 +655,27 @@ if __name__ == "__main__":
     elif command == "prepare":
         prepare(json.loads(os.environ["JOB"]))
     elif command == "publish":
-        missing = json.loads(os.environ["MISSING"])
-        rows = [row for row in select_images() if row["image"] not in missing]
+        rows = select_images()
         targets = json.loads(os.environ["TARGETS"])
         custom_targets = json.loads(os.environ["CUSTOM_TARGETS"])
         custom = [row for row in rows if is_custom(row)]
         rows = [row for row in rows if not is_custom(row)]
         selected = {name for group in [*targets.values(), *custom_targets.values()] for name in group}
         mode = os.environ["PROMOTE"]
-        if not can_promote(None if mode else selected, "HEAD", "FETCH_HEAD"):
+        new = json.loads(os.environ["NEW"])
+        if not can_promote(None if mode else selected | set(new), "HEAD", "FETCH_HEAD"):
             raise RuntimeError("Newer image changes must pass verification before publication")
         refresh = publish(rows, targets, approve=os.environ.get("MODE") == "release")
         if mode == "weekly":
             versions = [os.environ["VERSION"]] if os.environ.get("VERSION") else SUPPORTED
             for version in versions:
                 refresh |= promote_weekly(rows, version)
+        elif new:
+            refresh |= promote_weekly(rows, DEFAULT, new)
         output("catalog", refresh)
-        publish_custom(custom, custom_targets)
+        done = {name for group in targets.values() for name in group} | publish_custom(custom, custom_targets)
+        hidden = check_public(sorted(done))
+        absent = json.loads(os.environ["ABSENT"])
+        output("readmes", [name for name in absent if name in done.difference(hidden) and Path("images", name, "README.md").is_file()])
+        if hidden:
+            sys.exit(1)

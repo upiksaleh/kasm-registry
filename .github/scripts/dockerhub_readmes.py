@@ -54,5 +54,5 @@ if __name__ == "__main__":
         selected = targets(os.environ.get("BEFORE"))
         missing = {name for name in selected if not repository_exists(name)}
         for name in sorted(missing):
-            print(f"::warning::Create the public repository codeupid/{name} on Docker Hub, then run this workflow.", file=sys.stderr)
+            print(f"::warning::codeupid/{name} is not public on Docker Hub yet. Build Kasm images adds the README after it creates the repository.", file=sys.stderr)
         print(json.dumps(batches([name for name in selected if name not in missing])))

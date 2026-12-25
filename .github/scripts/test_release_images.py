@@ -209,6 +209,24 @@ with patch.object(release, "published", side_effect=read), \
     assert read(ref(omz, "latest"))[0] == new
     assert all(ref(row, version) not in state for row in rows)
 
+# A new image gets its first weekly tag from its own daily build. The weekly tags of the others stay.
+with patch.object(release, "published", side_effect=read), \
+        patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
+        patch.object(release, "alias", side_effect=move) as alias, \
+        patch.dict(state, {ref(core, weekly): (new, {}), ref(plain, weekly): (new, {})}):
+    for tag in (weekly, "latest"):
+        state.pop(ref(omz, tag), None)
+    assert release.new_images(rows) == [omz["image"]]
+    state[ref(omz)] = (other, {a: Member(other, labels(omz, parents[a]), sizes[a]) for a in release.ARCHES})
+    assert release.promote_weekly(rows, version, [omz["image"]])
+    assert [call.args for call in alias.call_args_list] == [
+        (release.repo(omz), weekly, other), (release.repo(omz), "latest", other)]
+    assert release.new_images(rows) == []
+    # It still has to be built on the tested daily parent.
+    state[ref(omz)] = (new, {a: Member(new, labels(omz, new), sizes[a]) for a in release.ARCHES})
+    with check.assertRaisesRegex(ValueError, "inconsistent"):
+        release.promote_weekly(rows, version, [omz["image"]])
+
 with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLISH="false"), \
         patch.object(release, "push_images", return_value=[plain]), \
         patch.object(release, "select_images", return_value=rows), \
@@ -244,6 +262,27 @@ with patch.object(release.subprocess, "run") as run:
     run.return_value.stderr = "unauthorized"
     with check.assertRaisesRegex(RuntimeError, "unauthorized"):
         release.published("test", optional=True)
+    # The first push creates a repository. Until then Docker Hub can refuse to read it.
+    run.return_value.stderr = ("ERROR: pull access denied, repository does not exist or may require authorization: "
+                               "server message: insufficient_scope: authorization failed")
+    with patch.object(release, "repository_exists", return_value=False) as exists:
+        assert release.published("codeupid/kasm-test:develop", optional=True) == (None, {})
+        exists.assert_called_once_with("kasm-test")
+        with check.assertRaisesRegex(RuntimeError, "insufficient_scope"):
+            release.published("codeupid/kasm-test:develop")
+        exists.return_value = True
+        with check.assertRaisesRegex(RuntimeError, "insufficient_scope"):
+            release.published("codeupid/kasm-test:develop", optional=True)
+
+# Docker Hub lists a new repository after a moment. A private one is an error, because nobody could install it.
+with patch.object(release.time, "sleep") as sleep, patch.object(release, "print", create=True) as error:
+    with patch.object(release, "repository_exists", side_effect=[True, False, False, True]):
+        assert release.check_public(["old", "new"]) == []
+    assert sleep.call_count == 2
+    error.assert_not_called()
+    with patch.object(release, "repository_exists", side_effect=lambda name: name != "hidden"):
+        assert release.check_public(["hidden", "old"]) == ["hidden"]
+    assert error.call_args.args[0].startswith("::error::codeupid/hidden was published, but it is private")
 
 # Stable is built from the versioned Kasm parent and holds each released recipe independently.
 revision = release.git("rev-parse", "HEAD").decode().strip()
@@ -339,15 +378,32 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         external.assert_not_called()
         output.assert_any_call("promote", "")
         output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in rows}})
-        output.assert_any_call("missing", [])
-        # An image without a repository on Docker Hub waits, and so do the images built on it.
-        for absent, left in ((omz, [core, plain]), (core, [])):
-            with patch.object(release, "repository_exists", side_effect=lambda name: name != absent["image"]), \
-                    patch.object(release, "print", create=True) as warning:
+        output.assert_any_call("absent", [])
+        output.assert_any_call("new", [])
+    # The nightly check finishes a new image whose first run failed, and Sunday promotes the whole set anyway.
+    with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", VERSION=""), \
+            patch.object(release, "select_images", return_value=rows), patch.object(release, "plan_channel", return_value=[]), \
+            patch.object(release, "new_images", return_value=[omz["image"]]), patch.object(release, "output") as output:
+        for cron, new_ones, promote in (("15 19 * * 0-5", [omz["image"]], ""), ("15 19 * * 6", [], "weekly")):
+            with patch.dict(os.environ, SCHEDULE=cron):
                 release.plan()
-            assert "codeupid/" + absent["image"] in warning.call_args_list[0].args[0]
-            output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in left}} if left else {})
-            output.assert_any_call("missing", sorted(row["image"] for row in rows if row not in left))
+            output.assert_any_call("new", new_ones)
+            output.assert_any_call("promote", promote)
+
+# A push builds a new image for develop and its first weekly tag, even if no image file changed.
+published_images = {key: value for key, value in state.items() if not key.startswith(release.repo(omz) + ":")}
+published_images[ref(core, weekly)] = published_images[ref(plain, weekly)] = (index, {})
+published_images[ref(core, "develop")], published_images[ref(plain, "develop")] = state[ref(core)], state[ref(plain)]
+with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLISH="true", GITHUB_SHA=current), \
+        patch.dict(state, published_images, clear=True), patch.object(release, "published", side_effect=read), \
+        patch.object(release, "upstream", return_value=sources), patch.object(release, "select_images", return_value=rows), \
+        patch.object(release, "push_images", return_value=[]), patch.object(release, "resolve_sources"), \
+        patch.object(release, "repository_exists", side_effect=lambda name: name != omz["image"]), \
+        patch.object(release, "output") as output:
+    release.plan()
+    output.assert_any_call("targets", {tag: {omz["image"]: list(release.ARCHES)} for tag in ("develop", daily)})
+    output.assert_any_call("absent", [omz["image"]])
+    output.assert_any_call("new", [omz["image"]])
 
 # A custom image follows its own schedule. Its version tag moves on its own, and develop with the default branch.
 own = {"image": "own", "from": "ubuntu:24.04", "version": "2.1.0", "update": "weekly", "recipe": "own", "features": []}
@@ -390,6 +446,7 @@ def plan(selected=(), broken=False, **env):
             patch.object(release, "push_images", return_value=[{"image": name} for name in selected]), \
             patch.object(release, "repository_exists", return_value=True), \
             patch.object(release, "plan_channel", return_value=[]) as channel, patch.object(release, "print", create=True), \
+            patch.object(release, "new_images", return_value=[]), \
             patch.object(release, "due", side_effect=lambda row, now: row["update"] == "weekly"), \
             patch.object(release, "upstream", return_value=sources, side_effect=RuntimeError("offline") if broken else None):
         release.plan()
