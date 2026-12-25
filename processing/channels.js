@@ -1,4 +1,4 @@
-const versions = require('../images/versions.json')
+const versions = require('../common/versions.json')
 
 function defaultChannel(channels) {
   const weekly = versions.default + '-rolling-weekly'

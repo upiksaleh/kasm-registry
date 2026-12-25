@@ -6,21 +6,20 @@ on:
       - gh-pages
     paths:
       - '**'
+      - '!common/**'
       - '!images/**'
-      - 'images/versions.json'
       - '!features/**'
       - '!.github/workflows/build-image*.yml'
       - '!.github/scripts/*images*.py'
       - '!.github/workflows/sync-dockerhub-*.yml'
       - '!.github/scripts/*dockerhub_readmes.py'
       # The launch forms and the New page follow the feature lists of the images.
-      - 'images/**/features.txt'
-      - 'images/workspaces/*/variants/*/*.txt'
-      - 'images/common/*.json'
-      - 'images/resolve_features.py'
+      - 'images/*/features.txt'
+      - 'images/*/image.json'
+      - 'common/*.json'
+      - 'common/resolve_features.py'
       - 'features/*/feature.json'
       - 'features/*/form.json'
-      - '.github/scripts/changed_images.py'
   workflow_dispatch:
   workflow_call:
 

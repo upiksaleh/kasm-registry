@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from session_settings import ROOT, all_settings
-from resolve_features import stage_session
+from resolve_features import session_features, stage_session
 
 check = TestCase()
 
@@ -29,13 +29,12 @@ with TemporaryDirectory() as tmp:
             write(f"features/{name}/form.json", form)
 
     for file in ("settings.json", "form.json"):
-        write(f"images/common/{file}", (ROOT / "images/common" / file).read_text())
-    write("images/core/noble/Dockerfile", "")
-    write("images/core/noble/features.txt", "access\n")
-    write("images/workspaces/desktop/Dockerfile", "")
-    write("images/workspaces/desktop/features.txt", "")
-    variant = "images/workspaces/desktop/variants/noble/shells.txt"
-    write(variant, "prompt\nfish\n")
+        write(f"common/{file}", (ROOT / "common" / file).read_text())
+    write("images/kasm-core/image.json", {"title": "Core", "description": "Test", "from": "kasmweb/core", "update": "kasm"})
+    write("images/kasm-core/features.txt", "access\n")
+    write("images/kasm-core-shells/image.json", {"title": "Shells", "description": "Test", "from": "kasm-core"})
+    shells = "images/kasm-core-shells/features.txt"
+    write(shells, "prompt\nfish\n")
 
     text = {"label": "Name", "help": "Help."}
     switch = {"default": "off", "values": ["on", "off"], "switch": "CODEUP_FORM_ACCESS"}
@@ -51,7 +50,7 @@ with TemporaryDirectory() as tmp:
 
     # The form follows the feature list. The image name says nothing about zsh.
     images = all_settings(root)
-    assert list(images) == ["core-noble", "noble-desktop-shells"]
+    assert list(images) == ["kasm-core", "kasm-core-shells"]
     core, desktop = images.values()
     assert [field["key"] for field in core["form"]] == ["CODEUP_USERNAME", "CODEUP_ACCESS"]
     fields = {field["key"]: field for field in desktop["form"]}
@@ -63,7 +62,20 @@ with TemporaryDirectory() as tmp:
     assert desktop["switches"] == {"CODEUP_COLOR": "CODEUP_FORM_COLOR", "CODEUP_ACCESS": "CODEUP_FORM_ACCESS"}
     assert [field["key"] for field in desktop["page"]][2:] == ["CODEUP_COLOR", "CODEUP_FORM_COLOR", "CODEUP_ACCESS"]
 
-    # Every image offers the features that it does not have yet. A core with one built in passes it on.
+    # A feature can turn another one off. Its settings and scripts are gone, also when the parent has them.
+    write("features/access/start.sh", "")
+    feature("fish", shell="fish", without=["access"])
+    core, desktop = all_settings(root).values()
+    assert "CODEUP_ACCESS" in core["switches"] and "CODEUP_ACCESS" not in desktop["switches"]
+    assert not [field["key"] for field in desktop["form"] + desktop["page"] if "ACCESS" in field["key"]]
+    assert session_features(root, ["access", "fish"]) == ["fish"]
+    feature("fish", shell="fish", without=["zsh"])
+    write("features/zsh/install.sh", "")
+    with check.assertRaisesRegex(ValueError, "not zsh"):
+        all_settings(root)
+    feature("fish", shell="fish")
+
+    # Every image offers the features that it does not have yet. An image with one built in passes it on.
     Path(root, "features/kube-tool").mkdir(parents=True)
     for script in ("install.sh", "session.sh"):
         write(f"features/kube-tool/{script}", "")
@@ -78,7 +90,7 @@ with TemporaryDirectory() as tmp:
     assert (staged / "core/on_demand.txt").read_text() == "kube-tool Kube-Tool\n"
     assert sorted(path.name for path in (staged / "core/on_demand").rglob("*")) == ["install.sh", "kube-tool", "kube-tool.sh", "session.sh"]
     assert (staged / "core/on_demand/kube-tool/session.sh").stat().st_mode & 0o777 == 0o755
-    write(variant, "prompt\nfish\nkube-tool\n")
+    write(shells, "prompt\nfish\nkube-tool\n")
     core, desktop = all_settings(root).values()
     assert list(core["on_demand"]) == ["kube-tool"] and not desktop["on_demand"] and "kube-tool" in desktop["installed"]
     assert not [key for key in desktop["switches"] if "INSTALL" in key]

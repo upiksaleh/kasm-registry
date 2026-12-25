@@ -1,0 +1,5 @@
+{
+  "title": "Ubuntu Noble Core (Docker)",
+  "description": "Ubuntu Noble XFCE desktop with Oh My Zsh and rootless Docker, Compose and Buildx.",
+  "from": "kasm-core-ubuntu-noble"
+}

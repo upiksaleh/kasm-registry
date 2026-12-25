@@ -1,4 +1,0 @@
-# Every variant of this core inherits these. List one name from features/ per line.
-git
-dotfiles
-sudo

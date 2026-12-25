@@ -1,0 +1,6 @@
+{
+  "title": "Ubuntu Noble Core",
+  "description": "Ubuntu Noble XFCE desktop and base image with Bash and configurable user settings.",
+  "from": "kasmweb/core-ubuntu-noble",
+  "update": "kasm"
+}

@@ -47,7 +47,9 @@ Edit [`site/next.config.js`](../site/next.config.js) to set the registry name an
 description. See [frontend development](../site/README.md) for live reload.
 
 1. Copy [`workspaces/firefox/`](../workspaces/firefox/) to a lowercase, hyphenated
-   folder under [`workspaces/`](../workspaces/). Give it a unique `friendly_name`.
+   folder under [`workspaces/`](../workspaces/). Give it a unique `friendly_name`. For a CodeUP image, use the name
+   of the image as the folder, such as `kasm-core-ubuntu-noble-zsh`. A second entry for the same image adds its purpose
+   to the name of the image it is based on, as in `kasm-core-ubuntu-noble-pick-tools`.
 2. Set the description, categories, architectures and Docker registry in
    `workspace.json`. For each supported Kasm series, supply a pullable image
    tag and its uncompressed size in decimal MB. Verify the image on a Kasm agent.
@@ -55,12 +57,12 @@ description. See [frontend development](../site/README.md) for live reload.
    name plus the source extension. For a local icon, omit `icon` and put the file
    named by `image_src` beside `workspace.json`.
 
-The [Zsh desktop](../workspaces/ubuntu-noble-desktop-zsh/workspace.json) shares
-its Ubuntu icon with the other desktop variants.
+The [Zsh desktop](../workspaces/kasm-core-ubuntu-noble-zsh/workspace.json) shares
+its Ubuntu icon with the other desktops.
 
 ```json
 {
-  "image_src": "ubuntu-noble-desktop-zsh.png",
+  "image_src": "kasm-core-ubuntu-noble-zsh.png",
   "icon": { "source": "distros/ubuntu.png" }
 }
 ```
@@ -77,21 +79,29 @@ hash. Everything in `public/` is downloadable. Keep credentials out of metadata 
 Open a CodeUP image on the site's **New** page to set its `CODEUP_*` defaults. The
 page writes them to `run_config.environment` in the downloaded `workspace.json` and
 keeps other `run_config` values. It offers only the settings of the features in the image,
-and sets `"user": "root"` because [the account setup needs it](../images/core/ubuntu-noble/README.md#configure-a-session).
+and sets `"user": "root"` because [the account setup needs it](../images/kasm-core-ubuntu-noble/README.md#configure-a-session).
 Values in a published catalog are public.
 
 The Ubuntu entries also carry a `launch_config` with the
-[form users see](../images/core/ubuntu-noble/README.md#launch-form) when they start a
+[form users see](../images/kasm-core-ubuntu-noble/README.md#launch-form) when they start a
 session. Their `workspace.json` sets `"codeup_settings": true`, and the generator replaces
 it with the `run_config` and `launch_config` of the image. It builds them from the
 [features](../features/README.md) in the image's recipe, so both always match.
 For an entry with its own values, remove that line and add both objects.
 
-The form offers no tools unless the entry names them. [Ubuntu Noble (Pick Your Tools)](../workspaces/ubuntu-noble-desktop-pick-tools/workspace.json)
+The form offers no tools unless the entry names them. [Ubuntu Noble (Pick Your Tools)](../workspaces/kasm-core-ubuntu-noble-pick-tools/workspace.json)
 uses the Oh My Zsh image and lists [every feature that a session can install](../features/README.md#let-users-pick-a-feature).
 
 ```json
 "codeup_settings": { "features": ["kubectl", "tailscale", "terraform"] }
+```
+
+An entry can also ask for more container permissions than Kasm gives by default. The generator adds `cap_add`, `devices`
+and `security_opt` to `run_config`. Only [Ubuntu Noble (Docker)](../workspaces/kasm-core-ubuntu-noble-docker/workspace.json) does this,
+because they [weaken the isolation from the server](../features/docker/README.md#what-the-permissions-mean).
+
+```json
+"codeup_settings": { "container": { "cap_add": ["SYS_ADMIN"], "devices": ["/dev/net/tun"] } }
 ```
 
 On the **New** page, administrators set each tool to **Disabled**, **Enabled for everyone** or **Let users choose**,
@@ -119,7 +129,7 @@ edit **Docker Image** to change the tag. Refreshing the registry preserves exist
 
 For each Kasm version, set [`available_tags`](https://docs.kasm.com/docs/1.19.0/how-to/workspaces-sessions/container-workspace/workspace-registry#schema)
 in `workspace.json`. The registry defaults to weekly. Stable, weekly and daily
-use versioned tags. Only the [default Kasm version](../images/versions.json)
+use versioned tags. Only the [default Kasm version](../common/versions.json)
 offers `develop`. The `latest` and `-previous` aliases stay on Docker Hub.
 
 The [channel filter](../processing/channels.js) checks Docker Hub at build time.
@@ -176,7 +186,7 @@ python3 check.py https://registry.example.org/
 The [workflow](../.github/workflows/build-and-deploy.yml) sets the Pages URL,
 builds each schema and redirects the root to the default schema. Other branches
 run a local build check. It ignores `gh-pages` and image-only changes, except
-[`images/versions.json`](../images/versions.json).
+[`common/versions.json`](../common/versions.json).
 
 **Use `./build.sh` locally.** The [multi-branch script](../build_all_branches.sh)
 runs `git checkout --force` and can discard local edits. Run it only in a disposable checkout.

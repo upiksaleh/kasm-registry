@@ -20,29 +20,37 @@ function pickFields({ on_demand, installed }, features, friendlyName) {
   return Object.keys(on_demand).filter(name => features.includes(name)).map(name => on_demand[name])
 }
 
-function sessionConfig(image, features, friendlyName) {
-  const [, name] = /^(?:docker\.io\/)?codeupid\/kasm-([a-z0-9._-]+)/.exec(image || '') || []
+// Permissions that an entry may ask for on top of Kasm's defaults. Each one weakens the isolation from the server.
+const permissions = ['cap_add', 'devices', 'security_opt']
+
+function sessionConfig(image, features, container, friendlyName) {
+  const [, name] = /^(?:docker\.io\/)?codeupid\/([a-z0-9._-]+)/.exec(image || '') || []
   if (!Object.hasOwn(images, name)) return null
   const { form, switches } = images[name]
   const launch_form = [...form, ...pickFields(images[name], features, friendlyName)]
   // The entries in this registry let users answer every field of their form.
   const environment = Object.fromEntries(launch_form.filter(({ key }) => key in switches).map(({ key }) => [switches[key], 'true']))
-  return { run_config: { user: 'root', environment }, launch_config: { file_mapping, launch_form } }
+  return { run_config: { user: 'root', ...container, environment }, launch_config: { file_mapping, launch_form } }
 }
 
 // "codeup_settings": true stands for the run_config and launch_config of the image. It is not published.
-// "codeup_settings": { "features": ["kubectl"] } also lets users pick those features in the form.
+// An object adds "features", which users can pick in the form, or "container", with permissions for the container.
 function addSessionSettings({ codeup_settings: shared = false, ...workspace }) {
   if (shared === false) return workspace
   const name = workspace.friendly_name
-  const features = shared === true ? [] : shared?.features
-  if (!Array.isArray(features) || (shared !== true && (Object.keys(shared).length !== 1 || !features.length))) {
-    throw new Error(`Set codeup_settings to true, false or a list of features in ${name}`)
+  const { features = [], container = {}, ...unknown } = shared === true ? {} : shared || { shared }
+  if (Object.keys(unknown).length || (shared !== true && !Object.keys(shared).length) || !Array.isArray(features) ||
+      (shared.features && !features.length)) {
+    throw new Error(`Set codeup_settings to true, false or an object with a list of features or container in ${name}`)
+  }
+  if (Object.entries(container).some(([key, value]) => !permissions.includes(key) || !Array.isArray(value)) ||
+      (shared.container && !Object.keys(container).length)) {
+    throw new Error(`Only lists for ${permissions.join(', ')} can be in container in ${name}`)
   }
   if ('run_config' in workspace || 'launch_config' in workspace) {
     throw new Error(`Remove codeup_settings to give ${name} its own run_config or launch_config`)
   }
-  const configs = workspace.compatibility.map(({ image }) => sessionConfig(image, features, name))
+  const configs = workspace.compatibility.map(({ image }) => sessionConfig(image, features, container, name))
   if (configs.includes(null)) throw new Error(`codeup_settings needs a codeupid image from this repository in ${name}`)
   // Kasm keeps one form per workspace, so every listed version must support it.
   if (new Set(configs.map(config => JSON.stringify(config))).size !== 1) {

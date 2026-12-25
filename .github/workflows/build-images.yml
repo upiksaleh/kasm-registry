@@ -5,10 +5,10 @@ on:
     branches-ignore:
       - gh-pages
     paths:
+      - 'common/**'
+      - '!common/form.json'
       - 'images/**'
-      - '!images/core/*/README.md'
-      - '!images/workspaces/*/README.md'
-      - '!images/common/form.json'
+      - '!images/*/README.md'
       - 'features/**'
       - '!features/README.md'
       - '!features/*/README.md'
@@ -29,16 +29,16 @@ on:
         options: [check, daily, weekly, rebuild, release]
         default: check
       version:
-        description: Kasm version (required for release, empty checks all supported versions)
+        description: Kasm version (required to release its images, empty checks all supported versions)
         type: string
       image:
-        description: Image name for rebuild (leave empty for all)
+        description: Image to rebuild (empty for all) or custom image to release
         type: string
 
 permissions:
   contents: read
 
-# Keep the core, its children and channel promotion in one serialized run.
+# Keep all images and channel promotion in one serialized run.
 concurrency:
   group: docker-images-${{ github.ref }}
   queue: max
@@ -52,10 +52,13 @@ jobs:
     if: ${{ !github.event.deleted && (github.event_name == 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     outputs:
-      cores: ${{ steps.detect.outputs.cores }}
+      bases: ${{ steps.detect.outputs.bases }}
       children: ${{ steps.detect.outputs.children }}
+      custom: ${{ steps.detect.outputs.custom }}
       targets: ${{ steps.detect.outputs.targets }}
+      custom_targets: ${{ steps.detect.outputs.custom_targets }}
       promote: ${{ steps.detect.outputs.promote }}
+      missing: ${{ steps.detect.outputs.missing }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,28 +84,29 @@ jobs:
           IMAGE_NAME: ${{ inputs.image }}
         run: python3 -B .github/scripts/release_images.py plan
 
-  core:
+  # The images built on Kasm's come first, then the ones built on those.
+  base:
     needs: plan
-    if: needs.plan.outputs.cores != '[]'
-    name: Core ${{ matrix.batch }}
+    if: needs.plan.outputs.bases != '[]'
+    name: Base ${{ matrix.batch }}
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.cores) }}
+        include: ${{ fromJSON(needs.plan.outputs.bases) }}
     uses: ./.github/workflows/build-image-batch.yml
     with:
       images: ${{ matrix.entries }}
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  workspace:
-    needs: [plan, core]
+  child:
+    needs: [plan, base]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
-      (needs.core.result == 'success' || needs.core.result == 'skipped') &&
+      (needs.base.result == 'success' || needs.base.result == 'skipped') &&
       needs.plan.outputs.children != '[]'
-    name: Workspace ${{ matrix.batch }}
+    name: Child ${{ matrix.batch }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -114,14 +118,30 @@ jobs:
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
+  # A custom image that fails does not hold up the others.
+  custom:
+    needs: plan
+    if: needs.plan.outputs.custom != '[]'
+    name: Custom ${{ matrix.batch }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.custom) }}
+    uses: ./.github/workflows/build-image-batch.yml
+    with:
+      images: ${{ matrix.entries }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
   publish:
-    needs: [plan, core, workspace]
+    needs: [plan, base, child, custom]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (needs.plan.outputs.promote != '' || needs.plan.outputs.targets != '{}') &&
-      (needs.core.result == 'success' || needs.core.result == 'skipped') &&
-      (needs.workspace.result == 'success' || needs.workspace.result == 'skipped')
+      (needs.plan.outputs.promote != '' || needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}') &&
+      (needs.base.result == 'success' || needs.base.result == 'skipped') &&
+      (needs.child.result == 'success' || needs.child.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       catalog: ${{ steps.publish.outputs.catalog }}
@@ -132,7 +152,7 @@ jobs:
           persist-credentials: false
       - *login
       - name: Collect tested digests and sizes
-        if: needs.plan.outputs.targets != '{}'
+        if: needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}'
         uses: actions/download-artifact@v8
         with:
           pattern: tested-*
@@ -142,7 +162,9 @@ jobs:
         name: Verify platforms, publish indexes and promote channels
         env:
           TARGETS: ${{ needs.plan.outputs.targets }}
+          CUSTOM_TARGETS: ${{ needs.plan.outputs.custom_targets }}
           PROMOTE: ${{ needs.plan.outputs.promote }}
+          MISSING: ${{ needs.plan.outputs.missing }}
           MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
         run: |

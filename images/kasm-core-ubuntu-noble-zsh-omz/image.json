@@ -1,0 +1,5 @@
+{
+  "title": "Ubuntu Noble Core (Oh My Zsh)",
+  "description": "Ubuntu Noble XFCE desktop with Zsh, Oh My Zsh and a selectable theme.",
+  "from": "kasm-core-ubuntu-noble"
+}

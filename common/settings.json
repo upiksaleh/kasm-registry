@@ -1,0 +1,11 @@
+{
+  "CODEUP_USERNAME": {
+    "default": "kasm-user",
+    "pattern": "[a-z_][a-z0-9_-]{0,31}"
+  },
+  "CODEUP_SHELL": {
+    "default": "auto",
+    "values": ["auto"],
+    "file": "/usr/bin/{value}"
+  }
+}

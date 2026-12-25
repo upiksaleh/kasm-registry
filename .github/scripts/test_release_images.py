@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -22,9 +23,9 @@ release.summary = Mock()
 version = release.DEFAULT
 daily = version + "-rolling-daily"
 weekly = version + "-rolling-weekly"
-core = dict(image="core-test", target="core", core="test", recipe="base")
-plain = dict(image="test-desktop-zsh", target="workspace", core="test", recipe="zsh")
-omz = dict(plain, image="test-desktop-zsh-omz", recipe="omz", features=["zsh", "oh-my-zsh"])
+core = {"image": "kasm-core-test", "from": "kasmweb/core-test", "recipe": "base", "features": []}
+plain = {"image": "kasm-core-test-zsh", "from": "kasm-core-test", "recipe": "zsh", "features": ["zsh"]}
+omz = dict(plain, image="kasm-core-test-zsh-omz", recipe="omz", features=["zsh", "oh-my-zsh"])
 rows = [core, plain, omz]
 amd, arm = release.ARCHES
 base, parent, child, other, new, index = ["sha256:" + c * 64 for c in "123456"]
@@ -52,8 +53,6 @@ def config(arch):
     return {"os": "linux", "architecture": arch, "config": {"Labels": labels(core, sources[arch])}}
 
 
-for dockerfile in Path("images/core").glob("*/Dockerfile"):
-    assert f"ARG KASM_TAG={version}" in dockerfile.read_text().splitlines(), dockerfile
 manifest = {"digest": index, "manifests": [descriptor(arm, child), descriptor(amd, parent),
                                             descriptor("unknown", other)]}
 configs = {"linux/arm64": config(arm), "linux/amd64": config(amd)}
@@ -115,10 +114,10 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
         assert jobs[0]["base"] == "kasmweb/core-test:" + daily
 
     with TemporaryDirectory() as tmp, patch.dict(os.environ, RUNNER_TEMP=tmp, PUBLISH="true", GITHUB_SHA="current"), \
-            patch.object(release, "output") as output, patch.object(release, "image_metadata", return_value=("Test", "Desc")):
+            patch.object(release, "output"):
         tested = Path(tmp, "tested")
         tested.mkdir()
-        record = tested / f"{daily}-{arm}-core-test"
+        record = tested / f"{daily}-{arm}-{core['image']}"
         with check.assertRaises(FileNotFoundError):
             release.prepare(jobs[1])
         for bad in (new, new + " -1", new + " 0", new + " 1.3", new + " 120 MB"):
@@ -128,11 +127,12 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
         record.write_text(f"{new} {sizes[arm]}\n")
         candidate = f"{release.repo(core)}@{new}"
         state[candidate] = (new, {arm: Member(new, labels(core, new))})
-        with check.assertRaisesRegex(ValueError, "verified arm64 core"):
+        with check.assertRaisesRegex(ValueError, "verified arm64 parent"):
             release.prepare(jobs[1])
         state[candidate] = (new, {arm: Member(new, labels(core, new, "current"))})
         release.prepare(jobs[1])
-        output.assert_any_call("context", f"docker-image://docker.io/{release.repo(core)}@{new}")
+        bake = json.loads(Path(tmp, "bake.json").read_text())["target"]
+        assert {target["contexts"]["base"] for target in bake.values()} == {f"docker-image://{ref(core)}@{new}"}
         targets = {daily: {core["image"]: [arm], plain["image"]: [arm]}}
         with patch.object(release.subprocess, "run") as create, patch.object(release, "inspect") as inspect:
             with check.assertRaises(FileNotFoundError):
@@ -216,14 +216,15 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLI
     release.plan()
     registry.assert_not_called()
     output.assert_any_call("children", release.batches([
-        dict(plain, tag="develop", version=version, arch=a) for a in release.ARCHES]))
+        {**{key: plain[key] for key in ("image", "from", "recipe")}, "tag": "develop", "version": version, "arch": a}
+        for a in release.ARCHES]))
     output.assert_any_call("targets", {})
 
-with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION=""):
+with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION="", PUBLISH="false"):
     with check.assertRaisesRegex(ValueError, "exact Kasm version"):
         release.plan()
 
-with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 19 * * 6", VERSION=""), \
+with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 19 * * 6", VERSION="", PUBLISH="false"), \
         patch.object(release, "select_images", return_value=rows), \
         patch.object(release, "plan_channel", return_value=[]) as channel, \
         patch.object(release, "output") as output, patch.object(release, "git") as omz_lookup:
@@ -232,7 +233,7 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 
     for supported in release.SUPPORTED:
         channel.assert_any_call(rows, supported, "stable")
         channel.assert_any_call(rows, supported, "daily")
-    output.assert_any_call("cores", [])
+    output.assert_any_call("bases", [])
     output.assert_any_call("children", [])
     output.assert_any_call("promote", "weekly")
     omz_lookup.assert_not_called()
@@ -267,7 +268,7 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
     source.assert_called_once_with("kasmweb/core-test:" + version)
     assert len(jobs) == 6
     assert all(job["revision"] == current and job["tag"] == version for job in jobs)
-    assert all(job["base"] == ref(core, version) for job in jobs if job["target"] == "workspace")
+    assert all(job["base"] == ref(core, version) for job in jobs if not release.on_kasm(job))
     # First publication refreshes Pages, and stable never targets a rolling tag.
     candidates = {f"{release.repo(core)}@{parents[a]}": (parents[a], {
         a: Member(parents[a], {**labels(core, sources[a], current), release.CHANNEL: version})
@@ -285,19 +286,23 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
             release.publish([core], targets)
         create.assert_not_called()
         source.return_value = sources
-    with patch.object(release, "output") as output, patch.object(release, "image_metadata", return_value=("Test", "Desc")), \
+    with TemporaryDirectory() as tmp, patch.dict(os.environ, RUNNER_TEMP=tmp), patch.object(release, "output") as output, \
             patch.object(release, "select_images", return_value=rows), patch.object(release, "git", return_value=b"0"):
+        def bake_target():
+            return json.loads(Path(tmp, "bake.json").read_text())["target"]["kasm-core-ubuntu-noble"]
+
         release.prepare(jobs[0])
-        output.assert_any_call("kasm_tag", version + "@" + base)
+        assert bake_target()["contexts"]["base"] == f"docker-image://kasmweb/core-test:{version}@{base}"
+        assert bake_target()["args"] == {"IMAGE": "kasm-core-ubuntu-noble", "APT_SNAPSHOT": "19700101T000000Z"}
         output.assert_any_call("snapshot", "19700101T000000Z")
         with patch.dict(state, {f"{release.repo(core)}@{parent}": (parent, stable[ref(core, version)][1])}), \
                 patch.object(release, "tested_image", return_value=(parent, sizes[amd])):
-            release.prepare(dict(jobs[-2], core_revision=first, pins={"unreleased": "ignored"}))
+            release.prepare(dict(jobs[-2], parent_revision=first, pins={"unreleased": "ignored"}))
             feature = json.loads(Path("features/oh-my-zsh/feature.json").read_text())
-            output.assert_any_call("versions", {"oh-my-zsh": feature["version"] + " " + feature["sha256"]})
+            assert json.loads(bake_target()["args"]["FEATURE_VERSIONS"]) == {"oh-my-zsh": feature["version"] + " " + feature["sha256"]}
     with patch.dict(state, stable):
         edited = [core, plain, dict(omz, recipe="new")]
-        extra = dict(plain, image="test-desktop-fish", recipe="fish")
+        extra = dict(plain, image="kasm-core-test-fish", recipe="fish")
         assert release.plan_channel(edited + [extra], version, "stable") == []
         jobs = release.plan_channel(edited, version, "stable", approve=True)
         assert [(j["image"], j["arch"], j["revision"]) for j in jobs] == [
@@ -309,7 +314,7 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         assert [j["arch"] for j in jobs] == [arm] * 3
         assert [j["recipe"] for j in jobs] == ["base", "zsh", "omz"]
         assert all(j["revision"] == first for j in jobs)
-        assert jobs[0]["digest"] == new and jobs[2]["core_revision"] == first
+        assert jobs[0]["digest"] == new and jobs[2]["parent_revision"] == first
         source.return_value = sources
         with patch.dict(state[ref(core, version)][1][amd].labels, {release.CHANNEL: daily}):
             with check.assertRaisesRegex(ValueError, "legacy"):
@@ -329,11 +334,112 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
 
     with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", MODE="release", VERSION=version), \
             patch.object(release, "select_images", return_value=rows), patch.object(release, "output") as output, \
-            patch.object(release, "git") as external:
+            patch.object(release, "git") as external, patch.object(release, "repository_exists", return_value=True):
         release.plan()
         external.assert_not_called()
         output.assert_any_call("promote", "")
         output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in rows}})
+        output.assert_any_call("missing", [])
+        # An image without a repository on Docker Hub waits, and so do the images built on it.
+        for absent, left in ((omz, [core, plain]), (core, [])):
+            with patch.object(release, "repository_exists", side_effect=lambda name: name != absent["image"]), \
+                    patch.object(release, "print", create=True) as warning:
+                release.plan()
+            assert "codeupid/" + absent["image"] in warning.call_args_list[0].args[0]
+            output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in left}} if left else {})
+            output.assert_any_call("missing", sorted(row["image"] for row in rows if row not in left))
+
+# A custom image follows its own schedule. Its version tag moves on its own, and develop with the default branch.
+own = {"image": "own", "from": "ubuntu:24.04", "version": "2.1.0", "update": "weekly", "recipe": "own", "features": []}
+manual = dict(own, image="own-manual", update="manual")
+monthly = dict(own, image="own-monthly", update="monthly")
+zone = timezone(timedelta(hours=8))
+
+
+def own_image(created, revision="current"):
+    return {arch: Member(parents[arch], {release.RECIPE: "own", release.OCI + "revision": revision,
+                                         release.OCI + "created": created.astimezone(timezone.utc).isoformat()}) for arch in release.ARCHES}
+
+
+# 27 December 2026 is a Sunday. The nightly check runs at 03:15.
+for row, now, created, expected in (
+    (own, datetime(2026, 12, 27, 3, 15), datetime(2026, 12, 20, 3, 40), True),
+    (own, datetime(2026, 12, 28, 3, 15), datetime(2026, 12, 27, 3, 40), False),
+    (own, datetime(2027, 1, 2, 3, 15), datetime(2026, 12, 27, 3, 40), False),
+    # A build that failed on Sunday is due again on Monday, and one made in between does not move the next Sunday.
+    (own, datetime(2026, 12, 28, 3, 15), datetime(2026, 12, 20, 3, 40), True),
+    (own, datetime(2027, 1, 3, 3, 15), datetime(2027, 1, 1, 12, 0), True),
+    (monthly, datetime(2027, 1, 1, 3, 15), datetime(2026, 12, 1, 3, 40), True),
+    (monthly, datetime(2026, 12, 31, 3, 15), datetime(2026, 12, 1, 3, 40), False),
+    (monthly, datetime(2027, 1, 20, 3, 15), datetime(2027, 1, 1, 3, 40), False),
+    (manual, datetime(2028, 1, 1, 3, 15), datetime(2026, 12, 1, 3, 40), False),
+):
+    with patch.object(release, "published", return_value=(index, own_image(created.replace(tzinfo=zone)))) as lookup:
+        assert release.due(row, now.replace(tzinfo=zone).astimezone(timezone.utc)) == expected, (row["image"], now)
+with patch.object(release, "published", return_value=(None, {})) as lookup:
+    # A new version is published the next night. A manual image always waits for release.
+    assert release.due(own, datetime.now(timezone.utc)) and release.due(monthly, datetime.now(timezone.utc))
+    lookup.assert_called_with("codeupid/own-monthly:2.1.0", optional=True)
+    assert not release.due(manual, datetime.now(timezone.utc))
+
+
+def plan(selected=(), broken=False, **env):
+    values = dict(GITHUB_EVENT_NAME="workflow_dispatch", MODE="", VERSION="", IMAGE_NAME="", SCHEDULE="", PUBLISH="true")
+    with patch.dict(os.environ, {**values, **env}), patch.object(release, "output") as output, \
+            patch.object(release, "select_images", return_value=[*rows, own, manual, monthly]), \
+            patch.object(release, "push_images", return_value=[{"image": name} for name in selected]), \
+            patch.object(release, "repository_exists", return_value=True), \
+            patch.object(release, "plan_channel", return_value=[]) as channel, patch.object(release, "print", create=True), \
+            patch.object(release, "due", side_effect=lambda row, now: row["update"] == "weekly"), \
+            patch.object(release, "upstream", return_value=sources, side_effect=RuntimeError("offline") if broken else None):
+        release.plan()
+        results = {call.args[0]: call.args[1] for call in output.call_args_list}
+        assert not results["targets"] and not results["bases"] and not results["children"]
+        assert all(row["image"] not in ("own", "own-manual", "own-monthly") for call in channel.call_args_list for row in call.args[0])
+        jobs = [job for batch in results["custom"] for job in json.loads(batch["entries"])]
+        assert {(job["image"], job["tag"]) for job in jobs} == {
+            (name, tag) for tag, group in results["custom_targets"].items() for name in group}
+        return [(job["image"], job["tag"], job["arch"], job["digest"]) for job in jobs]
+
+
+both = [(amd, base), (arm, other)]
+assert plan(GITHUB_EVENT_NAME="schedule") == [("own", "2.1.0", *item) for item in both]
+assert plan(GITHUB_EVENT_NAME="schedule", broken=True) == [("own", "2.1.0", arch, "") for arch in release.ARCHES]
+assert plan(MODE="daily") == plan(MODE="weekly") == plan(VERSION=version) == plan(MODE="release", VERSION=version) == []
+assert plan(["own-manual"], GITHUB_EVENT_NAME="push") == [("own-manual", "develop", *item) for item in both]
+assert plan(MODE="rebuild", IMAGE_NAME="own") == [("own", "develop", *item) for item in both]
+assert plan(MODE="release", IMAGE_NAME="own-manual") == [("own-manual", "2.1.0", *item) for item in both]
+for env, error in ((dict(MODE="release", IMAGE_NAME="own", VERSION=version), "its own version"),
+                   (dict(MODE="release", IMAGE_NAME=core["image"], VERSION=version), "only applies to rebuild"),
+                   (dict(MODE="check", IMAGE_NAME="own"), "only applies to rebuild")):
+    with check.assertRaisesRegex(ValueError, error):
+        plan(**env)
+
+# One custom image that failed keeps its tags. The other one is published.
+tested = {arch: (parents[arch], sizes[arch]) for arch in release.ARCHES}
+
+
+def custom_record(name, tag, arch):
+    if name == "own-monthly":
+        raise FileNotFoundError
+    return tested[arch]
+
+
+with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "tested_image", side_effect=custom_record), \
+        patch.object(release, "published", return_value=(index, own_image(datetime.now(zone)))) as lookup, \
+        patch.object(release.subprocess, "run") as create, patch.object(release, "print", create=True) as error, \
+        patch.object(release, "inspect", return_value=json.dumps(manifest)):
+    release.publish_custom([own, monthly], {"2.1.0": {"own": [amd, arm], "own-monthly": [amd, arm]}})
+    assert "own-monthly:2.1.0 did not pass" in error.call_args.args[0]
+    command = create.call_args.args[0]
+    assert [command[i + 1] for i, part in enumerate(command) if part == "-t"] == ["codeupid/own:2.1.0", "codeupid/own:latest"]
+    release.publish_custom([own], {"develop": {"own": [amd, arm]}})
+    assert create.call_args.args[0].count("-t") == 1
+    create.reset_mock()
+    lookup.return_value = (index, own_image(datetime.now(zone), "older"))
+    with check.assertRaisesRegex(ValueError, "Unexpected build"):
+        release.publish_custom([own], {"develop": {"own": [amd, arm]}})
+    create.assert_not_called()
 
 example = {"name": "Example", "description": "Test", "category": "test", "version": "c" * 40, "sha256": "d" * 64,
            "source": {"type": "github-archive", "repository": "example/project", "ref": "main"}}
@@ -361,17 +467,15 @@ with TemporaryDirectory() as tmp, patch.object(release, "git", return_value=b"a"
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
-    (root / "images").mkdir()
-    resolver = shutil.copy("images/resolve_features.py", root / "images")
-    recipe = root / "images/workspaces/example"
-    variant = recipe / "variants/test/sample.txt"
-    variant.parent.mkdir(parents=True)
-    (recipe / "features.txt").write_text("settings\n")
-    (root / "images/common").mkdir()
-    (root / "images/common/settings.json").write_text('{"CODEUP_SHELL": {"default": "bash"}}')
-    (root / "images/core/test").mkdir(parents=True)
-    (root / "images/core/test/features.txt").write_text("base\n")
-    variant.write_text("example\ntool\n")
+    (root / "common").mkdir()
+    resolver = shutil.copy("common/resolve_features.py", root / "common")
+    (root / "common/settings.json").write_text('{"CODEUP_SHELL": {"default": "bash"}}')
+    for name, parent, features in (("kasm-test", {"from": "kasmweb/test", "update": "kasm"}, "base\n"),
+                                   ("kasm-test-sample", {"from": "kasm-test"}, "settings\nexample\ntool\n")):
+        folder = root / "images" / name
+        folder.mkdir(parents=True)
+        (folder / "image.json").write_text(json.dumps({"title": "Test", "description": "Test", **parent}))
+        (folder / "features.txt").write_text(features)
     checksums = {amd: "e" * 64, arm: "f" * 64}
     settings = {key: example[key] for key in ("name", "description", "category")}
     for name, data in (("base", dict(settings, settings={"CODEUP_BASE": {"values": ["on"]}})), ("example", example), ("tool", dict(settings, version="1.2.3", sha256=checksums)), ("settings", dict(settings, shell="zsh"))):
@@ -385,14 +489,14 @@ with TemporaryDirectory() as tmp:
             (folder / "install.sh").write_text(
                 f'echo {name} "${{FEATURE_VERSION:-}}" "${{FEATURE_SHA256:-}}" "${{FEATURE_REPOSITORY:-}}"\n')
     env = dict(os.environ, FEATURE_VERSIONS=json.dumps({"example": pin}), APT_SNAPSHOT="")
-    args = [sys.executable, "-B", resolver, "example", "test", "sample", "--stage"]
+    args = [sys.executable, "-B", resolver, "kasm-test-sample", "--stage"]
 
     def stage(name, **changes):
         return subprocess.run([*args, root / name], env=dict(env, **changes), capture_output=True, text=True)
 
     def installed(name):
         # The build mounts one layer at /features.
-        script = (root / name / "variant/install.sh").read_text().replace("/features/", f"{root / name}/variant/")
+        script = (root / name / "features/install.sh").read_text().replace("/features/", f"{root / name}/features/")
         lines = subprocess.check_output(["bash", "-c", script], text=True).splitlines()
         return [line.rstrip() for line in lines if not line.startswith("Installing ")]
 
@@ -400,26 +504,27 @@ with TemporaryDirectory() as tmp:
     assert (root / "inputs/apt.conf").read_text() == ""
     tool = "tool 1.2.3 " + checksums[MACHINES[platform.machine()]]
     assert installed("inputs") == [f"example {pin} example/project", tool]
-    # A feature without install.sh adds nothing to the build. Only build inputs reach the layers.
-    assert (root / "inputs/shared/install.sh").read_text() == "set -eu\n"
-    assert sorted(str(path.relative_to(root / "inputs/variant")) for path in (root / "inputs/variant").rglob("*")
+    # Only build inputs reach the layers.
+    assert sorted(str(path.relative_to(root / "inputs/features")) for path in (root / "inputs/features").rglob("*")
                   if path.is_file()) == ["example/files/README.md", "example/install.sh", "install.sh",
                                          "tool/files/README.md", "tool/install.sh"]
-    # The image gets the settings and session scripts of the core's features and its own, in order.
+    # The image gets the settings and session scripts of its parent's features and its own, in order.
     session = root / "inputs/session"
     assert (session / "features.txt").read_text().split() == ["base", "settings", "example", "tool"]
     assert (session / "shells.txt").read_text() == "zsh\n"
     assert list(json.loads((session / "settings.json").read_text())) == ["CODEUP_SHELL", "CODEUP_BASE"]
     assert sorted(path.name for path in (session / "base").iterdir()) == ["session.sh", "start.sh"]
     assert all(os.access(path, os.X_OK) for path in session.glob("*/*.sh"))
-    core_args = [sys.executable, "-B", resolver, "core", "test", "--stage", root / "core"]
-    # A local build passes the workspace's pins to its core too.
-    assert subprocess.check_output(core_args, env=env, text=True) == "base\n"
-    assert (root / "core/session/features.txt").read_text() == "base\n"
+    parent_args = [sys.executable, "-B", resolver, "kasm-test", "--stage", root / "parent"]
+    # A local build passes the pins of an image to its parent too.
+    assert subprocess.check_output(parent_args, env=env, text=True) == "base\n"
+    assert (root / "parent/session/features.txt").read_text() == "base\n"
+    # A feature without install.sh adds nothing to the build.
+    assert (root / "parent/features/install.sh").read_text() == "set -eu\n"
     assert stage("local", FEATURE_VERSIONS="").returncode == 0
     assert installed("local") == [f"example {'c' * 40} {'d' * 64} example/project", tool]
     # A failing installer stops the build.
-    (root / "local/variant/example/install.sh").write_text("exit 3\n")
+    (root / "local/features/example/install.sh").write_text("exit 3\n")
     with check.assertRaises(subprocess.CalledProcessError):
         installed("local")
     assert stage("stable", APT_SNAPSHOT="20261224T010203Z").returncode == 0
@@ -441,10 +546,11 @@ with TemporaryDirectory() as tmp:
     path.write_text(json.dumps(dict(settings, version="1.2.3", sha256={"unknown": "e" * 64})))
     assert "Invalid sha256" in stage("invalid").stderr
 
-# A stable build restores its released recipe after the current scripts have loaded their own copy.
+# A stable build restores its released recipe. The current scripts have loaded their own copy by then.
+name = "kasm-core-ubuntu-noble"
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
-    for folder in ("images", "features"):
+    for folder in ("common", "images", "features", ".github/scripts"):
         shutil.copytree(folder, root / folder)
     git = ["git", "-C", tmp, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
 
@@ -454,78 +560,69 @@ with TemporaryDirectory() as tmp:
         return subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
 
     subprocess.run([*git, "init", "-q"], check=True)
-    resolver = root / "images/resolve_features.py"
-    versions = root / "images/versions.json"
-    latest = resolver.read_text(), versions.read_text()
-    resolver.write_text("raise ImportError('An older resolver')\n")
-    versions.write_text("{}\n")
+    resolver = root / "common/resolve_features.py"
+    versions = root / "common/versions.json"
+    latest = resolver.read_text()
+    # An older resolver can lack what the current scripts need. The build still uses it, with its own bake.py.
+    resolver.write_text(latest.replace("def archive_source(", "def archive_source_before("))
+    versions.write_text(json.dumps(dict(release.VERSIONS, note="released")))
     released = commit()
-    resolver.write_text(latest[0])
-    versions.write_text(latest[1])
-    for added in ("images/common/added-later.sh", "features/zsh/added-later.sh"):
+    resolver.write_text(latest)
+    versions.write_text(json.dumps(release.VERSIONS))
+    for added in ("common/added-later.sh", "features/zsh/added-later.sh", "images/kasm-core-ubuntu-noble/added-later.sh"):
         (root / added).touch()
     head = commit()
     # Load the resolver from the fixture, as CI loads it from its own checkout.
-    scripts = root / ".github/scripts"
-    shutil.copytree(Path(release.__file__).parent, scripts)
-    env = dict(os.environ, GITHUB_SHA=head, GITHUB_OUTPUT=str(root / "output"), PUBLISH="false")
+    env = dict(os.environ, GITHUB_SHA=head, GITHUB_OUTPUT=str(root / "output"), RUNNER_TEMP=tmp, PUBLISH="false")
     env.pop("GITHUB_STEP_SUMMARY", None)
-    recipe = subprocess.check_output([sys.executable, "-B", "-c", (
-        "import sys; sys.path.insert(0, '.github/scripts'); from release_images import released_recipes; "
-        f"print(released_recipes('{released}')['core-ubuntu-noble']['recipe'])")], cwd=tmp, env=env, text=True).strip()
-    job = dict(image="core-ubuntu-noble", target="core", core="ubuntu-noble", tag=version, version=version,
-               arch=amd, revision=released, recipe=recipe)
-    prepare = [sys.executable, "-B", str(scripts / "release_images.py"), "prepare"]
+    row = json.loads(subprocess.check_output([sys.executable, "-B", "-c", (
+        "import json, sys; sys.path.insert(0, '.github/scripts'); from release_images import released_recipes; "
+        f"print(json.dumps(released_recipes('{released}')['{name}']))")], cwd=tmp, env=env, text=True))
+    job = dict(row, tag=version, version=version, arch=amd, revision=released, base="kasmweb/core-ubuntu-noble:" + version, digest=base)
+    prepare = [sys.executable, "-B", ".github/scripts/release_images.py", "prepare"]
     subprocess.run(prepare, check=True, cwd=tmp, env=dict(env, JOB=json.dumps(job)), capture_output=True)
-    assert resolver.read_text().startswith("raise ImportError") and versions.read_text() == "{}\n"
-    assert not list(root.glob("*/*/added-later.sh"))
+    assert "def archive_source_before(" in resolver.read_text() and "note" in versions.read_text()
+    assert not list(root.glob("*/added-later.sh")) + list(root.glob("*/*/added-later.sh"))
+    assert name in json.loads((root / "bake.json").read_text())["target"]
     # A retry starts from a new checkout. Unknown revisions never reach the build.
     subprocess.run([*git, "reset", "-q", "--hard"], check=True)
     untrusted = subprocess.run(prepare, cwd=tmp, env=dict(env, JOB=json.dumps(dict(job, revision="HEAD~1"))),
                                capture_output=True, text=True)
     assert untrusted.returncode and "Untrusted stable recipe" in untrusted.stderr
 
-# Kasm 1.19.0 was first released on 24 Dec 2026, when features were in images/features/.
-# These are the recipe labels of the images on Docker Hub. See legacy_images.py.
-released = "57b4854ac5d34abea914f664739500bbbd10ae2f"
-recipes = {
-    "core-ubuntu-noble": "17de0584745ef5b1d52014c1652d333eb97f7b4488147ab8fddbe29d7e23a1aa",
-    "ubuntu-noble-desktop-zsh": "d541c91d145d9adc9ef94813170a2969678ed9c2a3928f2929e5abb5ba4db3d9",
-    "ubuntu-noble-desktop-zsh-omz": "6856e5ba0722df901c9f79e133f6e09e9507ea9b45fe62cf718f04865f6724b0",
-}
-assert {name: row["recipe"] for name, row in release.released_recipes(released).items()} == recipes
-# The first revision with features/ had no features in the core. Its labels must stay valid too.
-earlier = release.released_recipes("29ae6ca4aba341a686bbe0fd52a66ddb3b23afae")
-assert {name: row["recipe"] for name, row in earlier.items()} == {
-    "core-ubuntu-noble": "df7353a1f9f304fb5a0098352cea048a5efc346c3295d60671333bd3f239ad9d",
-    "ubuntu-noble-desktop-zsh": "57bec006a57cb78ed2b714618c958f340877df7461df5f348264d1f8436c0d1a",
-    "ubuntu-noble-desktop-zsh-omz": "6ee3804ac385495cb3685620ec53fc169d7351852c5d44cb290abe4ae4ea7240",
-}
-with TemporaryDirectory() as tmp:
-    root = Path(tmp, "checkout")
-    git = ["git", "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
-    subprocess.run(["git", "clone", "-q", "--shared", ".", root], check=True)
-    for folder in ("images", "features", ".github/scripts"):
-        shutil.rmtree(root / folder, ignore_errors=True)
-        shutil.copytree(folder, root / folder)
-    subprocess.run([*git, "add", "-A"], check=True)
-    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Fixture"], check=True)
-    head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
-    env = dict(os.environ, GITHUB_SHA=head, GITHUB_OUTPUT=str(root / "output"), PUBLISH="false")
-    env.pop("GITHUB_STEP_SUMMARY", None)
-    name = "ubuntu-noble-desktop-zsh-omz"
-    job = dict(image=name, target="workspace", core="ubuntu-noble", workspace="desktop", variant="zsh-omz",
-               tag=version, version=version, arch=amd, revision=released, recipe=recipes[name])
-    subprocess.run([sys.executable, "-B", ".github/scripts/release_images.py", "prepare"],
-                   check=True, cwd=root, env=dict(env, JOB=json.dumps(job)), capture_output=True)
-    # The old build files are back unchanged and get the pin under the name they know.
-    assert not (root / "features").exists()
-    subprocess.run([*git, "add", "-A"], check=True)
-    subprocess.run([*git, "diff", "--cached", "--quiet", released, "--", "images"], check=True)
-    pins = json.loads(next(line for line in (root / "output").read_text().splitlines()
-                           if line.startswith("versions=")).removeprefix("versions="))
-    assert pins == {"prompts/oh-my-zsh": "85eb471f60886ff4344dc7ede65b247640ccb287 "
-                                         "ce7c42a5ae3fdc5fc5942e2eb5cd6934c8263932bd0ce7ea56058285c5faa721"}
-    plan = subprocess.check_output([sys.executable, "-B", "images/resolve_features.py", "desktop", "ubuntu-noble", "zsh-omz",
-                                    "--stage", Path(tmp, "plan")], cwd=root, env=dict(env, FEATURE_VERSIONS=json.dumps(pins)), text=True)
-    assert plan.split() == ["shells/zsh", "prompts/oh-my-zsh"]
+# Older releases keep the core in images/core/. The first ones are the recipe labels of the images on Docker Hub.
+# Kasm 1.19.0 was released from 57b4854 on 25 Dec 2026. See legacy_images.py.
+for released, recipe, features in (
+    ("57b4854ac5d34abea914f664739500bbbd10ae2f", "17de0584745ef5b1d52014c1652d333eb97f7b4488147ab8fddbe29d7e23a1aa", False),
+    ("29ae6ca4aba341a686bbe0fd52a66ddb3b23afae", "df7353a1f9f304fb5a0098352cea048a5efc346c3295d60671333bd3f239ad9d", True),
+    ("7348905db94cc5acf35dd1bdbf6787fc10e8bf71", "42955f506ac4e418e91ac5279219011e09209bf6364aa62e69a52b0222041b06", True),
+):
+    # The Zsh desktops of these releases had other names, so CI leaves them alone.
+    assert {image: row["recipe"] for image, row in release.released_recipes(released).items()} == {name: recipe}
+    row = release.released_recipes(released)[name]
+    assert (row["title"], row["from"]) == ("Ubuntu Noble Core", "kasmweb/core-ubuntu-noble")
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp, "checkout")
+        git = ["git", "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "clone", "-q", "--shared", ".", root], check=True)
+        for folder in ("common", "images", "features", ".github/scripts"):
+            shutil.rmtree(root / folder, ignore_errors=True)
+            shutil.copytree(folder, root / folder)
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Fixture"], check=True)
+        head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        env = dict(os.environ, GITHUB_SHA=head, GITHUB_OUTPUT=str(root / "output"), RUNNER_TEMP=tmp, PUBLISH="false")
+        env.pop("GITHUB_STEP_SUMMARY", None)
+        job = dict(row, tag=version, version=version, arch=amd, revision=released,
+                   base="kasmweb/core-ubuntu-noble:" + version, digest=base)
+        subprocess.run([sys.executable, "-B", ".github/scripts/release_images.py", "prepare"],
+                       check=True, cwd=root, env=dict(env, JOB=json.dumps(job)), capture_output=True)
+        # The old files are back unchanged, without the current ones.
+        assert not (root / "common").exists() and (root / "features").exists() == features
+        assert (root / "images/core/ubuntu-noble/test.sh").exists() and (root / "images/common/smoke-test.sh").exists()
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "diff", "--cached", "--quiet", released, "--", "images", "features"], check=True)
+        target = json.loads(Path(tmp, "bake.json").read_text())["target"][name]
+        assert target["args"]["KASM_TAG"] == f"{version}@{base}"
+        assert (root / target["context"] / target["dockerfile"]).is_file()
+        assert target["contexts"] == ({"features": "features"} if features else {})
