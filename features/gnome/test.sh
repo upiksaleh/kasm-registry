@@ -66,6 +66,7 @@ for options in "" "${allowed[*]:0:2}" "${allowed[*]:2}"; do
     start $options
     inside 1000 <<'CHECK'
 desktop_ready
+until [[ -e /tmp/.codeup-session.lock ]]; do sleep 0.5; done
 pgrep -x xfce4-session
 CHECK
     docker logs "$container" 2>&1 | grep 'GNOME cannot run, so XFCE starts'

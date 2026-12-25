@@ -4,6 +4,8 @@
 set -euo pipefail
 
 if [[ ${1:-} == check ]]; then
+    # Kasm's script needs these folders of the image, with GNOME or without. An empty tmpfs on /run hides them.
+    install -d -m 0755 -o 1000 /run/pulse /run/pcscd
     reasons=/opt/codeup-kasm/gnome/missing
     rm -f "$reasons"
     missing=()
@@ -35,7 +37,6 @@ write_environment /run/codeup-gnome/session.env VNC_PW
 printf '%q ' "$@" > /run/codeup-gnome/command
 chmod 0644 /run/codeup-gnome/command
 
-install -d -m 0755 -o 1000 /run/pulse /run/pcscd
 # systemd closes the output of PID 1. This keeps the messages of Kasm in the log of the container.
 mkfifo -m 0600 /run/codeup-gnome/log
 (exec cat <> /run/codeup-gnome/log) &
