@@ -12,10 +12,12 @@ apt-get install -y --no-install-recommends \
     mutter-dev-bin dbus-user-session gnome-keyring libpam-systemd systemd-sysv wireplumber xdg-desktop-portal-gnome \
     file-roller gnome-calculator gnome-characters gnome-clocks gnome-control-center gnome-text-editor \
     loupe nautilus papers ptyxis resources yelp
-rm -rf /var/lib/apt/lists/*
 
 target=/opt/codeup-kasm/gnome
 install -d "$target/viewer/gtk-4.0"
+# Ubuntu's viewer draws the mouse pointer into the picture, so every movement sends the whole screen to the browser.
+"$files/viewer/build.sh" "$target/mutter-devkit"
+rm -rf /var/lib/apt/lists/*
 install -m 0755 "$files/desktop-init" /opt/codeup-kasm/bin/desktop-init
 install -m 0755 "$files"/{kasm,session,viewer.sh} "$target/"
 install -m 0644 "$files/gtk.css" "$target/viewer/gtk-4.0/"
@@ -25,8 +27,7 @@ systemctl disable kasm.service kasm-setup.service
 systemctl enable codeup-kasm.service codeup-gnome.service
 systemctl set-default multi-user.target
 # GNOME Shell starts the viewer by this path.
-mv /usr/libexec/mutter-devkit "$target/mutter-devkit"
-ln -s "$target/viewer.sh" /usr/libexec/mutter-devkit
+ln -sf "$target/viewer.sh" /usr/libexec/mutter-devkit
 install -d /etc/systemd/user/org.gnome.Shell@ubuntu.service.d
 printf '[Service]\nExecStart=\nExecStart=/usr/bin/gnome-shell --mode=%%i --devkit --wayland\n' \
     > /etc/systemd/user/org.gnome.Shell@ubuntu.service.d/codeup.conf
