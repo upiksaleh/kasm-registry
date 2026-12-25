@@ -91,7 +91,7 @@ The form offers no tools unless the entry names them. [Ubuntu Noble (Pick Your T
 uses the Oh My Zsh image and lists [every feature that a session can install](../features/README.md#let-users-pick-a-feature).
 
 ```json
-"codeup_settings": { "features": ["helm", "kubectl", "terraform"] }
+"codeup_settings": { "features": ["kubectl", "tailscale", "terraform"] }
 ```
 
 On the **New** page, administrators set each tool to **Disabled**, **Enabled for everyone** or **Let users choose**,

@@ -17,9 +17,12 @@ A session can also [add some features](#let-users-pick-a-feature) that its image
 | [`kubectl`](kubectl/) | tool | Kubernetes command-line client |
 | [`helm`](helm/) | tool | Kubernetes package manager |
 | [`terraform`](terraform/) | tool | Terraform |
+| [`cloudflared`](cloudflared/) | network | Cloudflare Tunnel client |
+| [`netbird`](netbird/) | network | NetBird, signed in by the user |
+| [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |
 
 Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`. Users can pick
-`kubectl`, `helm` and `terraform` for a session. `fish` is ready for new variants. The Linux username and the shell choice belong to
+every `tool` and `network` feature for a session. `fish` is ready for new variants. The Linux username and the shell choice belong to
 [the images themselves](../images/common/settings.json), because every session needs them.
 
 ## Files
@@ -126,7 +129,7 @@ selected features are mounted during the build. Of their scripts, only `start.sh
 A tool that is a single download does not need an image of its own. [`kubectl`](kubectl/) shows the two steps.
 
 1. Add `"on_demand": true` to its `feature.json`. The feature needs `install.sh`, `version` and `sha256`. It
-   cannot have `depends`, `settings`, `shell`, `source`, `start.sh` or `session.sh`.
+   cannot have `depends`, `settings`, `shell`, `source` or `start.sh`. Its `session.sh` runs once it is installed.
 2. Name it in the `workspace.json` of each [catalog entry](../docs/registry.md#session-settings) whose launch form
    should offer it.
 
@@ -146,6 +149,19 @@ Administrators set both on the **New** page. The label and help in the form come
 [`install-features.sh`](../images/common/install-features.sh) runs the same `install.sh` as root once the desktop is
 open. Picks install side by side and stop after 5 minutes. The `session.sh` scripts wait for them, so `dotfiles` can use
 the tools. A notification says what is ready and what failed. The logs are in `/var/lib/codeup-features`.
+
+### Run a service
+
+[`tailscale`](tailscale/session.sh) and [`netbird`](netbird/session.sh) need a program that keeps running. Follow the same rules:
+
+- **Start it in `session.sh`, as the desktop user.** The user controls the service, so one that runs as root would give
+  root access to users without sudo. Kasm also starts containers without extra privileges, so root would not add much.
+- **Start it with `setsid ... &`** and do nothing if it already runs, because `session.sh` can run again.
+- **Create its folder in `/run` in `install.sh`** with owner 1000 and mode 0700, for sockets and logs.
+- **Listen on `127.0.0.2`** if other machines must not reach the port. Tailscale passes their connections on to `127.0.0.1`.
+- **Leave keys out of settings.** Kasm stores form answers and catalogs are public. Let users sign in inside the session.
+
+### Build it into an image
 
 An image that lists the feature has it built in. It has neither variable and never installs it again. Prefer that
 for shells, APT packages and servers without internet access.

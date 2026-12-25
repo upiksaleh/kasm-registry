@@ -125,7 +125,8 @@ def load_feature(root, name):
         # Root runs this installer while the desktop user is active. It only gets a pinned download.
         check((folder / "install.sh").exists() and sha256, "on_demand needs install.sh, version and sha256")
         extra = sorted(field for field in ("depends", "settings", "shell", "source") if data.get(field))
-        extra += [script for script in ("start.sh", "session.sh") if (folder / script).exists()]
+        # The session is already running, so only session.sh can still take part.
+        extra += ["start.sh"] if (folder / "start.sh").exists() else []
         check(not extra, f"on_demand does not support {', '.join(extra)}")
     return data
 
@@ -238,6 +239,14 @@ def copy_installer(root, name, target):
         (target / extra).unlink(missing_ok=True)
 
 
+def copy_script(root, name, script, target):
+    source = root / FOLDER / name / script
+    if source.exists():
+        target.mkdir(exist_ok=True)
+        shutil.copyfile(source, target / script)
+        (target / script).chmod(0o755)
+
+
 def stage_features(root, target, features, pins):
     """Copy the build inputs of one layer. Edits to other files keep its Docker cache."""
     target.mkdir(parents=True)
@@ -273,16 +282,13 @@ def stage_session(root, target, features):
         (target / file).write_text("".join(line + "\n" for line in lines))
     for name in features:
         for script in ("start.sh", "session.sh"):
-            source = root / FOLDER / name / script
-            if source.exists():
-                (target / name).mkdir(exist_ok=True)
-                shutil.copyfile(source, target / name / script)
-                (target / name / script).chmod(0o755)
+            copy_script(root, name, script, target / name)
     # images/common/install-features.sh reads this list. A desktop can still hold the files that its core offered.
     offered = on_demand_features(root, features)
     (target / "on_demand.txt").write_text("".join(f"{name} {load_feature(root, name)['name']}\n" for name in offered))
     for name in offered:
         copy_installer(root, name, target / "on_demand" / name)
+        copy_script(root, name, "session.sh", target / "on_demand" / name)
         command = install_command(root, name, f"{SESSION}/on_demand/{name}")
         (target / "on_demand" / f"{name}.sh").write_text(f"{command}\n")
 

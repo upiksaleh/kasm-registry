@@ -53,8 +53,8 @@ Start a new session after changing the settings.
 | `CODEUP_GIT_NAME`, `CODEUP_GIT_EMAIL` | Unset | Container-wide Git defaults. Existing user and repository settings take precedence. |
 | `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
 | `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
-| `CODEUP_INSTALL_HELM`, `CODEUP_INSTALL_KUBECTL`, `CODEUP_INSTALL_TERRAFORM` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. |
-| `CODEUP_FORM_INSTALL_HELM`, `CODEUP_FORM_INSTALL_KUBECTL`, `CODEUP_FORM_INSTALL_TERRAFORM` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). |
+| `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is `CLOUDFLARED`, `HELM`, `KUBECTL`, `NETBIRD`, `TAILSCALE` or `TERRAFORM`. |
+| `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
 
@@ -143,19 +143,81 @@ unless your script installs its own. Your `.zshrc` then sets the theme, not the 
 
 ## Tools for a session
 
-Users can add Helm, kubectl and Terraform when they start a session, without a separate image. Installation starts
-once the desktop is open and runs in the background. A notification says which tools are ready. If one fails, the
-desktop and the other tools still work, and `/var/lib/codeup-features` holds its log.
+Users can add Helm, kubectl, Terraform, cloudflared, NetBird and Tailscale when they start a session, without a separate
+image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
+fails, the desktop and the other tools still work, and `/var/lib/codeup-features` holds its log.
 
 - **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
-- **The server needs internet access** to `get.helm.sh`, `dl.k8s.io` and `releases.hashicorp.com`. Each tool has 5 minutes.
+- **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`
+  and `pkgs.tailscale.com`, whichever the picked tools need. Each tool has 5 minutes.
 - **Versions are fixed** by the image and checked against a checksum. Users can pick only the tools listed here and need no sudo.
 - **Dotfiles wait for the tools**, so an install script can use them.
 
-In the registry, **Ubuntu Noble (Pick Your Tools)** offers all three in its form. To offer them in another workspace, choose
+In the registry, **Ubuntu Noble (Pick Your Tools)** offers all of them in its form. To offer them in another workspace, choose
 **Let users choose** on the entry's [New page](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
 A tool that is [built into an image](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md#let-users-pick-a-feature)
 is not offered.
+
+## Private networks and tunnels
+
+Tailscale, NetBird and cloudflared connect a session to other networks. They work with Kasm's default container
+privileges and without sudo. Users sign in inside the session, so no key goes into the form or the catalog.
+
+### Tailscale
+
+1. Run `tailscale up` in a terminal. It shows a link.
+2. Open the link in any browser, such as the one on your own computer, and approve the session.
+3. Send a program's traffic through the proxy at `127.0.0.2:1055`, which accepts SOCKS5 and HTTP.
+
+   ```bash
+   tailscale status
+   curl --proxy socks5h://127.0.0.2:1055 http://my-server:8080
+   HTTPS_PROXY=socks5://127.0.0.2:1055 kubectl get pods
+   ssh -o ProxyCommand='tailscale nc %h %p' me@my-server
+   ```
+
+Add `--accept-routes` to `tailscale up` for networks behind a subnet router, and `--login-server` for your own server.
+Machines that your tailnet's access rules let in can reach the ports of the session. Add `--shields-up` to block them.
+
+### NetBird
+
+1. Run `netbird up` in a terminal, with `--management-url https://netbird.example.com` for your own server. It shows a
+   link with a code.
+2. Open the link in any browser and approve the session.
+3. Send a program's traffic through the SOCKS5 proxy at `127.0.0.2:1080`. Use IP addresses, because NetBird names do not
+   work in this mode.
+
+   ```bash
+   netbird status --detail
+   curl --proxy socks5h://127.0.0.2:1080 http://100.92.10.20:8080
+   ```
+
+Other NetBird machines cannot open connections to the session.
+
+### cloudflared
+
+- **Share a port:** `cloudflared tunnel --url http://localhost:3000` prints a temporary public address. Anyone with the
+  address can open it until you stop the command with Ctrl+C.
+- **Use your own tunnel:** `cloudflared tunnel login`, then create and run it as in
+  [Cloudflare's guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/).
+- **Open an app behind Access:** `cloudflared access tcp --hostname app.example.com --url localhost:5432`.
+
+### Limits
+
+- **Only programs that use the proxy reach the private network.** Full mode needs a network device and `NET_ADMIN`, which
+  Kasm does not give a container by default. `ping` does not work either, so use `tailscale ping`.
+- **Sign-ins follow the profile.** With a persistent profile, the next session with the tool connects on its own, and the
+  profile holds the key of that machine. Use such a profile in one session at a time. Without one, Tailscale treats the session as an
+  ephemeral machine and removes it within about an hour. For NetBird, run
+  `netbird logout` before you end such a session, or remove the machine in the dashboard.
+- **Keep keys in files.** If you use a key instead of the link, `tailscale up --auth-key=file:key.txt` and
+  `netbird up --setup-key-file key.txt` keep it out of the process list.
+- **The services run as the desktop user.** SSH or file sharing that a user turns on has that user's rights, never root's.
+- **Logs** are in `/run/tailscale` and `/run/netbird`.
+
+A tunnel can open a session to people outside, and outside networks to the session. Administrators who do not want that set the
+tool to **Disabled** on the **New** page. That only removes the offer. Users can still download programs themselves, so
+enforce a ban in the network's firewall.
 
 ## Session and profile behavior
 

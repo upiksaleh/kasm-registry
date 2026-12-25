@@ -1,0 +1,11 @@
+{
+  "name": "NetBird",
+  "description": "Connects the session to your NetBird network. Run netbird up in a terminal to sign in.",
+  "category": "network",
+  "on_demand": true,
+  "version": "0.86.0",
+  "sha256": {
+    "amd64": "16cfa7c0c96c376abb4cc797ce9975ee0699320709b5e2244ab08203fcf93332",
+    "arm64": "2b441827708e7714050695b5c1050a8e26eb15793933e9e9d9fc93335aba3a76"
+  }
+}

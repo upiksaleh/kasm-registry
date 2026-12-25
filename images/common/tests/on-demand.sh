@@ -15,6 +15,12 @@ sleep 3
 install -m 0755 kubectl /usr/local/bin/kubectl
 INSTALL
     echo 'exit 3' > "$session/on_demand/helm.sh"
+    # Only an installed pick runs its session.sh, as the desktop user and before the scripts of the image.
+    for pick in kubectl helm; do
+        printf '%s\n' '#!/bin/bash' "echo $pick \$EUID \$(bash /usr/local/bin/kubectl) >> /tmp/started" 'exit 3' \
+            > "$session/on_demand/$pick/session.sh"
+        chmod 755 "$session/on_demand/$pick/session.sh"
+    done
     cat > /usr/local/sbin/curl <<'CURL'
 #!/bin/bash
 while [[ $1 != -o ]]; do shift; done
@@ -23,7 +29,7 @@ CURL
     chmod 755 /usr/local/sbin/curl
     # Session scripts, such as dotfiles, find the tools ready.
     mkdir "$session/last"
-    printf '%s\n' '#!/bin/bash' 'bash /usr/local/bin/kubectl > /tmp/used' > "$session/last/session.sh"
+    printf '%s\n' '#!/bin/bash' 'cat /tmp/started > /tmp/used' > "$session/last/session.sh"
     chmod 755 "$session/last/session.sh"
     echo last >> "$session/features.txt"
     exec /opt/codeup-kasm/bin/codeup-init bash "$0"
@@ -49,11 +55,12 @@ denied touch "$state/helm.done"
 denied rm -f "$state/lock"
 denied touch /usr/local/bin/kubectl
 denied touch "$session/on_demand/kubectl.sh"
+denied touch "$session/on_demand/kubectl/session.sh"
 denied pkill -f install-features.sh
 [[ ! -e /tmp/used ]]
 wait "$!"
 
-[[ $(cat /tmp/used) == tool ]]
+[[ $(cat /tmp/used) == "kubectl 1000 tool" ]]
 [[ $(cat "$state/message") == "Not installed: Helm, Terraform. See the logs in $state. Ready to use: kubectl." ]]
 grep -q 'terraform.zip: FAILED' "$state/terraform.log"
 [[ ! -e /usr/local/bin/terraform && ! -e /usr/local/bin/helm ]]

@@ -8,17 +8,25 @@ session=/opt/codeup-kasm/session
 exec 9>/tmp/.codeup-session.lock
 flock -n 9 || exit 0
 
+run_script() {
+    [[ ! -e $1/session.sh ]] || "$1/session.sh" </dev/null 9>&- || echo "codeup-session: The ${1##*/} script failed." >&2
+}
+
 # install-features.sh starts now, if the session has picks. Wait for it, so dotfiles can use the tools.
 picks=/var/lib/codeup-features
-if [[ -e $picks/lock ]] && flock -s -w 330 "$picks/lock" true && [[ -s $picks/message ]] &&
-    ! cmp -s "$picks/message" /tmp/.codeup-features-shown; then
-    cp "$picks/message" /tmp/.codeup-features-shown
-    icon=dialog-information
-    [[ $(< "$picks/message") != Not* ]] || icon=dialog-error
-    timeout 5 notify-send -i "$icon" "Session tools" "$(< "$picks/message")" 2>/dev/null || true
+if [[ -e $picks/lock ]] && flock -s -w 330 "$picks/lock" true; then
+    for pick in "$picks"/*.done; do
+        pick=${pick##*/}
+        run_script "$session/on_demand/${pick%.done}"
+    done
+    if [[ -s $picks/message ]] && ! cmp -s "$picks/message" /tmp/.codeup-features-shown; then
+        cp "$picks/message" /tmp/.codeup-features-shown
+        icon=dialog-information
+        [[ $(< "$picks/message") != Not* ]] || icon=dialog-error
+        timeout 5 notify-send -i "$icon" "Session tools" "$(< "$picks/message")" 2>/dev/null || true
+    fi
 fi 9>&-
 
 while read -r feature; do
-    [[ ! -e $session/$feature/session.sh ]] ||
-        "$session/$feature/session.sh" </dev/null 9>&- || echo "codeup-session: The $feature script failed." >&2
+    run_script "$session/$feature"
 done < "$session/features.txt"

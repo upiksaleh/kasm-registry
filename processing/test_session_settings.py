@@ -65,7 +65,8 @@ with TemporaryDirectory() as tmp:
 
     # Every image offers the features that it does not have yet. A core with one built in passes it on.
     Path(root, "features/kube-tool").mkdir(parents=True)
-    write("features/kube-tool/install.sh", "")
+    for script in ("install.sh", "session.sh"):
+        write(f"features/kube-tool/{script}", "")
     feature("kube-tool", on_demand=True, version="1.0", sha256="a" * 64)
     core, desktop = all_settings(root).values()
     assert core["switches"]["CODEUP_INSTALL_KUBE_TOOL"] == "CODEUP_FORM_INSTALL_KUBE_TOOL"
@@ -75,7 +76,8 @@ with TemporaryDirectory() as tmp:
     staged = root / "staged"
     stage_session(root, staged / "core", ["access"])
     assert (staged / "core/on_demand.txt").read_text() == "kube-tool Kube-Tool\n"
-    assert sorted(path.name for path in (staged / "core/on_demand").rglob("*")) == ["install.sh", "kube-tool", "kube-tool.sh"]
+    assert sorted(path.name for path in (staged / "core/on_demand").rglob("*")) == ["install.sh", "kube-tool", "kube-tool.sh", "session.sh"]
+    assert (staged / "core/on_demand/kube-tool/session.sh").stat().st_mode & 0o777 == 0o755
     write(variant, "prompt\nfish\nkube-tool\n")
     core, desktop = all_settings(root).values()
     assert list(core["on_demand"]) == ["kube-tool"] and not desktop["on_demand"] and "kube-tool" in desktop["installed"]
