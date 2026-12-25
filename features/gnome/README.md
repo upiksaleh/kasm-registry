@@ -9,6 +9,11 @@ GNOME 50 only has a Wayland session, and KasmVNC is an X11 server. GNOME Shell t
 `mutter-devkit`, the viewer that GNOME's developers use for testing, shows that monitor in a window that fills the KasmVNC display.
 The desktop follows the size of the browser window, and the clipboard and sound reach the user.
 
+Ubuntu's viewer draws the mouse pointer into the picture, so every movement would send the whole screen through the network.
+[`build.sh`](files/viewer/build.sh) therefore builds the viewer from Ubuntu's source package with
+[a patch](files/viewer/pointer.patch) that gives the X server a real pointer. The browser then draws it, as in the other desktops.
+The viewer is part of [mutter](https://gitlab.gnome.org/GNOME/mutter), under the GNU General Public License.
+
 systemd is the first process of the container, as in a normal installation. It starts Kasm's own startup script and then GNOME
 for the desktop user. The other images do not use systemd.
 
@@ -44,8 +49,8 @@ what is missing.
 
 ## Limits
 
-- **The viewer is a tool for developers.** A later GNOME may change or drop it, and a rebuild of this image would then fail its tests
-  and keep the published one.
+- **The viewer is a tool for developers.** A later GNOME may change or drop it. If the patch no longer fits, a rebuild of this image
+  fails and the published one stays.
 - **Snap packages do not run**, so the App Center and Ubuntu's Firefox and Chromium are not in the image.
 - **There is no graphics acceleration.** Everything is drawn by the CPU, and GNOME uses about three times the memory of XFCE.
 - **Settings for hardware**, such as displays, networks, Bluetooth and energy, have no effect in a container.

@@ -39,6 +39,33 @@ for size in 1280x800 1920x1080; do
     until [[ \$(wmctrl -lG | awk '{print \$3, \$4, \$5 "x" \$6}') == "0 0 \$size" ]]; do sleep 0.5; done
 done
 CHECK
+
+# The browser draws the mouse pointer. It needs a real one from the X server, with the shape that GNOME chose.
+cat > "$work/pointer.py" <<'PYTHON'
+import ctypes
+import time
+
+
+class Cursor(ctypes.Structure):
+    _fields_ = [("place", ctypes.c_short * 2), ("size", ctypes.c_ushort * 2), ("hotspot", ctypes.c_ushort * 2),
+                ("serial", ctypes.c_ulong), ("pixels", ctypes.POINTER(ctypes.c_ulong))]
+
+
+x11, fixes, xtest = (ctypes.CDLL(name) for name in ("libX11.so.6", "libXfixes.so.3", "libXtst.so.6"))
+x11.XOpenDisplay.restype = ctypes.c_void_p
+fixes.XFixesGetCursorImage.restype = ctypes.POINTER(Cursor)
+display = ctypes.c_void_p(x11.XOpenDisplay(None))
+for step in range(200):
+    xtest.XTestFakeMotionEvent(display, -1, 600 + step, 400, 0)
+    x11.XSync(display, 0)
+    time.sleep(0.1)
+    cursor = fixes.XFixesGetCursorImage(display).contents
+    if any(cursor.pixels[i] >> 24 & 255 for i in range(cursor.size[0] * cursor.size[1])):
+        break
+else:
+    raise SystemExit("GNOME shows no pointer to the browser")
+PYTHON
+docker exec -i --user 1000 -e DISPLAY=:1 "$container" bash -c 'XAUTHORITY=$HOME/.Xauthority python3 -' < "$work/pointer.py"
 docker logs "$container" > "$work/log" 2>&1
 grep -q 'KasmVNC environment started' "$work/log"
 
