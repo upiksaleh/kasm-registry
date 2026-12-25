@@ -117,6 +117,17 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
   })
 }
 
+test('the folder of an entry says which image it runs', () => {
+  for (const folder of fs.readdirSync(path.join(root, 'workspaces')).filter(name => name.startsWith('kasm-'))) {
+    const { compatibility } = JSON.parse(fs.readFileSync(path.join(root, 'workspaces', folder, 'workspace.json')))
+    for (const { image } of compatibility) {
+      const name = image.split(':')[0].replace('codeupid/', '')
+      // Pick Your Tools shares the Oh My Zsh image.
+      assert.equal(name, folder === 'kasm-core-ubuntu-noble-pick-tools' ? 'kasm-core-ubuntu-noble-zsh-omz' : folder)
+    }
+  }
+})
+
 test('every codeupid catalog image has a recipe', () => {
   const images = definitions.flatMap(({ compatibility }) => compatibility.map(({ image }) => image.split(':')[0]))
     .filter(image => image.startsWith('codeupid/')).map(image => image.replace('codeupid/', ''))

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The permissions of workspaces/ubuntu-noble-desktop-docker. Everything here runs as the desktop user.
+# The permissions of workspaces/kasm-core-ubuntu-noble-docker. Everything here runs as the desktop user.
 allowed=(--cap-add SYS_ADMIN --security-opt apparmor=unconfined --device /dev/fuse --device /dev/net/tun)
 # Docker and its containers do not need privileges to reach the images here.
 docker pull -q alpine >/dev/null

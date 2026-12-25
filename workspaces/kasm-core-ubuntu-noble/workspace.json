@@ -1,7 +1,7 @@
 {
-  "friendly_name": "Ubuntu Noble (Zsh)",
-  "description": "An XFCE desktop with Git, SSH and Zsh using Ubuntu's recommended shell configuration.",
-  "image_src": "ubuntu-noble-desktop-zsh.png",
+  "friendly_name": "Ubuntu Noble (Minimal)",
+  "description": "A lightweight XFCE desktop with Bash, Git and configurable Linux account settings.",
+  "image_src": "kasm-core-ubuntu-noble.png",
   "icon": {
     "source": "distros/ubuntu.png"
   },
@@ -16,14 +16,14 @@
   "compatibility": [
     {
       "version": "1.19.x",
-      "image": "codeupid/kasm-core-ubuntu-noble-zsh:1.19.0-rolling-weekly",
+      "image": "codeupid/kasm-core-ubuntu-noble:1.19.0-rolling-weekly",
       "available_tags": [
         "1.19.0",
         "1.19.0-rolling-weekly",
         "1.19.0-rolling-daily",
         "develop"
       ],
-      "uncompressed_size_mb": 3588
+      "uncompressed_size_mb": 3554
     }
   ],
   "codeup_settings": true

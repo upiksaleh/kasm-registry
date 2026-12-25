@@ -47,7 +47,9 @@ Edit [`site/next.config.js`](../site/next.config.js) to set the registry name an
 description. See [frontend development](../site/README.md) for live reload.
 
 1. Copy [`workspaces/firefox/`](../workspaces/firefox/) to a lowercase, hyphenated
-   folder under [`workspaces/`](../workspaces/). Give it a unique `friendly_name`.
+   folder under [`workspaces/`](../workspaces/). Give it a unique `friendly_name`. For a CodeUP image, use the name
+   of the image as the folder, such as `kasm-core-ubuntu-noble-zsh`. A second entry for the same image adds its purpose
+   to the name of the image it is based on, as in `kasm-core-ubuntu-noble-pick-tools`.
 2. Set the description, categories, architectures and Docker registry in
    `workspace.json`. For each supported Kasm series, supply a pullable image
    tag and its uncompressed size in decimal MB. Verify the image on a Kasm agent.
@@ -55,12 +57,12 @@ description. See [frontend development](../site/README.md) for live reload.
    name plus the source extension. For a local icon, omit `icon` and put the file
    named by `image_src` beside `workspace.json`.
 
-The [Zsh desktop](../workspaces/ubuntu-noble-desktop-zsh/workspace.json) shares
+The [Zsh desktop](../workspaces/kasm-core-ubuntu-noble-zsh/workspace.json) shares
 its Ubuntu icon with the other desktops.
 
 ```json
 {
-  "image_src": "ubuntu-noble-desktop-zsh.png",
+  "image_src": "kasm-core-ubuntu-noble-zsh.png",
   "icon": { "source": "distros/ubuntu.png" }
 }
 ```
@@ -87,7 +89,7 @@ it with the `run_config` and `launch_config` of the image. It builds them from t
 [features](../features/README.md) in the image's recipe, so both always match.
 For an entry with its own values, remove that line and add both objects.
 
-The form offers no tools unless the entry names them. [Ubuntu Noble (Pick Your Tools)](../workspaces/ubuntu-noble-desktop-pick-tools/workspace.json)
+The form offers no tools unless the entry names them. [Ubuntu Noble (Pick Your Tools)](../workspaces/kasm-core-ubuntu-noble-pick-tools/workspace.json)
 uses the Oh My Zsh image and lists [every feature that a session can install](../features/README.md#let-users-pick-a-feature).
 
 ```json
@@ -95,7 +97,7 @@ uses the Oh My Zsh image and lists [every feature that a session can install](..
 ```
 
 An entry can also ask for more container permissions than Kasm gives by default. The generator adds `cap_add`, `devices`
-and `security_opt` to `run_config`. Only [Ubuntu Noble (Docker)](../workspaces/ubuntu-noble-desktop-docker/workspace.json) does this,
+and `security_opt` to `run_config`. Only [Ubuntu Noble (Docker)](../workspaces/kasm-core-ubuntu-noble-docker/workspace.json) does this,
 because they [weaken the isolation from the server](../features/docker/README.md#what-the-permissions-mean).
 
 ```json

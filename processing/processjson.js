@@ -8,6 +8,14 @@ const { readIcon } = require('./icons')
 const { addSessionSettings, pageSettings } = require('./session-settings')
 const { env } = require('../site/next.config.js')
 
+// Entries had these icon names until December 2026. Installed workspaces may still load them from the registry.
+const formerIcons = {
+  'kasm-core-ubuntu-noble.png': 'ubuntu-noble-core.png',
+  'kasm-core-ubuntu-noble-pick-tools.png': 'ubuntu-noble-desktop-pick-tools.png',
+  'kasm-core-ubuntu-noble-zsh.png': 'ubuntu-noble-desktop-zsh.png',
+  'kasm-core-ubuntu-noble-zsh-omz.png': 'ubuntu-noble-desktop-zsh-omz.png'
+}
+
 async function build() {
   const workspaces = []
   const channels = new Set()
@@ -27,6 +35,7 @@ async function build() {
     delete definition.icon
     filenames.add(filename)
     names.add(name)
+    if (formerIcons[filename]) fs.writeFileSync('public/icons/' + formerIcons[filename], image)
     const workspace = await publishedWorkspace(definition)
     if (!workspace) {
       console.log(name + ' skipped because no compatible image is available')

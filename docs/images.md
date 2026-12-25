@@ -70,8 +70,8 @@ This adds an image that follows Kasm.
 
 2. [Build and test](#build-and-test) it.
 3. Create a public repository `codeupid/<name>` on Docker Hub.
-4. To offer it in the registry, copy the closest `workspaces/ubuntu-noble-*` folder and change its name, description,
-   `image_src`, image and size. The [session form](registry.md#session-settings) follows from the feature list.
+4. To offer it in the registry, copy the closest folder in `workspaces/` to `workspaces/<name>/` and change its friendly name,
+   description, `image_src`, image and size. The [session form](registry.md#session-settings) follows from the feature list.
 
 For another image from Kasm, set `from` to its name, such as `kasmweb/debian-bookworm-desktop`, and `update` to `kasm`. Name
 the folder `kasm-debian-bookworm-desktop`. The features were only tested on Ubuntu 24.04, so test them well on another
