@@ -1,15 +1,7 @@
 #!/bin/bash
-# deps: shells/zsh
 set -eu
-dir=$(dirname "$0")
-read -r revision checksum < "$dir/version.txt"
-if [[ ! $revision =~ ^[0-9a-f]{40}$ || ! $checksum =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Expected a pinned commit and SHA-256 in version.txt." >&2
-    exit 1
-fi
-repository=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["repository"])' < "$dir/source.json")
-curl -fsSL --retry 3 "https://codeload.github.com/$repository/tar.gz/$revision" -o /tmp/omz.tar.gz
-echo "$checksum  /tmp/omz.tar.gz" | sha256sum -c -
+curl -fsSL --retry 3 "https://codeload.github.com/$FEATURE_REPOSITORY/tar.gz/$FEATURE_VERSION" -o /tmp/omz.tar.gz
+echo "$FEATURE_SHA256  /tmp/omz.tar.gz" | sha256sum -c -
 mkdir /opt/oh-my-zsh
 tar --no-same-owner --no-same-permissions -xzf /tmp/omz.tar.gz -C /opt/oh-my-zsh --strip-components=1
 rm /tmp/omz.tar.gz

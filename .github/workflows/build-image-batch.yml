@@ -43,7 +43,7 @@ jobs:
         with:
           name: tested-${{ matrix.tag }}-${{ matrix.arch }}-core-${{ matrix.core }}
           path: ${{ runner.temp }}/tested
-      # Stable builds also restore the released images/ here, for the build and tests below.
+      # Stable builds also restore the released images/ and features/ here, for the build and tests below.
       - id: prepare
         env:
           JOB: ${{ toJSON(matrix) }}

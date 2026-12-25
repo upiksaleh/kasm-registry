@@ -33,11 +33,11 @@ with TemporaryDirectory() as repo:
     before = snapshot()
     Path("README.md").touch()
     assert targets(before, snapshot()) == []
-    setup = Path("images/features/shells/fish/setup.sh")
-    setup.parent.mkdir(parents=True)
-    setup.touch()
+    feature = Path("features/fish/feature.json")
+    feature.parent.mkdir(parents=True)
+    feature.write_text('{"name": "Fish", "description": "Test", "category": "shell"}')
     fish = variants / "fish.txt"
-    fish.write_text("# description: A new desktop\nshells/fish\n")
+    fish.write_text("# description: A new desktop\nfish\n")
     assert targets(before, snapshot()) == children[1:]
     assert targets(None) == targets("0" * 40) == [core_name, *children]
     assert metadata(children[1]) == {"readme": str(desktop / "README.md"), "description": "A new desktop"}

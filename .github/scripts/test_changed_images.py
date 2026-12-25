@@ -4,8 +4,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from changed_images import batches, can_promote, changed_images, git, resolve_features, select_images
+from changed_images import batches, can_promote, changed_images, git, select_images
+from resolve_features import load_feature, resolve_features
 
+
+# Features without a variant never reach a build, so check them all here.
+for folder in Path("features").iterdir():
+    if folder.is_dir():
+        load_feature(Path("."), folder.name)
 
 assert batches([]) == []
 matrix = [{"image": f"workspace-{i}"} for i in range(258)]
@@ -68,43 +74,44 @@ with TemporaryDirectory() as repo:
     common = workspace / "features.txt"
     (workspace / "Dockerfile").write_text("FROM scratch\n")
     common.write_text("")
-    plain.write_text("shells/zsh\n")
-    omz.write_text("prompts/oh-my-zsh\n")
+    plain.write_text("zsh\n")
+    omz.write_text("oh-my-zsh\n")
 
-    def setup(feature, header=""):
-        script = Path("images/features", feature, "setup.sh")
-        script.parent.mkdir(parents=True, exist_ok=True)
-        script.write_text(f"#!/bin/bash\n{header}set -eu\n")
-        return script
+    def feature(name, *depends, **fields):
+        data = {"name": name, "description": "Test", "category": "test", "depends": depends, **fields}
+        file = Path("features", name, "feature.json")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps(data))
+        return file
 
-    setup("tools/helm")
-    zsh = setup("shells/zsh")
-    setup("prompts/oh-my-zsh", "# deps: shells/zsh\n")
+    feature("helm")
+    feature("fish")
+    zsh = feature("zsh")
+    feature("oh-my-zsh", "zsh")
     children = [
         {"image": f"ubuntu-noble-desktop-{v}", "target": "workspace",
          "core": "ubuntu-noble", "workspace": "desktop", "variant": v}
         for v in ("zsh", "zsh-omz")
     ]
-    children[0]["features"] = ["shells/zsh"]
-    children[1]["features"] = ["shells/zsh", "prompts/oh-my-zsh"]
+    children[0]["features"] = ["zsh"]
+    children[1]["features"] = ["zsh", "oh-my-zsh"]
     assert changed_images(before, snapshot()) == children
-    assert resolve_features(Path("images"), "desktop", "ubuntu-noble", "zsh-omz") == (
-        [], ["shells/zsh", "prompts/oh-my-zsh"]
+    assert resolve_features(Path("."), "desktop", "ubuntu-noble", "zsh-omz") == (
+        [], ["zsh", "oh-my-zsh"]
     )
 
     for path, expected in (
-        ("features/shells/fish/setup.sh", []),
-        ("features/shells/zsh/setup.sh", children),
-        ("features/tools/helm/setup.sh", []),
-        ("features/shells/zsh/test.sh", children),
-        ("features/prompts/oh-my-zsh/source.json", children[1:]),
-        ("features/tools/kubectl/setup.sh", []),
-        ("features/tools/terraform/setup.sh", []),
-        ("features/prompts/oh-my-zsh/setup.sh", children[1:]),
-        ("features/prompts/oh-my-zsh/version.txt", children[1:]),
-        ("features/prompts/oh-my-zsh/files/theme", children[1:]),
-        ("features/prompts/oh-my-zsh/files/README.md", children[1:]),
-        ("features/prompts/oh-my-zsh/README.md", []),
+        ("../features/fish/install.sh", []),
+        ("../features/zsh/install.sh", children),
+        ("../features/zsh/test.sh", children),
+        ("../features/helm/install.sh", []),
+        ("../features/kubectl/install.sh", []),
+        ("../features/oh-my-zsh/feature.json", children[1:]),
+        ("../features/oh-my-zsh/install.sh", children[1:]),
+        ("../features/oh-my-zsh/files/theme", children[1:]),
+        ("../features/oh-my-zsh/files/README.md", children[1:]),
+        ("../features/oh-my-zsh/README.md", []),
+        ("../features/README.md", []),
         ("core/ubuntu-noble/README.md", []),
         ("workspaces/desktop/README.md", []),
         ("common/README.md", []),
@@ -123,7 +130,7 @@ with TemporaryDirectory() as repo:
         before = snapshot()
         file = Path("images", path)
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text((file.read_text() if file.exists() else "") + "# changed\n")
+        file.write_text((file.read_text() if file.exists() else "") + "\n")
         assert changed_images(before, snapshot()) == expected, path
 
     # Promotion runs from the original checkout after fetching the current branch.
@@ -133,7 +140,7 @@ with TemporaryDirectory() as repo:
     recipes = {r["image"]: r["recipe"] for r in select_images()}
     assert can_promote({target}, built, built)
     (workspace / "README.md").write_text("Documentation only\n")
-    plain.write_text("shells/fish\n")
+    plain.write_text("fish\n")
     unrelated = revision(built)
     git("update-ref", "HEAD", unrelated)
     changed_recipes = {r["image"] for r in select_images() if recipes[r["image"]] != r["recipe"]}
@@ -141,9 +148,9 @@ with TemporaryDirectory() as repo:
     assert can_promote({target}, built, unrelated)
     assert not can_promote(None, built, unrelated)
     assert not can_promote({target, children[0]["image"]}, built, unrelated)
-    plain.write_text("shells/zsh\n")
+    plain.write_text("zsh\n")
     original = zsh.read_text()
-    zsh.write_text(original + "# New shell\n")
+    zsh.write_text(original + "\n")
     newer = revision(unrelated)
     git("update-ref", "HEAD", newer)
     changed_recipes = {r["image"] for r in select_images() if recipes[r["image"]] != r["recipe"]}
@@ -155,61 +162,84 @@ with TemporaryDirectory() as repo:
     assert not can_promote({target}, reverted, built)
     omz.unlink()
     removed = revision(built)
-    omz.write_text("prompts/oh-my-zsh\n")
+    omz.write_text("oh-my-zsh\n")
     assert not can_promote({target}, built, removed)
 
     before = snapshot()
-    plain.write_text("shells/zsh\nshells/fish\n")
-    assert changed_images(before, snapshot()) == [dict(children[0], features=["shells/zsh", "shells/fish"])]
+    plain.write_text("zsh\nfish\n")
+    assert changed_images(before, snapshot()) == [dict(children[0], features=["zsh", "fish"])]
     before = snapshot()
     Path("images/core/other/Dockerfile").unlink()
-    plain.write_text("shells/zsh\n")
+    plain.write_text("zsh\n")
     assert changed_images(before, snapshot()) == children[:1]
 
     # An indirect OMZ dependency must trigger the upstream revision step too.
     before = snapshot()
-    setup("defaults/prompt", "# deps: prompts/oh-my-zsh shells/zsh\n")
-    omz.write_text("# Shell preferences\ndefaults/prompt  # includes OMZ\n")
-    children[1]["features"].append("defaults/prompt")
+    feature("default-prompt", "oh-my-zsh", "zsh")
+    omz.write_text("# Shell preferences\ndefault-prompt  # includes OMZ\n")
+    children[1]["features"].append("default-prompt")
     assert changed_images(before, snapshot()) == children[1:]
     before = snapshot()
-    common.write_text("tools/helm\nshells/zsh\n")
+    common.write_text("helm\nzsh\n")
     plain.write_text("")
     for child in children:
-        child["features"].insert(0, "tools/helm")
+        child["features"].insert(0, "helm")
     assert changed_images(before, snapshot()) == children
-    assert resolve_features(Path("images"), "desktop", "ubuntu-noble", "zsh-omz") == (
-        ["tools/helm", "shells/zsh"], ["prompts/oh-my-zsh", "defaults/prompt"]
+    assert resolve_features(Path("."), "desktop", "ubuntu-noble", "zsh-omz") == (
+        ["helm", "zsh"], ["oh-my-zsh", "default-prompt"]
     )
 
     before = snapshot()
-    setup("tools/helm", "# Shared tool update\n")
+    feature("helm", version="4.0.0")
     assert changed_images(before, snapshot()) == children
 
     check = TestCase()
-    for feature, error in (
+    for entry, error in (
         ("../common", "Invalid feature"),
-        ("tools/missing", "Missing or invalid"),
-        ("shells/zsh", "Duplicate feature"),
-        ("shells/fish\nshells/fish", "Duplicate feature"),
+        ("shells/zsh", "Invalid feature"),
+        ("missing", "Missing or invalid features/missing/feature.json, required by .*zsh.txt"),
+        ("zsh", "Duplicate feature"),
+        ("fish\nfish", "Duplicate feature"),
     ):
-        plain.write_text(feature)
+        plain.write_text(entry)
         with check.assertRaisesRegex(ValueError, error):
             changed_images(before, snapshot())
 
     plain.write_text("")
-    setup("shells/zsh", "# deps: prompts/oh-my-zsh\n")
-    with check.assertRaisesRegex(ValueError, "shells/zsh -> prompts/oh-my-zsh -> shells/zsh"):
+    feature("zsh", "oh-my-zsh")
+    with check.assertRaisesRegex(ValueError, "zsh -> oh-my-zsh -> zsh"):
         changed_images(before, snapshot())
-    setup("shells/zsh", "# deps: ../common\n")
-    with check.assertRaisesRegex(ValueError, "Invalid feature"):
-        changed_images(before, snapshot())
+    commit, checksum = "a" * 40, "b" * 64
+    archive = {"type": "github-archive", "repository": "example/project", "ref": "main"}
+    for fields, error in (
+        ({"depends": ["../common"]}, "Invalid depends"),
+        ({"depends": ["fish", "fish"]}, "Invalid depends"),
+        ({"deps": ["fish"]}, "Unknown field deps"),
+        ({"description": " "}, "Invalid description"),
+        ({"category": "Shell"}, "Invalid category"),
+        ({"version": 1}, "Invalid version"),
+        ({"version": "1;id"}, "Invalid version"),
+        ({"sha256": checksum}, "Invalid sha256"),
+        ({"version": "1.0", "sha256": {"x86_64": checksum}}, "Invalid sha256"),
+        ({"version": "1.0", "sha256": checksum, "source": archive}, "A source needs a commit"),
+        ({"version": commit, "sha256": {"amd64": checksum}, "source": archive}, "A source needs a commit"),
+        *(({"version": commit, "sha256": checksum, "source": dict(archive, **change)}, "Invalid source") for change in (
+            {"repository": "../parent"}, {"repository": "http://invalid"}, {"ref": "a..b"}, {"type": "git"})),
+    ):
+        feature("zsh", **fields)
+        with check.assertRaisesRegex(ValueError, error + ".* in features/zsh/feature.json"):
+            load_feature(Path("."), "zsh")
+    for content, error in (("{", "in features/zsh"), ("[]", "Expected an object"), ('{"name": "Zsh"}', "Missing field category, desc"),
+                           ('{"name": "Zsh", "name": "Fish"}', "Duplicate field")):
+        zsh.write_text(content)
+        with check.assertRaisesRegex(ValueError, error):
+            load_feature(Path("."), "zsh")
     zsh.unlink()
-    zsh.symlink_to("../../tools/helm/setup.sh")
+    zsh.symlink_to("../helm/feature.json")
     with check.assertRaisesRegex(ValueError, "Missing or invalid"):
         changed_images(before, snapshot())
     zsh.unlink()
-    setup("shells/zsh")
+    feature("zsh")
     plain.unlink()
     before = snapshot()
     omz.unlink()

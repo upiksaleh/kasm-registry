@@ -34,6 +34,7 @@ an existing parent, run this from the repository root.
 ```sh
 docker build -f images/workspaces/desktop/Dockerfile \
   --build-arg BASE_IMAGE=codeupid/kasm-core-ubuntu-noble:local \
+  --build-context features=features \
   --build-arg VARIANT=zsh-omz \
   -t codeupid/kasm-ubuntu-noble-desktop-zsh-omz:local images
 ```
@@ -41,18 +42,18 @@ docker build -f images/workspaces/desktop/Dockerfile \
 ## Oh My Zsh builds
 
 For development and daily builds, CI resolves `master` once per workflow when
-an image with `prompts/oh-my-zsh` is selected. Weekly reuses the tested daily image.
-The setup script verifies its download against the CI checksum. This checks
+an image with the `oh-my-zsh` feature is selected. Weekly reuses the tested daily image.
+The install script verifies its download against the CI checksum. This checks
 that the two downloads match. CI trusts the current upstream commit.
 
-Stable builds use the [checked-in commit and digest](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/version.txt)
+Stable builds use the [checked-in commit and digest](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/oh-my-zsh/feature.json)
 from the released recipe revision. Local builds use the copy in the checkout.
 To match a daily build, copy the revision and checksum from the job summary
 into the generic `FEATURE_VERSIONS` JSON argument. Use a single space
 between the two hex values.
 
 ```sh
-FEATURE_VERSIONS='{"prompts/oh-my-zsh":"<commit> <sha256>"}' \
+FEATURE_VERSIONS='{"oh-my-zsh":"<commit> <sha256>"}' \
   VARIANT=zsh-omz docker buildx bake -f images/docker-bake.hcl --load workspace
 ```
 
@@ -107,79 +108,19 @@ the new `fi`.
 In the [Desktop recipe](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/workspaces/desktop),
 create `variants/<core>/<variant>.txt` for a core under `images/core/`.
 Keep features shared by every variant in `features.txt`, which starts empty.
-Both lists accept any feature category, one `category/name` per line.
-Blank lines and `#` comments are allowed. A variant with only `shells/fish`
+Both lists take one name from [`features/`](https://github.com/upiksaleh/kasm-registry/tree/1.1/features) per line.
+Blank lines and `#` comments are allowed. A variant with only `fish`
 starts Fish. The core already provides a Bash desktop.
 
 For example, a new `variants/ubuntu-noble/zsh-fish.txt` could contain
 
 ```text
-shells/zsh
-shells/fish
+zsh
+fish
 ```
 
 Build with `VARIANT=zsh-fish`. This example starts Zsh by default.
 Set `CODEUP_SHELL=fish` in Kasm to launch Fish instead.
 Keep credentials and cluster configuration out of the image.
 
-## Add a feature
-
-Create `images/features/<category>/<name>/setup.sh`. The build runs each
-script in a separate Bash process as root. A feature can install software,
-configure existing software or copy assets from a sibling `files/` folder.
-Read assets relative to the script directory. Use APT only on compatible
-distributions. Leave session-specific configuration to the runtime.
-
-Declare prerequisites in a leading comment before any shell commands.
-The [Oh My Zsh script](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/setup.sh) starts with
-
-```bash
-#!/bin/bash
-# deps: shells/zsh
-set -eu
-```
-
-Separate multiple dependencies with spaces. The [resolver](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/resolve_features.py)
-reads the header without executing the script. It visits the shared list
-first, then the variant, running each prerequisite before its dependents.
-Repeated dependencies run once. Explicit duplicate entries, missing scripts,
-invalid names and dependency cycles fail validation.
-
-Docker mounts only the selected feature directories for each setup layer.
-The scripts and build inputs stay out of the final image. Preview the order
-from the repository root with `python3 images/resolve_features.py desktop ubuntu-noble zsh-omz`.
-
-### Optional source and test files
-
-Place a `source.json` beside `setup.sh` for a feature that tracks a GitHub
-branch. For example, the [Oh My Zsh source](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/features/prompts/oh-my-zsh/source.json)
-uses this format.
-
-```json
-{
-  "type": "github-archive",
-  "repository": "ohmyzsh/ohmyzsh",
-  "ref": "master"
-}
-```
-
-The planner resolves the branch and computes the archive checksum once.
-The resolver writes `<commit> <sha256>` to a temporary `version.txt` in the
-selected feature directory during the build. Commit a fallback file for
-local builds. The installer must check the archive against that checksum.
-Simple package installers only need `setup.sh`.
-
-Add a Bash `test.sh` beside the installer to check a feature. The runner
-sources each selected test in a subshell in dependency order. Its `profile`
-helper runs the supplied checks in a fresh, network-isolated container as
-the desktop user after account and profile setup. Use the `image` variable
-for additional container scenarios. For example, a tool test can run
-
-```bash
-profile <<'CHECK'
-helm version --short
-CHECK
-```
-
-Run `./images/test-features.sh desktop ubuntu-noble zsh-omz` from the
-repository root. An optional fourth argument selects an existing image tag.
+To install something new, [add a feature](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md#add-a-feature).

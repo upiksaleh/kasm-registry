@@ -1,2 +1,2 @@
 # description: Ubuntu Noble XFCE desktop with Zsh and Ubuntu's default shell configuration.
-shells/zsh
+zsh

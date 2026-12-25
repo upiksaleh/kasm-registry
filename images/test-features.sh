@@ -1,11 +1,11 @@
 #!/bin/bash
 set -euo pipefail
-root=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd)
 workspace=${1:?Pass the workspace}
 core=${2:?Pass the core}
 variant=${3:?Pass the variant}
 image=${4:-codeupid/kasm-$core-$workspace-$variant:local}
-features=$(python3 -B "$root/resolve_features.py" "$workspace" "$core" "$variant")
+features=$(python3 -B "$root/images/resolve_features.py" "$workspace" "$core" "$variant")
 
 # Each test gets a fresh user profile and no container network access.
 profile() {

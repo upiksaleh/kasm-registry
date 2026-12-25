@@ -3,25 +3,89 @@
 import argparse
 import json
 import os
+import platform
 import re
+import shlex
 import shutil
 from pathlib import Path
 
 
-def feature_source(folder):
-    path = folder / "source.json"
-    if not path.exists() and not path.is_symlink():
-        return None
-    if path.is_symlink() or not path.is_file():
-        raise ValueError(f"Invalid source: {path}")
-    data = json.loads(path.read_text())
-    if (not isinstance(data, dict) or data.get("type") != "github-archive"
-            or not isinstance(data.get("repository"), str) or not isinstance(data.get("ref"), str)
-            or not re.fullmatch(r"[\w-]+/[\w-][\w.-]*", data.get("repository", ""), re.ASCII)
-            or not re.fullmatch(r"[\w][\w./-]*", data.get("ref", ""), re.ASCII)
-            or ".." in data["ref"]):
-        raise ValueError(f"Invalid GitHub archive source: {path}")
-    return data["repository"], data["ref"]
+FOLDER = "features"
+NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+REQUIRED = {"name", "description", "category"}
+FIELDS = REQUIRED | {"depends", "version", "sha256", "source"}
+MACHINES = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
+
+
+def matches(pattern, value):
+    return isinstance(value, str) and re.fullmatch(pattern, value, re.ASCII) is not None
+
+
+def unique(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate field")
+    return data
+
+
+def load_feature(root, name):
+    """Read and check features/<name>/feature.json. See features/README.md for the fields."""
+    folder = root / FOLDER / name
+    path = folder / "feature.json"
+    if not path.is_file() or path.resolve() != path.absolute():
+        raise ValueError(f"Missing or invalid {path}")
+    for script in ("install.sh", "test.sh"):
+        script = folder / script
+        if script.is_symlink() or (script.exists() and not script.is_file()):
+            raise ValueError(f"Invalid feature file: {script}")
+
+    def check(valid, message):
+        if not valid:
+            raise ValueError(f"{message} in {path}")
+
+    try:
+        data = json.loads(path.read_text(), object_pairs_hook=unique)
+    except ValueError as error:
+        raise ValueError(f"{error} in {path}") from error
+    check(isinstance(data, dict), "Expected an object")
+    unknown = sorted(data.keys() - FIELDS)
+    check(not unknown, f"Unknown field {', '.join(unknown)}")
+    missing = sorted(REQUIRED - data.keys())
+    check(not missing, f"Missing field {', '.join(missing)}")
+    for field in ("name", "description"):
+        check(isinstance(data[field], str) and data[field].strip() and data[field].isprintable(), f"Invalid {field}")
+    check(matches(NAME, data["category"]), "Invalid category")
+    depends = data.setdefault("depends", [])
+    check(isinstance(depends, list) and all(matches(NAME, item) for item in depends)
+          and len(set(depends)) == len(depends), "Invalid depends")
+
+    checksum = r"[0-9a-f]{64}"
+    version, sha256 = data.get("version"), data.get("sha256")
+    check("version" not in data or matches(r"\w[\w.+-]*", version), "Invalid version")
+    check("sha256" not in data or (version and (matches(checksum, sha256) or (
+        isinstance(sha256, dict) and sha256 and set(sha256) <= set(MACHINES.values())
+        and all(matches(checksum, value) for value in sha256.values())))), "Invalid sha256")
+    if "source" in data:
+        source = data["source"]
+        check(isinstance(source, dict) and set(source) == {"type", "repository", "ref"}
+              and source["type"] == "github-archive"
+              and matches(r"[\w-]+/[\w-][\w.-]*", source["repository"])
+              and matches(r"\w[\w./-]*", source["ref"]) and ".." not in source["ref"], "Invalid source")
+        check(matches(r"[0-9a-f]{40}", version) and matches(checksum, sha256),
+              "A source needs a commit as version and one sha256")
+    return data
+
+
+def archive_source(root, name):
+    """Return the GitHub repository and branch that CI follows, if the feature has one."""
+    source = load_feature(root, name).get("source")
+    return source and (source["repository"], source["ref"])
+
+
+def archive_pin(root, name):
+    """Return the checked-in commit and checksum of a feature that follows a GitHub branch."""
+    feature = load_feature(root, name)
+    return f"{feature['version']} {feature['sha256']}" if "source" in feature else None
 
 
 def resolve_features(root, workspace, core, variant):
@@ -35,28 +99,19 @@ def resolve_features(root, workspace, core, variant):
     resolved = {}
 
     def visit(feature, source):
-        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", feature):
+        if not matches(NAME, feature):
             raise ValueError(f"Invalid feature in {source}: {feature!r}")
         if feature in visiting:
             raise ValueError("Dependency cycle: " + " -> ".join([*visiting, feature]))
         if feature in resolved:
             return
-
-        setup = root / "features" / feature / "setup.sh"
-        if not setup.is_file() or setup.resolve() != setup.absolute():
-            raise ValueError(f"Missing or invalid {setup} required by {source}")
-        for name in ("test.sh", "version.txt"):
-            path = setup.with_name(name)
-            if path.is_symlink() or (path.exists() and not path.is_file()):
-                raise ValueError(f"Invalid feature file: {path}")
+        try:
+            depends = load_feature(root, feature)["depends"]
+        except ValueError as error:
+            raise ValueError(f"{error}, required by {source}") from error
         visiting.append(feature)
-        for line in setup.read_text().splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                break
-            if line.startswith("# deps:"):
-                for dependency in line.removeprefix("# deps:").split():
-                    visit(dependency, setup)
+        for dependency in depends:
+            visit(dependency, feature)
         visiting.pop()
         resolved[feature] = None
 
@@ -74,10 +129,43 @@ def resolve_features(root, workspace, core, variant):
             visit(feature, manifest)
         return list(resolved)[start:]
 
-    recipe = root / "workspaces" / workspace
+    recipe = root / "images/workspaces" / workspace
     shared = read_list(recipe / "features.txt")
     extra = read_list(recipe / "variants" / core / f"{variant}.txt")
     return shared, extra
+
+
+def install_command(root, name, pin=None):
+    """Build the line that runs a feature's install.sh with its version and checksum."""
+    feature = load_feature(root, name)
+    values = {"FEATURE_VERSION": feature.get("version"), "FEATURE_SHA256": feature.get("sha256")}
+    if isinstance(values["FEATURE_SHA256"], dict):
+        arch = MACHINES.get(platform.machine(), platform.machine())
+        if arch not in values["FEATURE_SHA256"]:
+            raise ValueError(f"No sha256 for {arch} in {name}")
+        values["FEATURE_SHA256"] = values["FEATURE_SHA256"][arch]
+    if "source" in feature:
+        values["FEATURE_REPOSITORY"] = feature["source"]["repository"]
+    if pin is not None:
+        if "source" not in feature or not matches(r"[0-9a-f]{40} [0-9a-f]{64}", pin):
+            raise ValueError(f"Invalid archive pin for {name}")
+        values["FEATURE_VERSION"], values["FEATURE_SHA256"] = pin.split()
+    settings = "".join(f"{key}={shlex.quote(value)} " for key, value in values.items() if value)
+    return f'echo "Installing {name}"\n{settings}bash /features/{name}/install.sh </dev/null\n'
+
+
+def stage_features(root, target, features, pins):
+    """Copy the build inputs of one layer. Edits to other files keep its Docker cache."""
+    target.mkdir(parents=True)
+    commands = "set -eu\n"
+    for name in features:
+        folder = root / FOLDER / name
+        if (folder / "install.sh").exists():
+            commands += install_command(root, name, pins.get(name))
+            shutil.copytree(folder, target / name, symlinks=True)
+            for extra in ("feature.json", "test.sh", "README.md"):
+                (target / name / extra).unlink(missing_ok=True)
+    (target / "install.sh").write_text(commands)
 
 
 if __name__ == "__main__":
@@ -87,7 +175,8 @@ if __name__ == "__main__":
     parser.add_argument("variant")
     parser.add_argument("--stage", type=Path, help="Copy selected build inputs for each layer")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parent
+    # The features folder sits next to the folder of this script, in the repository and in the build.
+    root = Path(__file__).resolve().parents[1]
     try:
         shared, extra = resolve_features(root, args.workspace, args.core, args.variant)
     except ValueError as error:
@@ -108,18 +197,8 @@ if __name__ == "__main__":
             'APT::Update::Error-Mode "any";\n'
             'Acquire::Snapshots::URI::Host::ports.ubuntu.com "https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/";\n'
             if snapshot else "")
-        for layer, features in (("shared", shared), ("variant", extra)):
-            target = args.stage / layer
-            target.mkdir(parents=True)
-            (target / "order.txt").write_text("".join(f"{name}\n" for name in features))
-            for feature in features:
-                folder = root / "features" / feature
-                source = feature_source(folder)
-                dest = target / feature
-                shutil.copytree(folder, dest, symlinks=True)
-                (dest / "test.sh").unlink(missing_ok=True)
-                if feature in pins:
-                    pin = pins[feature]
-                    if not source or not isinstance(pin, str) or not re.fullmatch(r"[0-9a-f]{40} [0-9a-f]{64}", pin):
-                        parser.error(f"Invalid archive pin for {feature}")
-                    (dest / "version.txt").write_text(pin + "\n")
+        try:
+            stage_features(root, args.stage / "shared", shared, pins)
+            stage_features(root, args.stage / "variant", extra, pins)
+        except ValueError as error:
+            parser.error(str(error))

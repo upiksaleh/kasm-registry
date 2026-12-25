@@ -34,7 +34,10 @@ target "core" {
 target "workspace" {
   context = "images"
   dockerfile = "workspaces/${WORKSPACE}/Dockerfile"
-  contexts = { codeup-core = CORE_IMAGE }
+  contexts = {
+    codeup-core = CORE_IMAGE
+    features = "features"
+  }
   args = {
     BASE_IMAGE = "codeup-core"
     CORE = CORE

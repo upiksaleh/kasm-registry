@@ -47,19 +47,19 @@ To pin a published parent, set
 ## Add a variant
 
 Create `images/workspaces/<workspace>/variants/<core>/<variant>.txt` with one
-feature per line. A `fish.txt` containing `shells/fish` selects the Fish setup
-and tests. Shared features belong in the workspace's `features.txt`.
+[feature](../features/README.md) per line. A `fish.txt` containing `fish` installs and
+tests Fish. Shared features belong in the workspace's `features.txt`.
 
 The [Oh My Zsh variant](../images/workspaces/desktop/variants/ubuntu-noble/zsh-omz.txt)
-lists only `prompts/oh-my-zsh`. Its [setup script](../images/features/prompts/oh-my-zsh/setup.sh)
-declares `# deps: shells/zsh`, so Zsh runs first. Check the order without Docker.
+lists only `oh-my-zsh`. Its [`feature.json`](../features/oh-my-zsh/feature.json)
+depends on `zsh`, so Zsh is installed first. Check the order without Docker.
 
 ```sh
 python3 images/resolve_features.py desktop ubuntu-noble zsh-omz
 ```
 
-See [adding features](../images/workspaces/desktop/README.md#add-a-feature) for
-setup scripts, source pins and tests. CI discovers variants automatically.
+See [adding a feature](../features/README.md#add-a-feature) for install scripts,
+versions and tests. CI discovers variants automatically.
 Create `codeupid/kasm-<core>-<workspace>-<variant>` on Docker Hub before publishing.
 To list the variant in the registry, copy the closest `workspaces/ubuntu-noble-*` folder and
 change its name, description, `image_src`, image and size. The [session form](registry.md#session-settings)
@@ -97,7 +97,7 @@ changed by a push. New branches use the fork point from the default branch.
 | Shared startup or smoke tests | All cores and their variants |
 | Workspace files outside `variants/` | Every variant of that workspace |
 | Variant manifest | That variant |
-| Feature | All direct and indirect users. An unused feature selects none |
+| Feature under [`features/`](../features/) | All direct and indirect users. An unused feature selects none |
 | Feature resolver or test runner | All workspace variants |
 | Standalone image directory | That standalone image |
 | Bake file or `images/versions.json` | All images |
@@ -160,8 +160,11 @@ one manual `release` to switch to the official parent.
 
 Stable desktops use the recipe commit's UTC timestamp for the
 [Ubuntu package snapshot](https://snapshot.ubuntu.com/) and read archive
-revisions and checksums from each feature's `version.txt`. If an old revision
+revisions and checksums from each feature's `feature.json`. If an old revision
 or dependency is unavailable, the build fails. Use weekly for regular updates.
+
+Releases made before features moved to `features/` keep their old folder structure
+until the next `release`. The [legacy reader](../.github/scripts/legacy_images.py) handles them.
 
 ### Manual runs
 
@@ -203,7 +206,8 @@ descriptions to 100 bytes.
 
 ## Test the workflows locally
 
-These checks require no registry credentials.
+These checks need no registry credentials. They read earlier releases from the Git history,
+so use a full clone and commit changes to `images/` and `features/` first.
 
 ```sh
 python3 -B .github/scripts/test_changed_images.py

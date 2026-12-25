@@ -12,8 +12,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple, Optional
 
-from changed_images import batches, can_promote, git, image_metadata, push_images, select_images
-from resolve_features import feature_source
+from changed_images import INPUTS, batches, can_promote, feature_layout, git, image_metadata, push_images, select_images
+from resolve_features import archive_source
 
 
 OCI = "org.opencontainers.image."
@@ -152,8 +152,10 @@ def released_recipes(revision):
     """Read only recipe files from the default branch's history. Keep CI code current."""
     check_revision(revision)
     with TemporaryDirectory() as folder:
-        subprocess.run(["tar", "-x", "-C", folder], input=git("archive", revision, "images"), check=True)
-        rows = select_images(revision=revision, root=Path(folder) / "images")
+        # Revisions from before the features/ folder existed only have images/.
+        paths = git("ls-tree", "--name-only", revision, *(path.rstrip("/") for path in INPUTS)).decode().split()
+        subprocess.run(["tar", "-x", "-C", folder], input=git("archive", revision, *paths), check=True)
+        rows = select_images(revision=revision, root=Path(folder))
     return {row["image"]: row for row in rows}
 
 
@@ -311,7 +313,7 @@ def resolve_sources(jobs):
     pins = {}
     for row in jobs:
         for name in row.get("features", []):
-            source = feature_source(Path("images/features") / name)
+            source = archive_source(Path("."), name)
             if source is None:
                 continue
             if source not in pins:
@@ -337,7 +339,8 @@ def prepare(row):
     if row.get("revision", os.environ["GITHUB_SHA"]) != os.environ["GITHUB_SHA"]:
         # The current resolver and versions are already loaded. An older copy may not suit these scripts.
         check_revision(row["revision"])
-        git("restore", "--source=" + row["revision"], "--worktree", "--", "images/")
+        # Folders that the released revision lacks are removed, so its own layout is the only one left.
+        git("restore", "--source=" + row["revision"], "--worktree", "--", *INPUTS)
     title, description = image_metadata(row)
     output("title", title)
     output("description", description)
@@ -351,10 +354,10 @@ def prepare(row):
         recipe = next(r for r in select_images(revision=revision) if r["image"] == row["image"])
         if recipe["recipe"] != row["recipe"]:
             raise ValueError("Stable build inputs changed")
+        root = Path(".")
         for name in recipe.get("features", []):
-            folder = Path("images/features") / name
-            if feature_source(folder):
-                pin = (folder / "version.txt").read_text().strip()
+            pin = feature_layout(root).archive_pin(root, name)
+            if pin is not None:
                 if not re.fullmatch(r"[0-9a-f]{40} [0-9a-f]{64}", pin):
                     raise ValueError(f"Invalid release pin for {name}")
                 pins[name] = pin

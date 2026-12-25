@@ -8,6 +8,7 @@ on:
       - '**'
       - '!images/**'
       - 'images/versions.json'
+      - '!features/**'
       - '!.github/workflows/build-image*.yml'
       - '!.github/scripts/*images*.py'
       - '!.github/workflows/sync-dockerhub-*.yml'

@@ -8,16 +8,17 @@ ARG WORKSPACE=desktop
 ARG VARIANT=zsh
 ARG FEATURE_VERSIONS
 ARG APT_SNAPSHOT
-RUN --mount=type=bind,target=/src \
-    python3 /src/resolve_features.py "$WORKSPACE" "$CORE" "$VARIANT" --stage /plan
+RUN --mount=type=bind,target=/src/images \
+    --mount=type=bind,from=features,target=/src/features \
+    python3 /src/images/resolve_features.py "$WORKSPACE" "$CORE" "$VARIANT" --stage /plan
 
 FROM ${BASE_IMAGE}
 ENV HOME=/root
 RUN --mount=type=bind,from=inputs,source=/plan/shared,target=/features \
     --mount=type=bind,from=inputs,source=/plan/apt.conf,target=/etc/apt/apt.conf.d/99release \
-    set -eu; while read -r feature; do bash "/features/$feature/setup.sh" </dev/null; done < /features/order.txt
+    bash /features/install.sh
 RUN --mount=type=bind,from=inputs,source=/plan/variant,target=/features \
     --mount=type=bind,from=inputs,source=/plan/apt.conf,target=/etc/apt/apt.conf.d/99release \
-    set -eu; while read -r feature; do bash "/features/$feature/setup.sh" </dev/null; done < /features/order.txt
+    bash /features/install.sh
 
 ENV HOME=/home/kasm-user CODEUP_SHELL=auto

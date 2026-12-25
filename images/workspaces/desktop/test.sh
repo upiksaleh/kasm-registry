@@ -10,13 +10,13 @@ features=$(python3 -B "$recipe/../../resolve_features.py" "$workspace" "$core" "
 docker run --rm -i --network none --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init \
     -e EXPECT_FEATURES="$features" "$image" /dockerstartup/kasm_default_profile.sh bash -eu <<'CHECK'
 [[ $(id -u):$(id -g) == 1000:1000 && $(whoami) == kasm-user ]]
-[[ ! -e /features/order.txt && ! -e /plan ]]
+[[ ! -e /features/install.sh && ! -e /plan ]]
 [[ $(getent passwd 1000) == *:/home/kasm-user:"$SHELL" && $CODEUP_SHELL == "${SHELL##*/}" ]]
 for program in xfce4-terminal git ssh curl; do command -v "$program"; done
 
 expected=/bin/bash
 for shell in fish zsh; do
-    if grep -qx "shells/$shell" <<< "$EXPECT_FEATURES"; then
+    if grep -qx "$shell" <<< "$EXPECT_FEATURES"; then
         expected=/usr/bin/$shell
     else
         [[ ! -x /usr/bin/$shell ]]

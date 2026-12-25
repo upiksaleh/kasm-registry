@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 import release_images as release
+from resolve_features import MACHINES
 
 
 Member = release.Member
@@ -22,7 +24,7 @@ daily = version + "-rolling-daily"
 weekly = version + "-rolling-weekly"
 core = dict(image="core-test", target="core", core="test", recipe="base")
 plain = dict(image="test-desktop-zsh", target="workspace", core="test", recipe="zsh")
-omz = dict(plain, image="test-desktop-zsh-omz", recipe="omz", features=["shells/zsh", "prompts/oh-my-zsh"])
+omz = dict(plain, image="test-desktop-zsh-omz", recipe="omz", features=["zsh", "oh-my-zsh"])
 rows = [core, plain, omz]
 amd, arm = release.ARCHES
 base, parent, child, other, new, index = ["sha256:" + c * 64 for c in "123456"]
@@ -291,8 +293,8 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         with patch.dict(state, {f"{release.repo(core)}@{parent}": (parent, stable[ref(core, version)][1])}), \
                 patch.object(release, "tested_image", return_value=(parent, sizes[amd])):
             release.prepare(dict(jobs[-2], core_revision=first, pins={"unreleased": "ignored"}))
-            pin = Path("images/features/prompts/oh-my-zsh/version.txt").read_text().strip()
-            output.assert_any_call("versions", {"prompts/oh-my-zsh": pin})
+            feature = json.loads(Path("features/oh-my-zsh/feature.json").read_text())
+            output.assert_any_call("versions", {"oh-my-zsh": feature["version"] + " " + feature["sha256"]})
     with patch.dict(state, stable):
         edited = [core, plain, dict(omz, recipe="new")]
         extra = dict(plain, image="test-desktop-fish", recipe="fish")
@@ -333,74 +335,99 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
         output.assert_any_call("promote", "")
         output.assert_any_call("targets", {version: {row["image"]: list(release.ARCHES) for row in rows}})
 
+example = {"name": "Example", "description": "Test", "category": "test", "version": "c" * 40, "sha256": "d" * 64,
+           "source": {"type": "github-archive", "repository": "example/project", "ref": "main"}}
+
 # One archive lookup per unique repository and branch, even across channels and features.
 with TemporaryDirectory() as tmp, patch.object(release, "git", return_value=b"a"*40 + b" refs/heads/main") as lookup, \
         patch.object(release.subprocess, "check_output", return_value=b"archive") as download:
     cwd = Path.cwd()
     try:
         os.chdir(tmp)
-        for name in ("shells/a", "tools/b", "tools/static"):
-            folder = Path("images/features", name)
+        for name in ("a", "b", "static"):
+            folder = Path("features", name)
             folder.mkdir(parents=True)
-            if name != "tools/static":
-                (folder / "source.json").write_text(json.dumps({
-                    "type": "github-archive", "repository": "example/project", "ref": "main"
-                }))
-        jobs = [{"features": ["shells/a", "tools/b"]}, {"features": ["tools/b"]}, {"features": ["tools/static"]}]
+            (folder / "feature.json").write_text(json.dumps(example if name != "static" else {
+                key: example[key] for key in ("name", "description", "category")}))
+        jobs = [{"features": ["a", "b"]}, {"features": ["b"]}, {"features": ["static"]}]
         release.resolve_sources(jobs)
         lookup.assert_called_once()
         download.assert_called_once()
         pin = "a" * 40 + " " + hashlib.sha256(b"archive").hexdigest()
-        assert jobs[0]["pins"] == {"shells/a": pin, "tools/b": pin}
-        assert jobs[1]["pins"] == {"tools/b": pin} and "pins" not in jobs[2]
-        source = folder / "source.json"
-        for bad in ("../parent", "http://invalid", "example/repo/other"):
-            source.write_text(json.dumps({"type": "github-archive", "repository": bad, "ref": "main"}))
-            with check.assertRaisesRegex(ValueError, "Invalid GitHub"):
-                release.resolve_sources([jobs[2]])
+        assert jobs[0]["pins"] == {"a": pin, "b": pin}
+        assert jobs[1]["pins"] == {"b": pin} and "pins" not in jobs[2]
     finally:
         os.chdir(cwd)
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
-    resolver = shutil.copy("images/resolve_features.py", root)
-    recipe = root / "workspaces/example"
+    (root / "images").mkdir()
+    resolver = shutil.copy("images/resolve_features.py", root / "images")
+    recipe = root / "images/workspaces/example"
     variant = recipe / "variants/test/sample.txt"
     variant.parent.mkdir(parents=True)
-    (recipe / "features.txt").touch()
-    variant.write_text("tools/example\n")
-    source = root / "features/tools/example/version.txt"
-    source.parent.mkdir(parents=True)
-    (source.parent / "setup.sh").touch()
-    (source.parent / "test.sh").touch()
-    (source.parent / "source.json").write_text(json.dumps({
-        "type": "github-archive", "repository": "example/project", "ref": "main"
-    }))
-    original = b"local fallback\n"
-    source.write_bytes(original)
-    dest = Path(tmp) / "inputs"
-    env = dict(os.environ, FEATURE_VERSIONS=json.dumps({"tools/example": pin}), APT_SNAPSHOT="")
+    (recipe / "features.txt").write_text("settings\n")
+    variant.write_text("example\ntool\n")
+    checksums = {amd: "e" * 64, arm: "f" * 64}
+    settings = {key: example[key] for key in ("name", "description", "category")}
+    for name, data in (("example", example), ("tool", dict(settings, version="1.2.3", sha256=checksums)), ("settings", settings)):
+        folder = root / "features" / name
+        (folder / "files").mkdir(parents=True)
+        (folder / "feature.json").write_text(json.dumps(data))
+        (folder / "files/README.md").touch()
+        for extra in ("README.md", "test.sh"):
+            (folder / extra).touch()
+        if name != "settings":
+            (folder / "install.sh").write_text(
+                f'echo {name} "${{FEATURE_VERSION:-}}" "${{FEATURE_SHA256:-}}" "${{FEATURE_REPOSITORY:-}}"\n')
+    env = dict(os.environ, FEATURE_VERSIONS=json.dumps({"example": pin}), APT_SNAPSHOT="")
     args = [sys.executable, "-B", resolver, "example", "test", "sample", "--stage"]
-    subprocess.run([*args, dest], check=True, env=env, capture_output=True)
-    assert (dest / "apt.conf").read_text() == ""
-    env["APT_SNAPSHOT"] = "20261224T010203Z"
-    stable_dest = root / "stable"
-    subprocess.run([*args, stable_dest], check=True, env=env, capture_output=True)
-    apt = (stable_dest / "apt.conf").read_text()
+
+    def stage(name, **changes):
+        return subprocess.run([*args, root / name], env=dict(env, **changes), capture_output=True, text=True)
+
+    def installed(name):
+        # The build mounts one layer at /features.
+        script = (root / name / "variant/install.sh").read_text().replace("/features/", f"{root / name}/variant/")
+        lines = subprocess.check_output(["bash", "-c", script], text=True).splitlines()
+        return [line.rstrip() for line in lines if not line.startswith("Installing ")]
+
+    assert stage("inputs").stdout.split() == ["settings", "example", "tool"]
+    assert (root / "inputs/apt.conf").read_text() == ""
+    tool = "tool 1.2.3 " + checksums[MACHINES[platform.machine()]]
+    assert installed("inputs") == [f"example {pin} example/project", tool]
+    # A feature without install.sh adds nothing to the build. Only build inputs reach the layers.
+    assert (root / "inputs/shared/install.sh").read_text() == "set -eu\n"
+    assert sorted(str(path.relative_to(root / "inputs/variant")) for path in (root / "inputs/variant").rglob("*")
+                  if path.is_file()) == ["example/files/README.md", "example/install.sh", "install.sh",
+                                         "tool/files/README.md", "tool/install.sh"]
+    assert stage("local", FEATURE_VERSIONS="").returncode == 0
+    assert installed("local") == [f"example {'c' * 40} {'d' * 64} example/project", tool]
+    # A failing installer stops the build.
+    (root / "local/variant/example/install.sh").write_text("exit 3\n")
+    with check.assertRaises(subprocess.CalledProcessError):
+        installed("local")
+    assert stage("stable", APT_SNAPSHOT="20261224T010203Z").returncode == 0
+    apt = (root / "stable/apt.conf").read_text()
     assert 'APT::Snapshot "20261224T010203Z"' in apt and "ports.ubuntu.com" in apt
-    invalid = subprocess.run([*args, root / "invalid-snapshot"], env=dict(env, APT_SNAPSHOT="latest"), capture_output=True)
-    assert invalid.returncode and b"Invalid APT snapshot" in invalid.stderr
-    assert (dest / "variant/tools/example/version.txt").read_text() == pin + "\n"
-    assert not list(dest.rglob("test.sh"))
-    assert source.read_bytes() == original
-    env["FEATURE_VERSIONS"] = json.dumps({"tools/example": "bad"})
-    invalid = subprocess.run([*args, Path(tmp) / "invalid"], env=env, capture_output=True)
-    assert invalid.returncode != 0 and b"Invalid archive pin" in invalid.stderr
+    for changes, error in (
+        ({"APT_SNAPSHOT": "latest"}, "Invalid APT snapshot"),
+        ({"FEATURE_VERSIONS": json.dumps({"example": "bad"})}, "Invalid archive pin"),
+        ({"FEATURE_VERSIONS": json.dumps({"tool": pin})}, "Invalid archive pin"),
+        ({"FEATURE_VERSIONS": json.dumps({"other": pin})}, "must map selected features"),
+    ):
+        invalid = stage("invalid", **changes)
+        assert invalid.returncode and error in invalid.stderr, invalid.stderr
+        shutil.rmtree(root / "invalid", ignore_errors=True)
+    path = root / "features/tool/feature.json"
+    path.write_text(json.dumps(dict(settings, version="1.2.3", sha256={"unknown": "e" * 64})))
+    assert "Invalid sha256" in stage("invalid").stderr
 
 # A stable build restores its released recipe after the current scripts have loaded their own copy.
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
-    shutil.copytree("images", root / "images")
+    for folder in ("images", "features"):
+        shutil.copytree(folder, root / folder)
     git = ["git", "-C", tmp, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
 
     def commit():
@@ -417,7 +444,8 @@ with TemporaryDirectory() as tmp:
     released = commit()
     resolver.write_text(latest[0])
     versions.write_text(latest[1])
-    (root / "images/common/added-later.sh").touch()
+    for added in ("images/common/added-later.sh", "features/zsh/added-later.sh"):
+        (root / added).touch()
     head = commit()
     # Load the resolver from the fixture, as CI loads it from its own checkout.
     scripts = root / ".github/scripts"
@@ -432,9 +460,47 @@ with TemporaryDirectory() as tmp:
     prepare = [sys.executable, "-B", str(scripts / "release_images.py"), "prepare"]
     subprocess.run(prepare, check=True, cwd=tmp, env=dict(env, JOB=json.dumps(job)), capture_output=True)
     assert resolver.read_text().startswith("raise ImportError") and versions.read_text() == "{}\n"
-    assert not (root / "images/common/added-later.sh").exists()
+    assert not list(root.glob("*/*/added-later.sh"))
     # A retry starts from a new checkout. Unknown revisions never reach the build.
     subprocess.run([*git, "reset", "-q", "--hard"], check=True)
     untrusted = subprocess.run(prepare, cwd=tmp, env=dict(env, JOB=json.dumps(dict(job, revision="HEAD~1"))),
                                capture_output=True, text=True)
     assert untrusted.returncode and "Untrusted stable recipe" in untrusted.stderr
+
+# Kasm 1.19.0 was first released on 24 Dec 2026, when features were in images/features/.
+# These are the recipe labels of the images on Docker Hub. See legacy_images.py.
+released = "57b4854ac5d34abea914f664739500bbbd10ae2f"
+recipes = {
+    "core-ubuntu-noble": "17de0584745ef5b1d52014c1652d333eb97f7b4488147ab8fddbe29d7e23a1aa",
+    "ubuntu-noble-desktop-zsh": "d541c91d145d9adc9ef94813170a2969678ed9c2a3928f2929e5abb5ba4db3d9",
+    "ubuntu-noble-desktop-zsh-omz": "6856e5ba0722df901c9f79e133f6e09e9507ea9b45fe62cf718f04865f6724b0",
+}
+assert {name: row["recipe"] for name, row in release.released_recipes(released).items()} == recipes
+with TemporaryDirectory() as tmp:
+    root = Path(tmp, "checkout")
+    git = ["git", "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "clone", "-q", "--shared", ".", root], check=True)
+    for folder in ("images", "features", ".github/scripts"):
+        shutil.rmtree(root / folder, ignore_errors=True)
+        shutil.copytree(folder, root / folder)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Fixture"], check=True)
+    head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    env = dict(os.environ, GITHUB_SHA=head, GITHUB_OUTPUT=str(root / "output"), PUBLISH="false")
+    env.pop("GITHUB_STEP_SUMMARY", None)
+    name = "ubuntu-noble-desktop-zsh-omz"
+    job = dict(image=name, target="workspace", core="ubuntu-noble", workspace="desktop", variant="zsh-omz",
+               tag=version, version=version, arch=amd, revision=released, recipe=recipes[name])
+    subprocess.run([sys.executable, "-B", ".github/scripts/release_images.py", "prepare"],
+                   check=True, cwd=root, env=dict(env, JOB=json.dumps(job)), capture_output=True)
+    # The old build files are back unchanged and get the pin under the name they know.
+    assert not (root / "features").exists()
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "diff", "--cached", "--quiet", released, "--", "images"], check=True)
+    pins = json.loads(next(line for line in (root / "output").read_text().splitlines()
+                           if line.startswith("versions=")).removeprefix("versions="))
+    assert pins == {"prompts/oh-my-zsh": "85eb471f60886ff4344dc7ede65b247640ccb287 "
+                                         "ce7c42a5ae3fdc5fc5942e2eb5cd6934c8263932bd0ce7ea56058285c5faa721"}
+    plan = subprocess.check_output([sys.executable, "-B", "images/resolve_features.py", "desktop", "ubuntu-noble", "zsh-omz",
+                                    "--stage", Path(tmp, "plan")], cwd=root, env=dict(env, FEATURE_VERSIONS=json.dumps(pins)), text=True)
+    assert plan.split() == ["shells/zsh", "prompts/oh-my-zsh"]

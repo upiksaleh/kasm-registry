@@ -1,3 +1,3 @@
 # title: Ubuntu Noble Desktop (Oh My Zsh)
 # description: Ubuntu Noble XFCE desktop with Zsh, Oh My Zsh and a selectable theme.
-prompts/oh-my-zsh
+oh-my-zsh
