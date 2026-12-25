@@ -439,7 +439,7 @@ with patch.object(release, "published", return_value=(None, {})) as lookup:
     assert not release.due(manual, datetime.now(timezone.utc))
 
 
-def plan(selected=(), broken=False, **env):
+def plan(selected=(), broken=False, exists=True, **env):
     values = dict(GITHUB_EVENT_NAME="workflow_dispatch", MODE="", VERSION="", IMAGE_NAME="", SCHEDULE="", PUBLISH="true")
     with patch.dict(os.environ, {**values, **env}), patch.object(release, "output") as output, \
             patch.object(release, "select_images", return_value=[*rows, own, manual, monthly]), \
@@ -447,6 +447,7 @@ def plan(selected=(), broken=False, **env):
             patch.object(release, "repository_exists", return_value=True), \
             patch.object(release, "plan_channel", return_value=[]) as channel, patch.object(release, "print", create=True), \
             patch.object(release, "new_images", return_value=[]), \
+            patch.object(release, "is_published", return_value=exists), \
             patch.object(release, "due", side_effect=lambda row, now: row["update"] == "weekly"), \
             patch.object(release, "upstream", return_value=sources, side_effect=RuntimeError("offline") if broken else None):
         release.plan()
@@ -454,9 +455,9 @@ def plan(selected=(), broken=False, **env):
         assert not results["targets"] and not results["bases"] and not results["children"]
         assert all(row["image"] not in ("own", "own-manual", "own-monthly") for call in channel.call_args_list for row in call.args[0])
         jobs = [job for batch in results["custom"] for job in json.loads(batch["entries"])]
-        assert {(job["image"], job["tag"]) for job in jobs} == {
+        assert env.get("PUBLISH") == "false" or {(job["image"], job["tag"]) for job in jobs} == {
             (name, tag) for tag, group in results["custom_targets"].items() for name in group}
-        return [(job["image"], job["tag"], job["arch"], job["digest"]) for job in jobs]
+        return [(job["image"], job["tag"], job["arch"], job.get("digest")) for job in jobs]
 
 
 both = [(amd, base), (arm, other)]
@@ -464,6 +465,15 @@ assert plan(GITHUB_EVENT_NAME="schedule") == [("own", "2.1.0", *item) for item i
 assert plan(GITHUB_EVENT_NAME="schedule", broken=True) == [("own", "2.1.0", arch, "") for arch in release.ARCHES]
 assert plan(MODE="daily") == plan(MODE="weekly") == plan(VERSION=version) == plan(MODE="release", VERSION=version) == []
 assert plan(["own-manual"], GITHUB_EVENT_NAME="push") == [("own-manual", "develop", *item) for item in both]
+# The merge of a new custom image or version also publishes that version, except for a manual one.
+assert plan(["own"], GITHUB_EVENT_NAME="push") == [("own", "develop", *item) for item in both]
+assert plan(["own", "own-manual"], exists=False, GITHUB_EVENT_NAME="push") == [
+    (name, tag, *item) for name, tag in (("own", "develop"), ("own-manual", "develop"), ("own", "2.1.0")) for item in both]
+assert plan(["own"], exists=False, GITHUB_EVENT_NAME="push", PUBLISH="false") == [
+    ("own", "develop", arch, None) for arch in release.ARCHES]
+for members, expected in ((own_image(datetime.now(zone)), True), ({amd: None}, False), ({}, False)):
+    with patch.object(release, "published", return_value=(index, members)):
+        assert release.is_published(own) == expected
 assert plan(MODE="rebuild", IMAGE_NAME="own") == [("own", "develop", *item) for item in both]
 assert plan(MODE="release", IMAGE_NAME="own-manual") == [("own-manual", "2.1.0", *item) for item in both]
 for env, error in ((dict(MODE="release", IMAGE_NAME="own", VERSION=version), "its own version"),
@@ -486,12 +496,15 @@ with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "tested
         patch.object(release, "published", return_value=(index, own_image(datetime.now(zone)))) as lookup, \
         patch.object(release.subprocess, "run") as create, patch.object(release, "print", create=True) as error, \
         patch.object(release, "inspect", return_value=json.dumps(manifest)):
-    release.publish_custom([own, monthly], {"2.1.0": {"own": [amd, arm], "own-monthly": [amd, arm]}})
+    # The catalog shows the size of the version tag, so a first or changed one refreshes it.
+    assert release.publish_custom([own, monthly], {"2.1.0": {"own": [amd, arm], "own-monthly": [amd, arm]}}) == ({"own"}, True)
     assert "own-monthly:2.1.0 did not pass" in error.call_args.args[0]
     command = create.call_args.args[0]
     assert [command[i + 1] for i, part in enumerate(command) if part == "-t"] == ["codeupid/own:2.1.0", "codeupid/own:latest"]
-    release.publish_custom([own], {"develop": {"own": [amd, arm]}})
+    assert release.publish_custom([own], {"develop": {"own": [amd, arm]}}) == ({"own"}, False)
     assert create.call_args.args[0].count("-t") == 1
+    lookup.return_value = (index, {arch: item._replace(size_mb=sizes[arch]) for arch, item in lookup.return_value[1].items()})
+    assert release.publish_custom([own], {"2.1.0": {"own": [amd, arm]}}) == ({"own"}, False)
     create.reset_mock()
     lookup.return_value = (index, own_image(datetime.now(zone), "older"))
     with check.assertRaisesRegex(ValueError, "Unexpected build"):

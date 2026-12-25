@@ -1,0 +1,8 @@
+[Unit]
+Description=Color profiles
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.ColorManager
+ExecStart=/usr/libexec/colord
+User=colord

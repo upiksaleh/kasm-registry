@@ -1,0 +1,8 @@
+[Unit]
+Description=Authorization Manager
+
+[Service]
+Type=notify-reload
+BusName=org.freedesktop.PolicyKit1
+ExecStart=/usr/lib/polkit-1/polkitd --no-debug --log-level=notice
+User=polkitd

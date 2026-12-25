@@ -1,0 +1,5 @@
+{
+  "name": "GNOME",
+  "description": "Ubuntu's GNOME desktop in place of XFCE, with systemd. Needs more container permissions.",
+  "category": "desktop"
+}

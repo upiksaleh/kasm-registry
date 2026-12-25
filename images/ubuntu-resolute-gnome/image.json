@@ -1,0 +1,7 @@
+{
+  "title": "Ubuntu Resolute with GNOME",
+  "description": "Ubuntu 26.04 GNOME desktop with systemd and configurable user settings. Experimental.",
+  "from": "kasmweb/core-ubuntu-resolute:develop-rolling",
+  "version": "1.0.0",
+  "update": "weekly"
+}

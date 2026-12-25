@@ -1,0 +1,4 @@
+git
+dotfiles
+sudo
+plasma

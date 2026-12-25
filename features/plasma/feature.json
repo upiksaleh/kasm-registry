@@ -1,0 +1,5 @@
+{
+  "name": "KDE Plasma",
+  "description": "KDE Plasma in place of XFCE, with its file manager, terminal, editor and settings.",
+  "category": "desktop"
+}

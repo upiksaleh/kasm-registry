@@ -1,0 +1,6 @@
+{
+  "uuid": "kasm@codeup.id",
+  "name": "Kasm display",
+  "description": "Hides the screen sharing indicator, because KasmVNC always shares this desktop.",
+  "shell-version": ["50"]
+}

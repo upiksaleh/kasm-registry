@@ -112,4 +112,9 @@ cd "$HOME"
 # Without a readable .bashrc, Kasm copies its whole default profile again and stops at a dangling link.
 setpriv --reuid=1000 --regid=1000 --init-groups bash -c '
     [[ ! -L .bashrc || -e .bashrc ]] || cp --remove-destination /home/kasm-default-profile/.bashrc .bashrc' || true
+# A desktop that needs systemd starts Kasm with it. Any other command, such as one from a test, runs directly.
+if [[ $$ == 1 && ${2:-} == /dockerstartup/vnc_startup.sh && -x /opt/codeup-kasm/bin/desktop-init ]] &&
+    /opt/codeup-kasm/bin/desktop-init check; then
+    exec /opt/codeup-kasm/bin/desktop-init "$@"
+fi
 exec setpriv --reuid=1000 --regid=1000 --init-groups "$@"

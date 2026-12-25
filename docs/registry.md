@@ -96,9 +96,12 @@ uses the Oh My Zsh image and lists [every feature that a session can install](..
 "codeup_settings": { "features": ["kubectl", "tailscale", "terraform"] }
 ```
 
-An entry can also ask for more container permissions than Kasm gives by default. The generator adds `cap_add`, `devices`
-and `security_opt` to `run_config`. Only [Ubuntu Noble (Docker)](../workspaces/kasm-core-ubuntu-noble-docker/workspace.json) does this,
-because they [weaken the isolation from the server](../features/docker/README.md#what-the-permissions-mean).
+An entry can also ask for more container permissions than Kasm gives by default. The generator adds `cap_add`, `devices`,
+`security_opt` and `tmpfs` to `run_config`. Only two entries do this:
+[Ubuntu Noble (Docker)](../workspaces/kasm-core-ubuntu-noble-docker/workspace.json), whose permissions
+[weaken the isolation from the server](../features/docker/README.md#what-the-permissions-mean), and
+[Ubuntu Resolute (GNOME)](../workspaces/ubuntu-resolute-gnome/workspace.json), which
+[lets systemd run](../features/gnome/README.md#what-the-permissions-mean).
 
 ```json
 "codeup_settings": { "container": { "cap_add": ["SYS_ADMIN"], "devices": ["/dev/net/tun"] } }
@@ -134,7 +137,8 @@ offers `develop`. The `latest` and `-previous` aliases stay on Docker Hub.
 
 The [channel filter](../processing/channels.js) checks Docker Hub at build time.
 The tag in `image` determines whether a version appears and which Linux architectures
-it supports. Ubuntu desktops use weekly and Firefox uses stable. Kasm shares one
+it supports. The `kasm-*` desktops use weekly and Firefox uses stable. A
+[custom image](images.md#add-a-custom-image) has one version and no channels. Kasm shares one
 architecture list across all versions of a workspace. Each offered channel must
 support that entire list. A missing tag is omitted. Other lookup errors stop the build.
 

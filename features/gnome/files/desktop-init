@@ -1,0 +1,44 @@
+#!/bin/bash
+# Start systemd as PID 1 and Kasm under it. codeup-init runs this as root with the environment of the session.
+# "check" says whether the container has the permissions. Without them the session starts XFCE.
+set -euo pipefail
+
+if [[ ${1:-} == check ]]; then
+    # Kasm's script needs these folders of the image, with GNOME or without. An empty tmpfs on /run hides them.
+    install -d -m 0755 -o 1000 /run/pulse /run/pcscd
+    reasons=/opt/codeup-kasm/gnome/missing
+    rm -f "$reasons"
+    missing=()
+    [[ $(stat -f -c %T /sys/fs/cgroup) == cgroup2fs ]] || missing+=("a server with cgroup v2")
+    [[ -w /sys/fs/cgroup/cgroup.procs ]] && mkdir /sys/fs/cgroup/.codeup 2>/dev/null &&
+        rmdir /sys/fs/cgroup/.codeup || missing+=("security_opt writable-cgroups=true")
+    [[ $(stat -f -c %T /run) == tmpfs ]] || missing+=("tmpfs /run")
+    ((${#missing[@]})) || exit 0
+    printf '%s\n' "${missing[@]}" > "$reasons"
+    echo "codeup-init: GNOME cannot run, so XFCE starts. The container lacks $(paste -sd, "$reasons" | sed 's/,/, /g')." >&2
+    exit 1
+fi
+
+# systemd passes no environment on to its services. The password of the session stays with Kasm.
+umask 077
+install -d -m 0711 /run/codeup-gnome
+write_environment() {
+    local name
+    while read -r name; do
+        case $name in _|PWD|SHLVL|OLDPWD|TERM|"${@:2}") continue ;; esac
+        [[ -v $name ]] || continue
+        value=${!name}
+        value=${value//\\/\\\\}
+        printf '%s="%s"\n' "$name" "${value//\"/\\\"}"
+    done < <(compgen -e) > "$1"
+}
+write_environment /run/codeup-gnome/kasm.env
+write_environment /run/codeup-gnome/session.env VNC_PW
+printf '%q ' "$@" > /run/codeup-gnome/command
+chmod 0644 /run/codeup-gnome/command
+
+# systemd closes the output of PID 1. This keeps the messages of Kasm in the log of the container.
+mkfifo -m 0600 /run/codeup-gnome/log
+(exec cat <> /run/codeup-gnome/log) &
+export container=docker
+exec /sbin/init

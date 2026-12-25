@@ -1,0 +1,17 @@
+[Unit]
+Description=KasmVNC and Kasm's session services
+# The session ends with KasmVNC, as in the other desktops.
+SuccessAction=exit
+FailureAction=exit
+
+[Service]
+User=1000
+Group=1000
+WorkingDirectory=/home/kasm-user
+EnvironmentFile=/run/codeup-gnome/kasm.env
+ExecStart=/opt/codeup-kasm/gnome/kasm
+StandardOutput=file:/run/codeup-gnome/log
+StandardError=inherit
+
+[Install]
+WantedBy=multi-user.target

@@ -5,17 +5,28 @@ image=${1:?Pass the image to test}
 VNC_PW=$(openssl rand -hex 16)
 export VNC_PW
 
+# The processes of the desktop user must have no privileges. In GNOME systemd is the first process instead of Kasm's script.
+features=$(docker run --rm --entrypoint cat "$image" /opt/codeup-kasm/session/features.txt)
+options=() desktop=xfce4-session unprivileged=1
+if grep -Fxq plasma <<< "$features"; then desktop=plasmashell; fi
+if grep -Fxq gnome <<< "$features"; then
+    desktop=gnome-shell unprivileged=
+    options=(--security-opt writable-cgroups=true --tmpfs /run)
+fi
+
 # Kasm waits for a non-loopback interface. Keep all ports inside Docker.
 # The dotfiles address does not answer. The desktop must start anyway.
-container=$(docker run -d --shm-size=512m -e VNC_PW -e CODEUP_DOTFILES=https://localhost:9/dotfiles "$image")
+container=$(docker run -d --shm-size=512m -e VNC_PW -e CODEUP_DOTFILES=https://localhost:9/dotfiles ${options[@]+"${options[@]}"} "$image")
 trap 'docker rm -f "$container" >/dev/null' EXIT
 
-docker exec -i --user 1000 "$container" timeout 90 bash -eu <<'CHECK'
+docker exec -i --user 1000 -e desktop=$desktop -e unprivileged=$unprivileged "$container" timeout 90 bash -eu <<'CHECK'
 desktop_ready
-grep -Eq '^Uid:[[:space:]]+1000[[:space:]]+1000[[:space:]]' /proc/1/status
-grep -Eq '^Gid:[[:space:]]+1000[[:space:]]+1000[[:space:]]' /proc/1/status
-grep -Eq '^CapEff:[[:space:]]+0+$' /proc/1/status
-pgrep -u 1000 -x xfce4-session >/dev/null
+for pid in ${unprivileged:+1} $(pgrep -u 1000 -x "$desktop"); do
+    grep -Eq '^Uid:[[:space:]]+1000[[:space:]]+1000[[:space:]]' /proc/$pid/status
+    grep -Eq '^Gid:[[:space:]]+1000[[:space:]]+1000[[:space:]]' /proc/$pid/status
+    grep -Eq '^CapEff:[[:space:]]+0+$' /proc/$pid/status
+done
+pgrep -u 1000 -x "$desktop" >/dev/null
 status=$(curl -ksS --max-time 10 --retry 3 --retry-connrefused \
     -u "kasm_user:$VNC_PW" -o /dev/null -w '%{http_code}' https://127.0.0.1:6901/)
 echo "KasmVNC HTTP $status"
