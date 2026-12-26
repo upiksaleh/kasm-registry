@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { pageSettings } = require('./session-settings')
+const { addSessionSettings, pageSettings } = require('./session-settings')
 const { applySettings, canAsk, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')(pageSettings)
 
 const core = 'codeupid/kasm-core-ubuntu-noble:1.19.0'
@@ -12,7 +12,11 @@ test('offers only the shells and themes in the image', () => {
   assert.deepEqual(values(core, 'CODEUP_SHELL'), ['auto', 'bash'])
   assert.deepEqual(values(zsh, 'CODEUP_SHELL'), ['auto', 'zsh', 'bash'])
   assert.deepEqual(values(omz, 'CODEUP_SHELL'), ['auto', 'zsh', 'bash'])
-  assert.deepEqual([core, zsh, omz].map(image => values(image, 'CODEUP_OMZ_THEME')), [undefined, undefined, []])
+  // Administrators choose for the shells that a session can install, next to the ones in the image.
+  const installs = image => pageFields(image).map(field => field.key).filter(key => /^CODEUP_INSTALL_.*ZSH$/.test(key))
+  assert.deepEqual([core, zsh, omz].map(installs), [['CODEUP_INSTALL_ZSH', 'CODEUP_INSTALL_OH_MY_ZSH'], ['CODEUP_INSTALL_OH_MY_ZSH'], []])
+  assert.deepEqual(values(core, 'CODEUP_INSTALL_ZSH'), ['false', 'true', 'form'])
+  assert.deepEqual([core, zsh, omz].map(image => values(image, 'CODEUP_OMZ_THEME')), [[], [], []])
   for (const image of [undefined, '', 'kasmweb/firefox:1.19.0', 'evil/codeupid/kasm-core-ubuntu-noble', 'codeupid/kasm-unknown', 'codeupid/kasm-constructor']) {
     assert.equal(pageFields(image), null)
   }
@@ -47,9 +51,9 @@ test('keeps the permissions of the Docker entry and leaves sudo out', () => {
     { run_config: { user: 'root', ...container, environment: { CODEUP_USERNAME: 'dev' } } })
 })
 
-test('drops a shell or theme missing from the image', () => {
+test('drops a shell missing from the image', () => {
   const settings = { CODEUP_SHELL: 'zsh', CODEUP_OMZ_THEME: 'ys' }
-  assert.deepEqual(applySettings({}, settings, core), { run_config: { user: 'root' } })
+  assert.deepEqual(applySettings({}, settings, core), { run_config: { user: 'root', environment: { CODEUP_OMZ_THEME: 'ys' } } })
   assert.deepEqual(applySettings({}, settings, omz), { run_config: { user: 'root', environment: settings } })
 })
 
@@ -88,9 +92,10 @@ test('lets administrators turn off the dotfiles field and still set a shared rep
 })
 
 test('lets administrators choose which features users can pick', () => {
+  const field = key => pageSettings['kasm-core-ubuntu-noble'].form.find(field => field.key === key)
   const workspace = {
     run_config: { user: 'root', environment: { CODEUP_FORM_INSTALL_HELM: 'true' } },
-    launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }, { key: 'CODEUP_INSTALL_HELM' }] }
+    launch_config: { file_mapping: {}, launch_form: [{ key: 'CODEUP_USERNAME' }, field('CODEUP_INSTALL_HELM')] }
   }
   const settings = readSettings(workspace, core)
   assert.deepEqual(settings, { CODEUP_INSTALL_HELM: 'form' })
@@ -113,9 +118,39 @@ test('lets administrators choose which features users can pick', () => {
   assert.equal(canAsk(workspace, 'CODEUP_INSTALL_TERRAFORM', 'kasmweb/firefox:1.19.0'), false)
 })
 
+test('lets administrators choose the shells that users can pick', () => {
+  const published = addSessionSettings({ friendly_name: 'Example', compatibility: [{ image: core }], codeup_settings: true })
+  const settings = readSettings(published, core)
+  assert.equal(settings.CODEUP_INSTALL_ZSH, 'form')
+  assert.equal(settings.CODEUP_INSTALL_OH_MY_ZSH, 'form')
+  assert.deepEqual(applySettings(published, settings, core), published)
+  const form = change => {
+    const { run_config, launch_config } = applySettings(published, { ...settings, ...change }, core)
+    const find = key => launch_config.launch_form.find(field => field.key === key)
+    return [find('CODEUP_SHELL')?.options.map(({ value }) => value), find('CODEUP_OMZ_THEME')?.display_if,
+      Object.entries(run_config.environment).filter(([key]) => key.endsWith('ZSH')).map(([key, value]) => `${key}=${value}`)]
+  }
+  const theme = [{ key: 'CODEUP_SHELL', value_regex: '^oh-my-zsh$' }]
+  assert.deepEqual(form({}), [['default', 'zsh', 'oh-my-zsh', 'bash'], theme,
+    ['CODEUP_FORM_INSTALL_ZSH=true', 'CODEUP_FORM_INSTALL_OH_MY_ZSH=true']])
+  assert.deepEqual(form({ CODEUP_INSTALL_ZSH: 'false' }), [['default', 'oh-my-zsh', 'bash'], theme,
+    ['CODEUP_INSTALL_ZSH=false', 'CODEUP_FORM_INSTALL_OH_MY_ZSH=true']])
+  // A shell for everyone is the default, and people can still take Bash. The theme then always matters.
+  assert.deepEqual(form({ CODEUP_INSTALL_ZSH: '', CODEUP_INSTALL_OH_MY_ZSH: 'true' }),
+    [['default', 'oh-my-zsh', 'bash'], null, ['CODEUP_INSTALL_OH_MY_ZSH=true']])
+  // Bash alone is not a choice.
+  assert.deepEqual(form({ CODEUP_INSTALL_ZSH: '', CODEUP_INSTALL_OH_MY_ZSH: '' }), [undefined, undefined, []])
+  // Turning everything off and on again gives the same form.
+  const off = applySettings(published, {}, core)
+  assert.deepEqual(off.launch_config.launch_form.map(({ key }) => key), ['CODEUP_USERNAME', 'CODEUP_GIT_NAME', 'CODEUP_GIT_EMAIL'])
+  const tools = Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith('CODEUP_INSTALL_')))
+  assert.deepEqual(applySettings(off, tools, core).launch_config.launch_form,
+    published.launch_config.launch_form.filter(({ key }) => !['CODEUP_DOTFILES', 'CODEUP_SUDO'].includes(key)))
+})
+
 test('reports names the image would reject', () => {
   assert.deepEqual(settingErrors({ CODEUP_USERNAME: 'auto', CODEUP_OMZ_THEME: 'wezm+' }, omz), {})
   assert.deepEqual(Object.keys(settingErrors({ CODEUP_USERNAME: 'Dev User', CODEUP_OMZ_THEME: '../ys' }, omz)),
     ['CODEUP_USERNAME', 'CODEUP_OMZ_THEME'])
-  assert.deepEqual(settingErrors({ CODEUP_OMZ_THEME: '../ys' }, zsh), {})
+  assert.deepEqual(settingErrors({ CODEUP_OMZ_THEME: '../ys' }, 'kasmweb/firefox:1.19.0'), {})
 })

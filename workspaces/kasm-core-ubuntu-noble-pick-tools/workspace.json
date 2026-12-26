@@ -1,6 +1,6 @@
 {
   "friendly_name": "Ubuntu 24 Tools",
-  "description": "Ubuntu 24 Minimal plus Oh My Zsh and a launch form for adding tools to a session, such as kubectl, Terraform or Tailscale.",
+  "description": "The same as Ubuntu 24 OMZ: Ubuntu 24 Minimal plus Oh My Zsh, with a launch form for adding tools to a session, such as kubectl or Tailscale.",
   "image_src": "kasm-core-ubuntu-noble-pick-tools.png",
   "icon": {
     "source": "distros/ubuntu.png"
@@ -25,14 +25,5 @@
       "uncompressed_size_mb": 3601
     }
   ],
-  "codeup_settings": {
-    "features": [
-      "cloudflared",
-      "helm",
-      "kubectl",
-      "netbird",
-      "tailscale",
-      "terraform"
-    ]
-  }
+  "codeup_settings": true
 }

@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 
 FOLDER = "features"
@@ -130,19 +131,53 @@ def load_feature(root, name):
               "A source needs a commit as version and one sha256")
     if "on_demand" in data:
         check(data["on_demand"] is True, "Invalid on_demand")
-        # Root runs this installer while the desktop user is active. It only gets a pinned download.
-        check((folder / "install.sh").exists() and sha256, "on_demand needs install.sh, version and sha256")
-        extra = sorted(field for field in ("depends", "without", "settings", "shell", "source") if data.get(field))
+        # Root runs this installer while the desktop user is active. It only gets a pinned download, or packages of the
+        # Linux distribution, which APT checks itself.
+        check((folder / "install.sh").exists() and ("version" not in data or sha256),
+              "on_demand needs install.sh, and sha256 for a version")
         # The session is already running, so only session.sh can still take part.
-        extra += ["start.sh"] if (folder / "start.sh").exists() else []
+        extra = (["without"] if data["without"] else []) + (["start.sh"] if (folder / "start.sh").exists() else [])
         check(not extra, f"on_demand does not support {', '.join(extra)}")
+        check(data.get("shell", name) == name, "A shell with on_demand needs the name of its feature")
+        # The file of a setting does not exist yet when the session checks the value.
+        check(all("pattern" in setting for setting in data["settings"].values() if "file" in setting),
+              "on_demand needs a pattern for a setting with file")
     return data
 
 
+class OnDemand(NamedTuple):
+    """What a session has to know to install a feature that its image does not have."""
+    name: str
+    label: str
+    # The other features to install first, and the login shell that comes with it, if any.
+    depends: tuple
+    shell: Optional[str]
+
+
 def on_demand_features(root, installed=()):
-    """List the features that a session can add to an image. Those in the image already are not offered."""
-    names = sorted(path.parent.name for path in (root / FOLDER).glob("*/feature.json") if read_json(path).get("on_demand"))
-    return [name for name in names if load_feature(root, name) and name not in installed]
+    """List what a session can add to an image, prerequisites first. Features in the image are not offered."""
+    found = {}
+
+    def visit(name):
+        feature = load_feature(root, name)
+        if "on_demand" not in feature:
+            raise ValueError(f"{name} needs on_demand too, because a feature that sessions can install depends on it")
+        depends, shell = [], feature.get("shell")
+        for dependency in feature["depends"]:
+            if dependency in installed:
+                shell = shell or load_feature(root, dependency).get("shell")
+                continue
+            if dependency not in found:
+                visit(dependency)
+            depends += [*found[dependency].depends, dependency]
+            shell = shell or found[dependency].shell
+        found[name] = OnDemand(name, feature["name"], tuple(dict.fromkeys(depends)), shell)
+
+    for path in sorted((root / FOLDER).glob("*/feature.json")):
+        name = path.parent.name
+        if name not in installed and name not in found and read_json(path).get("on_demand"):
+            visit(name)
+    return list(found.values())
 
 
 def on_demand_setting(name):
@@ -327,16 +362,27 @@ def stage_features(root, target, features, pins):
 
 
 def merge_settings(root, features):
-    """Return the settings of an image in form order. Every variable belongs to one feature."""
+    """Return the settings of an image in form order, with those of the features that a session can add.
+
+    Every variable belongs to one feature.
+    """
     path = root / BASE / "settings.json"
     settings = dict(check_settings(read_json(path), path))
-    for name in features:
+    offered = on_demand_features(root, features)
+    for name in [*features, *(feature.name for feature in offered)]:
         added = load_feature(root, name)["settings"]
+        if name not in features:
+            # The file comes with the feature, so only the pattern can be checked before.
+            added = {key: {field: value for field, value in setting.items() if field != "file"} for key, setting in added.items()}
         repeated = sorted(settings.keys() & added.keys())
         if repeated:
             raise ValueError(f"{name} repeats the setting {', '.join(repeated)}")
         settings.update(added)
-    settings.update(on_demand_setting(name) for name in on_demand_features(root, features))
+    settings.update(on_demand_setting(feature.name) for feature in offered)
+    # The shell can also be one that the session installs, if the workspace allows that.
+    shells = {feature.name: on_demand_setting(feature.name)[0] for feature in offered if feature.shell}
+    if shells:
+        settings["CODEUP_SHELL"] = {**settings["CODEUP_SHELL"], "installs": shells}
     return settings
 
 
@@ -352,8 +398,10 @@ def stage_session(root, target, features):
             copy_script(root, name, script, target / name)
     # common/install-features.sh reads this list. An image can still hold the files that its parent offered.
     offered = on_demand_features(root, features)
-    (target / "on_demand.txt").write_text("".join(f"{name} {load_feature(root, name)['name']}\n" for name in offered))
-    for name in offered:
+    # A dot stands for no shell and no prerequisites.
+    (target / "on_demand.txt").write_text("".join(
+        f"{name} {shell or '.'} {','.join(depends) or '.'} {label}\n" for name, label, depends, shell in offered))
+    for name in (feature.name for feature in offered):
         copy_installer(root, name, target / "on_demand" / name)
         copy_script(root, name, "session.sh", target / "on_demand" / name)
         command = install_command(root, name, f"{SESSION}/on_demand/{name}")

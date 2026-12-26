@@ -15,7 +15,7 @@ exec 3>&1 >> "$HOME/.dotfiles.log" 2>&1
 finish() {
     echo "$2"
     echo "codeup-dotfiles: $2" >&3
-    timeout 5 notify-send -i "$1" Dotfiles "$2" 2>/dev/null || true
+    timeout 5 notify-send Dotfiles "$2" -i "$1" 2>/dev/null || true
     [[ $1 != dialog-error ]]
     exit
 }

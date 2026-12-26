@@ -17,7 +17,7 @@
       "label": "Shell",
       "value": "default",
       "input_type": "select",
-      "help": "Choose the shell for new terminals.",
+      "help": "Choose the shell for new terminals. One that the image does not have is installed once the desktop opens.",
       "options": [
         { "value": "default", "label": "Workspace default" },
         { "value": "bash", "label": "Bash" }

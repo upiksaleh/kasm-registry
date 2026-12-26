@@ -2,6 +2,7 @@
   "name": "Oh My Zsh",
   "description": "Zsh framework with the Git plugin and selectable themes.",
   "category": "prompt",
+  "on_demand": true,
   "depends": ["zsh"],
   "version": "85eb471f60886ff4344dc7ede65b247640ccb287",
   "sha256": "ce7c42a5ae3fdc5fc5942e2eb5cd6934c8263932bd0ce7ea56058285c5faa721",

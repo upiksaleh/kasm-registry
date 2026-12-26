@@ -1,6 +1,7 @@
 {
   "name": "Zsh",
-  "description": "Z shell with Ubuntu's recommended defaults for new users.",
+  "description": "Z shell with the recommended defaults of Ubuntu and Debian for new users.",
   "category": "shell",
+  "on_demand": true,
   "shell": "zsh"
 }

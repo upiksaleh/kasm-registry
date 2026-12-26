@@ -13,6 +13,8 @@ All images target Kasm 1.19 on Linux amd64 and arm64. There are two kinds:
 | [`kasm-core-ubuntu-noble-zsh`](../images/kasm-core-ubuntu-noble-zsh/README.md) | `kasm-core-ubuntu-noble` | Zsh |
 | [`kasm-core-ubuntu-noble-zsh-omz`](../images/kasm-core-ubuntu-noble-zsh-omz/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
 | [`kasm-core-ubuntu-noble-docker`](../images/kasm-core-ubuntu-noble-docker/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
+| [`kasm-core-kasmos`](../images/kasm-core-kasmos/README.md) | `kasmweb/core-kasmos` | Bash |
+| [`kasm-kasmos-desktop`](../images/kasm-kasmos-desktop/README.md) | `kasmweb/kasmos-desktop` | Bash |
 | [`ubuntu-resolute-xfce`](../images/ubuntu-resolute-xfce/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
 | [`ubuntu-resolute-kde`](../images/ubuntu-resolute-kde/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
 | [`ubuntu-resolute-gnome`](../images/ubuntu-resolute-gnome/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
@@ -80,8 +82,9 @@ This adds an image that follows Kasm.
    the daily and weekly tags and the README. The registry then offers the image. The stable tag waits for a [`release`](#stable-builds).
 
 For another image from Kasm, set `from` to its name, such as `kasmweb/debian-bookworm-desktop`, and `update` to `kasm`. Name
-the folder `kasm-debian-bookworm-desktop`. The features were only tested on Ubuntu 24.04, so test them well on another
-distribution.
+the folder `kasm-debian-bookworm-desktop`. The build expects XFCE, except in [KasmOS](../features/kasmos/). On Debian 12
+and Ubuntu 26.04, `git`, `dotfiles`, `sudo` and the features that a session can install are tested, with `zsh` and `oh-my-zsh` among
+them. `fish` and `docker` were only tested on Ubuntu 24.04. Test all features well on another distribution.
 
 CI finds the folder by itself. See [adding a feature](../features/README.md#add-a-feature) to install something new.
 

@@ -1,5 +1,24 @@
 // Session settings of the codeupid images on the New page. processing/session_settings.py describes
-// the fields of each image: { "<image>": { page: [...fields], switches: { "<setting>": "<variable>" }, picks: [...form fields] } }.
+// the fields of each image: { "<image>": { form: [...fields], page: [...fields], switches: { "<setting>": "<variable>" },
+// picks: { "<feature>": { key: "<setting>", fields: ["<setting>"], shell: "<choice>" } } } }.
+const SHELL = 'CODEUP_SHELL'
+
+// Build the launch form of an image with the features that a workspace offers for a session. offer(name) returns
+// 'users' if they can pick the feature, 'everyone' if each session installs it, or nothing.
+function launchForm({ form, picks }, offer) {
+  const features = Object.entries(picks).map(([name, pick]) => ({ ...pick, offered: offer(name) }))
+  const hidden = new Set(features.flatMap(({ key, fields, offered }) =>
+    [...(offered === 'users' ? [] : [key]), ...(offered ? [] : fields)]))
+  const missing = features.filter(({ offered }) => !offered).map(({ shell }) => shell)
+  return form.filter(({ key }) => !hidden.has(key)).map(field => {
+    if (field.key === SHELL) return { ...field, options: field.options.filter(({ value }) => !missing.includes(value)) }
+    // The theme of Oh My Zsh only matters to people who pick it.
+    const pick = features.find(({ fields, shell, offered }) => shell && offered === 'users' && fields.includes(field.key))
+    return pick ? { ...field, display_if: [{ key: SHELL, value_regex: `^${pick.shell}$` }] } : field
+    // Bash alone is not a choice.
+  }).filter(({ key, options }) => key !== SHELL || options.filter(({ value }) => value !== 'default').length > 1)
+}
+
 module.exports = images => {
   const known = Object.values(images)
   const switches = Object.assign({}, ...known.map(image => image.switches))
@@ -27,7 +46,7 @@ module.exports = images => {
 
   // Features to pick can join any launch form. The other fields come with the catalog entry.
   const canAsk = (workspace, key, image) => hasFormField(workspace, key) ||
-    Boolean(workspace.launch_config?.launch_form && findImage(image)?.picks.some(field => field.key === key))
+    Boolean(workspace.launch_config?.launch_form && Object.values(findImage(image)?.picks || {}).some(pick => pick.key === key))
 
   function settingErrors(settings, image) {
     const errors = {}
@@ -55,16 +74,27 @@ module.exports = images => {
     config.user = 'root'
     if (Object.keys(merged).length) config.environment = merged
     const result = { ...workspace, run_config: config }
-    // The image ignores these answers unless their switch is on, so do not ask for them.
-    const ignored = Object.keys(switches).filter(key => merged[switches[key]] !== 'true')
-    const added = findImage(image).picks.filter(({ key }) => merged[switches[key]] === 'true' &&
-      canAsk(workspace, key, image) && !hasFormField(workspace, key))
-    if (added.length || ignored.some(key => hasFormField(workspace, key))) {
-      const { launch_form, ...launch } = workspace.launch_config
-      result.launch_config = { ...launch, launch_form: [...launch_form.filter(field => !ignored.includes(field.key)), ...added] }
+    if (workspace.launch_config?.launch_form) {
+      const { form, picks } = findImage(image)
+      const features = Object.values(picks)
+      // Build the fields that depend on the offered features again. The others come with the catalog entry.
+      const rebuilt = new Set(features.flatMap(({ key, fields, shell }) => [key, ...fields, ...(shell ? [SHELL] : [])]))
+      const offered = launchForm({ form, picks }, name => merged[picks[name].key] === 'true' ? 'everyone'
+        : merged[switches[picks[name].key]] === 'true' ? 'users' : undefined)
+      const order = form.map(({ key }) => key)
+      const place = ({ key }) => order.includes(key) ? order.indexOf(key) : order.length
+      // The image ignores an answer unless its switch is on, so do not ask for it.
+      const kept = workspace.launch_config.launch_form.filter(({ key }) => !rebuilt.has(key) &&
+        (!switches[key] || merged[switches[key]] === 'true'))
+      result.launch_config = {
+        ...workspace.launch_config,
+        launch_form: [...kept, ...offered.filter(({ key }) => rebuilt.has(key))].sort((a, b) => place(a) - place(b))
+      }
     }
     return result
   }
 
   return { applySettings, canAsk, pageFields, readSettings, settingErrors }
 }
+
+module.exports.launchForm = launchForm

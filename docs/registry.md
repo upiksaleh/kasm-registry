@@ -82,15 +82,16 @@ keeps other `run_config` values. It offers only the settings of the features in 
 and sets `"user": "root"` because [the account setup needs it](../images/kasm-core-ubuntu-noble/README.md#configure-a-session).
 Values in a published catalog are public.
 
-The Ubuntu entries also carry a `launch_config` with the
+The Ubuntu and KasmOS entries also carry a `launch_config` with the
 [form users see](../images/kasm-core-ubuntu-noble/README.md#launch-form) when they start a
 session. Their `workspace.json` sets `"codeup_settings": true`, and the generator replaces
 it with the `run_config` and `launch_config` of the image. It builds them from the
 [features](../features/README.md) in the image's recipe, so both always match.
 For an entry with its own values, remove that line and add both objects.
 
-The form offers no tools unless the entry names them. [Ubuntu 24 Tools](../workspaces/kasm-core-ubuntu-noble-pick-tools/workspace.json)
-uses the Oh My Zsh image and lists [every feature that a session can install](../features/README.md#let-users-pick-a-feature).
+The form offers [every feature that a session can install](../features/README.md#let-users-pick-a-feature) and that the image
+does not have already. Zsh and Oh My Zsh are choices in its **Shell** field, and the theme appears for people who pick Oh My Zsh.
+To offer fewer in the published catalog, list the ones to keep. An empty list offers none.
 
 ```json
 "codeup_settings": { "features": ["kubectl", "tailscale", "terraform"] }
@@ -107,18 +108,19 @@ An entry can also ask for more container permissions than Kasm gives by default.
 "codeup_settings": { "container": { "cap_add": ["SYS_ADMIN"], "devices": ["/dev/net/tun"] } }
 ```
 
-On the **New** page, administrators set each tool to **Disabled**, **Enabled for everyone** or **Let users choose**,
-for any CodeUP entry with a launch form. The last one adds the field to the form.
+On the **New** page, administrators set each of these features to **Disabled**, **Enabled for everyone** or **Let users choose**,
+for any CodeUP entry with a launch form. The catalog entries start with **Let users choose**. The page changes the form to match.
 
 Kasm fills **Docker Run Config Override** and **Launch Config** when the
 workspace is installed. Later catalog changes do not reach installed workspaces.
-Reinstall the workspace or paste `run_config` and `launch_config` from the JSON on its **New** page.
+Reinstall the workspace, or open its **New** page and paste `run_config` into **Docker Run Config Override** and `launch_config`
+into **Launch Config** of the installed one. An older form keeps working, but offers only what it did before.
 
 The form appears for every channel, but an image built before a form setting was added
 ignores that answer. New settings reach `develop` when the change is merged, daily with
 the next scheduled build and weekly on Sunday. To update these channels at once, run
 [**Build Kasm images**](images.md#manual-runs) with mode `weekly`. Changed stable images
-need mode `release`. The entry with tools leaves out `1.19.0` until then, because that image would ignore every pick.
+need mode `release`. Ubuntu 24 Minimal and Tools leave out `1.19.0` until then, because those images would ignore every pick.
 
 To add or change a setting, edit its feature. See [adding a setting](../features/README.md#add-a-setting).
 A change to the text in `form.json` only rebuilds the site.

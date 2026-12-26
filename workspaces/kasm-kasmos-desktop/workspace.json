@@ -1,0 +1,30 @@
+{
+  "friendly_name": "KasmOS Desktop",
+  "description": "Kasm's complete KasmOS desktop (KDE Plasma, Debian 12) with browser, office, mail, chat and developer apps. The launch form has account settings and tools, such as kubectl or Tailscale. Not built on KasmOS Minimal.",
+  "image_src": "kasm-kasmos-desktop.svg",
+  "icon": {
+    "source": "workspaces/desktop.svg"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/kasm-kasmos-desktop:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0",
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
+      "uncompressed_size_mb": 9092
+    }
+  ],
+  "codeup_settings": true
+}

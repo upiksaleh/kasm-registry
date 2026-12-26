@@ -1,7 +1,12 @@
 """Enable the preferred terminal shortcut in new Kasm XFCE profiles."""
 
+import os
 from pathlib import Path
 from xml.etree import ElementTree
+
+# KasmOS has KDE Plasma instead. features/kasmos sets the shortcut there.
+if os.environ.get("START_DE") == "kde5":
+    raise SystemExit
 
 profile = Path("/home/kasm-default-profile")
 shortcuts = profile / ".config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"

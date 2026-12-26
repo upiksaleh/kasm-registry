@@ -17,10 +17,10 @@ def warn(message):
     print(f"codeup-init: {message}", file=sys.stderr)
 
 
-def problem(setting, value):
-    """Return why a value breaks the setting's rules, or None."""
+def problem(setting, value, installs=()):
+    """Return why a value breaks the setting's rules, or None. The session can still install what is in installs."""
     values = setting.get("values", [])
-    if value in values:
+    if value in values or value in installs:
         return None
     if "pattern" in setting and not re.fullmatch(setting["pattern"], value, re.ASCII):
         return "has an unsupported format."
@@ -63,11 +63,20 @@ def emit(key, value, source):
     sys.stdout.buffer.write(os.fsencode(f"{key}\0{value}\0{source}\0"))
 
 
+def installable(setting, allowed):
+    """List the values that the workspace lets a session install, such as a shell that the image does not have."""
+    return [value for value, key in setting.get("installs", {}).items() if allowed(key)]
+
+
+def enabled(key):
+    return os.environ.get(key) == "true"
+
+
 def workspace_values(settings):
     """Print the administrator's values. A setting with a default always gets a valid one."""
     for key, setting in settings.items():
         value = os.environ.get(key, "")
-        reason = value and problem(setting, value)
+        reason = value and problem(setting, value, installable(setting, enabled))
         if reason:
             warn(f"{key} {reason}")
             if "default" in setting:
@@ -102,7 +111,8 @@ def form_values(settings, answers, closed):
             # "default" is the first choice of a dropdown.
             if not value or (value == "default" and {"values", "file"} & setting.keys()):
                 continue
-            reason = "is not open to users in this workspace." if key in closed else problem(setting, value)
+            installs = installable(setting, lambda install: enabled(install) or install not in closed)
+            reason = "is not open to users in this workspace." if key in closed else problem(setting, value, installs)
         if reason:
             warn(f"Ignored a launch form answer. {key} {reason}")
         else:

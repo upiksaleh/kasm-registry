@@ -20,7 +20,7 @@ test('Kasm writes the answers where the image reads them', () => {
 })
 
 test('each desktop offers the settings its image supports', () => {
-  const fields = image => addSessionSettings(example(image)).launch_config.launch_form
+  const fields = image => addSessionSettings(example(image, { codeup_settings: { features: [] } })).launch_config.launch_form
   const keys = image => fields(image).map(field => field.key.replace('CODEUP_', ''))
   const shells = image => fields(image).find(field => field.key === 'CODEUP_SHELL').options.map(option => option.value)
   const personal = ['GIT_NAME', 'GIT_EMAIL', 'DOTFILES', 'SUDO']
@@ -52,9 +52,27 @@ test('only the Docker and GNOME entries give their container more permissions', 
   }
 })
 
-test('an entry decides which features users can pick', () => {
-  const settings = features => addSessionSettings(example(omz, { codeup_settings: features ? { features } : true }))
-  const plain = settings()
+test('every entry offers what its image does not have', () => {
+  const tools = ['CLOUDFLARED', 'HELM', 'KUBECTL', 'NETBIRD', 'TAILSCALE', 'TERRAFORM']
+  for (const definition of definitions.filter(entry => entry.codeup_settings)) {
+    const { launch_config: { launch_form }, run_config: { environment } } = addSessionSettings(definition)
+    const image = definition.compatibility[0].image
+    const zsh = image.includes('-zsh') || image.includes('-docker')
+    const framework = image.includes('-omz') || image.includes('-docker')
+    assert.deepEqual(launch_form.map(({ key }) => key).filter(key => key.startsWith('CODEUP_INSTALL_')), tools.map(name => 'CODEUP_INSTALL_' + name))
+    const shell = launch_form.find(({ key }) => key === 'CODEUP_SHELL')
+    assert.deepEqual(shell.options.map(({ value }) => value), ['default', 'zsh', ...framework ? [] : ['oh-my-zsh'], 'bash'], image)
+    assert.equal(environment.CODEUP_FORM_INSTALL_ZSH, zsh ? undefined : 'true')
+    assert.equal(environment.CODEUP_FORM_INSTALL_OH_MY_ZSH, framework ? undefined : 'true')
+    // The theme has no meaning for the other shells.
+    assert.deepEqual(launch_form.find(({ key }) => key === 'CODEUP_OMZ_THEME').display_if,
+      framework ? null : [{ key: 'CODEUP_SHELL', value_regex: '^oh-my-zsh$' }])
+  }
+})
+
+test('an entry can limit which features users can pick', () => {
+  const settings = features => addSessionSettings(example(omz, { codeup_settings: { features } }))
+  const plain = settings([])
   const picked = settings(['terraform', 'kubectl'])
   const added = picked.launch_config.launch_form.slice(plain.launch_config.launch_form.length)
   assert.deepEqual(picked.launch_config.launch_form.slice(0, -2), plain.launch_config.launch_form)
@@ -67,7 +85,7 @@ test('an entry decides which features users can pick', () => {
   // The image already has Zsh, so there is nothing to pick.
   assert.deepEqual(settings(['zsh']), plain)
   assert.throws(() => settings(['kubectl', 'fish']), /cannot install fish/)
-  assert.throws(() => settings([]), /list of features/)
+  assert.throws(() => settings('kubectl'), /list of features/)
   assert.throws(() => addSessionSettings(example(omz, { codeup_settings: { features: ['helm'], sudo: true } })), /list of features/)
 })
 
@@ -100,10 +118,11 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     assert.equal(codeup_settings, undefined)
     assert.equal(workspace.friendly_name, definition.friendly_name)
     // Kasm starts containers as UID 1000 unless the entry asks for root.
-    const { container = {}, features = [] } = definition.codeup_settings
-    const open = ['DOTFILES', ...container.cap_add ? [] : ['SUDO'], ...features.map(name => 'INSTALL_' + name.toUpperCase())]
-    const environment = Object.fromEntries(open.map(name => ['CODEUP_FORM_' + name, 'true']))
-    assert.deepEqual(run_config, { user: 'root', ...container, environment })
+    const { container = {} } = definition.codeup_settings
+    const { environment, ...config } = run_config
+    assert.deepEqual(config, { user: 'root', ...container })
+    assert.ok(Object.entries(environment).every(([key, value]) => key.startsWith('CODEUP_FORM_') && value === 'true'))
+    assert.equal(environment.CODEUP_FORM_SUDO, container.cap_add ? undefined : 'true')
 
     // A blank form must be valid, keep the administrator's defaults, leave sudo off and pick nothing.
     for (const field of launch_config.launch_form) {

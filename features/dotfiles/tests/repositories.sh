@@ -66,7 +66,8 @@ CODEUP_DOTFILES='' /opt/codeup-kasm/session/dotfiles/session.sh
 begin "links without a script"
 publish links .bashrc 'alias hi=hello' .config/tool/settings 'a=1' .config/xfce4/note text .gitignore '*.swp' \
     .github/workflows/ci.yml x README.md text notes text
-mkdir "$HOME/.config/tool"
+# KasmOS has no such folder.
+mkdir -p "$HOME/.config/tool" "$HOME/.config/xfce4"
 echo mine > "$HOME/.config/tool/settings"
 echo other > "$HOME/.config/tool/other"
 setup links

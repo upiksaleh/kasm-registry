@@ -3,6 +3,7 @@
 # Everything else belongs to a feature. See features/README.md.
 set -euo pipefail
 session=/opt/codeup-kasm/session
+features=/var/lib/codeup-features
 
 fail() {
     echo "codeup-init: $1" >&2
@@ -28,15 +29,35 @@ check_available() {
     fi
 }
 
+# The shell can come with a feature that install-features.sh still has to install for this session. Until then
+# /opt/codeup-kasm/shell/<name> takes its place, so terminals can wait for it.
 resolve_shell() {
-    if [[ $CODEUP_SHELL == auto ]]; then
-        # Features list the shells they install. The first one wins.
-        read -r CODEUP_SHELL < "$session/shells.txt" || CODEUP_SHELL=bash
+    local feature shell choice=$CODEUP_SHELL first= missing=" "
+    while read -r feature shell _; do
+        [[ $shell != . ]] || continue
+        pick=${feature^^}
+        pick=CODEUP_INSTALL_${pick//-/_}
+        if [[ $choice == "$feature" ]]; then
+            export "$pick=true" CODEUP_SHELL=$shell
+        fi
+        [[ ${!pick:-} == true ]] || continue
+        first=${first:-$shell}
+        # A restarted container still has what it installed before.
+        [[ -e $features/$feature.done ]] || missing+="$shell "
+    done < "$session/on_demand.txt"
+    if [[ $choice == auto ]]; then
+        # Features list the shells they install. The first one wins, and those in the image come first.
+        read -r CODEUP_SHELL < "$session/shells.txt" || CODEUP_SHELL=${first:-bash}
     fi
     case $CODEUP_SHELL in
         bash) export SHELL=/bin/bash ;;
         *) export SHELL=/usr/bin/$CODEUP_SHELL ;;
     esac
+    waiting=false
+    if [[ $missing == *" $CODEUP_SHELL "* ]]; then
+        waiting=true SHELL=/opt/codeup-kasm/shell/$CODEUP_SHELL
+        return
+    fi
     [[ -x $SHELL ]] && grep -Fxq "$SHELL" /etc/shells || fail "Selected shell is not installed."
 }
 
@@ -90,6 +111,12 @@ unset values key value source
 
 username=$(resolve_username)
 resolve_shell
+rm -f "$features/shell"
+if [[ $waiting == true ]]; then
+    install -d /opt/codeup-kasm/shell "$features"
+    ln -sfn ../bin/waiting-shell.sh "$SHELL"
+    echo "$CODEUP_SHELL" > "$features/shell"
+fi
 check_available "$username"
 if [[ $username != "$current" ]]; then
     usermod -l "$username" "$current"

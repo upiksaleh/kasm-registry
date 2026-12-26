@@ -1,0 +1,6 @@
+{
+  "title": "KasmOS Desktop",
+  "description": "Kasm's full KasmOS desktop with browser, office and chat apps and configurable user settings.",
+  "from": "kasmweb/kasmos-desktop",
+  "update": "kasm"
+}

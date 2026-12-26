@@ -23,7 +23,8 @@ if [[ -e $picks/lock ]] && flock -s -w 330 "$picks/lock" true; then
         cp "$picks/message" /tmp/.codeup-features-shown
         icon=dialog-information
         [[ $(< "$picks/message") != Not* ]] || icon=dialog-error
-        timeout 5 notify-send -i "$icon" "Session tools" "$(< "$picks/message")" 2>/dev/null || true
+        # The options go last, because the notify-send in KasmOS takes everything after -i for the icon.
+        timeout 5 notify-send "Session tools" "$(< "$picks/message")" -i "$icon" 2>/dev/null || true
     fi
 fi 9>&-
 

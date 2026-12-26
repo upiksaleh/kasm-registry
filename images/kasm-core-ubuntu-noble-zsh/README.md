@@ -33,5 +33,7 @@ On the first interactive launch, the session user gets a writable copy of `/opt/
 `~/.zshrc` is missing. Existing files and symlinks are preserved. It holds Ubuntu's
 `/etc/zsh/newuser.zshrc.recommended` (wizard option 2).
 
+In a session where the user picks Oh My Zsh, an unchanged copy is replaced by the one of Oh My Zsh.
+
 A profile from the [Oh My Zsh image](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble-zsh-omz) also opens here. It falls back to these defaults
 and keeps running your own settings below the framework's block.
