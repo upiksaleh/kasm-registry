@@ -18,6 +18,8 @@ component=/component/io_elementary_terminal_desktop
 until qdbus org.kde.kglobalaccel "$component" org.kde.kglobalaccel.Component.shortcutNames 2>/dev/null | grep -Fxq _launch; do sleep 0.5; done
 grep -Fxq '_launch=Ctrl+Alt+T,none,Terminal' ~/.config/kglobalshortcutsrc
 qdbus org.kde.kglobalaccel "$component" org.kde.kglobalaccel.Component.invokeShortcut _launch
-until shell=$(pgrep -P "$(pgrep -fx '(/usr/bin/)?io.elementary.terminal' | head -n 1)" -x bash 2>/dev/null); do sleep 0.5; done
-[[ $(readlink "/proc/${shell##*$'\n'}/cwd") == "$HOME" ]]
+# Kasm's profile also opens a tab in another folder.
+until for shell in $(pgrep -P "$(pgrep -fx '(/usr/bin/)?io.elementary.terminal' | head -n 1)" -x bash 2>/dev/null); do
+    readlink "/proc/$shell/cwd"
+done | grep -Fxq "$HOME"; do sleep 0.5; done
 CHECK
