@@ -16,10 +16,11 @@ export default function Header({ searchText, changeSearch }) {
   }
   const listUrl = process.env.listUrl;
   const router = useRouter();
+  const searchLabel = router.pathname.startsWith('/features') ? 'Search for feature' : 'Search for workspace';
   const getLink = (path) => `${router.basePath}${path}`;
 
   return (
-    <header className="relative font-light overflow-hidden bg-gradient-to-tr from-charcoal to-brand p-8 xl:px-32 text-white gap-5 md:gap-0 flex flex-wrap justify-center items-center">
+    <header className="relative shrink-0 font-light overflow-hidden bg-gradient-to-tr from-charcoal to-brand p-8 xl:px-32 text-white gap-5 md:gap-0 flex flex-wrap justify-center items-center">
       <Bubbles />
       <div className='relative z-10'>
         <div className="flex items-center gap-2 text-3xl">
@@ -47,17 +48,18 @@ export default function Header({ searchText, changeSearch }) {
           <span className='opacity-40'>y</span>
         </div>
       </div>
-      <nav className='relative z-10 mx-12'>
+      <nav className='relative z-10 sm:mx-6 2xl:mx-12'>
         <a href={getLink("/")} className={'p-4 inline-block rounded-full border border-solid' + (router.pathname == "/" ? ' border-white/30' : ' border-transparent')}>Library</a>
+        <Link href="/features/" className={'p-4 inline-block rounded-full border border-solid' + (router.pathname.startsWith("/features") ? ' bg-black/10 border-white/30' : ' border-transparent')}>Features</Link>
         <Link href="/new/" className={'p-4 inline-block rounded-full border border-solid' + (router.pathname.startsWith("/new") ? ' bg-black/10 border-white/30' : ' border-transparent')}>New</Link>
       </nav>
-      <div className="grow flex justify-center relative z-10">
+      <div className="grow xl:basis-52 flex justify-center relative z-10">
         <div className='bg-black/10 shadow border border-1 border-white/30 rounded flex w-full max-w-md'>
           <input
             name="search"
-            aria-label="Search for workspace"
+            aria-label={searchLabel}
             className='bg-transparent shadow-inner text-lg font-light w-full p-4 placeholder:text-white/80'
-            placeholder='Search for workspace'
+            placeholder={searchLabel}
             type="text"
             value={searchText}
             onChange={changeSearch}

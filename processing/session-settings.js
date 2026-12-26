@@ -67,8 +67,4 @@ function addSessionSettings({ codeup_settings: shared = false, ...workspace }) {
   return { ...workspace, ...configs[0] }
 }
 
-// The New page needs the administrator's fields, and the form to change what it offers.
-const pageSettings = Object.fromEntries(Object.entries(images).map(([name, { form, page, switches, picks }]) =>
-  [name, { form, page, switches, picks }]))
-
-module.exports = { addSessionSettings, pageSettings }
+module.exports = { addSessionSettings, pageSettings: images }

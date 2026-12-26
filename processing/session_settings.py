@@ -76,6 +76,7 @@ def image_settings(root, features):
     The form has the fields of all these features. site/lib/codeup-settings.js leaves out those that a workspace does not offer.
     """
     settings = merge_settings(root, features)
+    owners = {}
     base = root / BASE
     entries = list(load_form(base, check_settings(read_json(base / "settings.json"), base / "settings.json")).items())
 
@@ -88,6 +89,7 @@ def image_settings(root, features):
                 raise ValueError(f"{key} of {name} follows {entry['after']}, which this image does not have")
             entries.insert(order.index(entry["after"]) + 1 if "after" in entry else len(entries), (key, entry))
             keys.append(key)
+            owners[key] = name
         return keys
 
     shells, picks, installs = [], {}, []
@@ -100,6 +102,7 @@ def image_settings(root, features):
         key, _ = on_demand_setting(name)
         feature = load_feature(root, name)
         entry = key, pick_form({**feature, "shell": shell})
+        owners[key] = name
         picks[name] = {"key": key, "fields": add(name, feature)}
         if shell:
             picks[name]["shell"] = name
@@ -110,6 +113,11 @@ def image_settings(root, features):
     # The page asks for these next to the shell.
     place = [key for key, _ in entries].index("CODEUP_SHELL") + 1
     entries[place:place] = installs
+
+    # The page shows what the image does when the workspace sets nothing. "auto" picks the first shell of the image.
+    defaults_of = {key: setting.get("default") for key, setting in settings.items()}
+    if defaults_of["CODEUP_SHELL"] == "auto":
+        defaults_of["CODEUP_SHELL"] = next((item["value"] for item in shells if item["value"] not in picks), "bash")
 
     form, page, switches = [], [], {}
     for key, entry in entries:
@@ -128,13 +136,15 @@ def image_settings(root, features):
         if (key, entry) not in installs:
             form.append(field)
         switch = defaults.pop("switch", None)
-        page.append({name: defaults[name] for name in (
-            "key", "label", "help", "input_type", "options", "validator_regex", "validator_regex_description")})
+        about = {"default": defaults_of[key], "feature": owners.get(key)}
+        page.append({**{name: defaults[name] for name in (
+            "key", "label", "help", "input_type", "options", "validator_regex", "validator_regex_description")}, **about})
         if "switch" in setting:
             switches[key] = setting["switch"]
         if switch:
             page.append({"key": setting["switch"], "asks": key, "input_type": "select", **switch, "options": [
-                {"value": "true", "label": "Let users choose"}, {"value": "false", "label": "Disabled"}]})
+                {"value": "true", "label": "Let users choose"}, {"value": "false", "label": "Disabled"}],
+                **about, "default": "false"})
     return {"form": form, "page": page, "switches": switches, "picks": picks, "installed": features}
 
 

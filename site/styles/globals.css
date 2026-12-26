@@ -14,6 +14,29 @@ body {
     font-weight: 400;
 }
 
+/* The guide of a feature, which comes from its README. */
+@layer components {
+  .guide { @apply leading-relaxed text-slate-300; }
+  .guide > * + * { @apply mt-4; }
+  .guide h2 { @apply mt-8 scroll-mt-6 text-xl font-semibold text-slate-100; }
+  .guide > h2:first-child { @apply mt-0; }
+  .guide h3 { @apply mt-6 scroll-mt-6 text-base font-semibold text-slate-100; }
+  .guide h2 + *, .guide h3 + * { @apply mt-2; }
+  .guide a { @apply text-teal-300 underline underline-offset-2; }
+  .guide strong { @apply font-semibold text-slate-100; }
+  .guide ul { @apply list-disc pl-5; }
+  .guide ol { @apply list-decimal pl-5; }
+  .guide li + li { @apply mt-1.5; }
+  .guide li > pre, .guide li > p + p { @apply mt-2; }
+  .guide code { @apply rounded bg-white/10 px-1 py-0.5 text-[0.88em] text-slate-100; overflow-wrap: anywhere; }
+  .guide pre { @apply overflow-x-auto rounded-lg border border-line bg-page p-3; }
+  .guide pre code { @apply bg-transparent p-0 text-[13px]; overflow-wrap: normal; }
+  .guide .scroll { @apply overflow-x-auto; }
+  .guide table { @apply w-full border-collapse text-left; }
+  .guide th, .guide td { @apply border-b border-line py-2 pr-4 align-top; }
+  .guide th { @apply font-semibold text-slate-100; }
+}
+
 .notification {
   box-shadow: none!important;
 }

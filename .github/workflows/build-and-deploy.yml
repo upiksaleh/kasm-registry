@@ -20,6 +20,8 @@ on:
       - 'common/resolve_features.py'
       - 'features/*/feature.json'
       - 'features/*/form.json'
+      # The Features pages show these.
+      - 'features/*/README.md'
   workflow_dispatch:
   workflow_call:
 

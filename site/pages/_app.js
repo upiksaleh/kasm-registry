@@ -11,7 +11,7 @@ function MyApp({ Component, pageProps }) {
   }
 
   return (
-    <Layout searchText={searchText} changeSearch={changeSearch}>
+    <Layout searchText={searchText} changeSearch={changeSearch} fitsWindow={Component.fitsWindow}>
       <Component searchText={searchText} {...pageProps} />
     </Layout>
   )

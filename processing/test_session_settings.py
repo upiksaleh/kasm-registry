@@ -65,6 +65,13 @@ with TemporaryDirectory() as tmp:
     assert desktop["switches"] == {"CODEUP_COLOR": "CODEUP_FORM_COLOR", "CODEUP_ACCESS": "CODEUP_FORM_ACCESS"}
     assert [field["key"] for field in desktop["page"]][2:] == ["CODEUP_COLOR", "CODEUP_FORM_COLOR", "CODEUP_ACCESS"]
 
+    # The page tells what the image does on its own and which feature a setting belongs to.
+    about = {field["key"]: (field["default"], field["feature"]) for field in desktop["page"]}
+    assert about["CODEUP_USERNAME"] == ("kasm-user", None) and about["CODEUP_SHELL"] == ("zsh", None)
+    assert about["CODEUP_COLOR"] == (None, "prompt") and about["CODEUP_FORM_COLOR"] == ("false", "prompt")
+    assert about["CODEUP_ACCESS"] == ("off", "access")
+    assert {field["key"]: field["default"] for field in core["page"]}["CODEUP_SHELL"] == "bash"
+
     # A feature can turn another one off. Its settings and scripts are gone, also when the parent has them.
     write("features/access/start.sh", "")
     feature("fish", shell="fish", without=["access"])

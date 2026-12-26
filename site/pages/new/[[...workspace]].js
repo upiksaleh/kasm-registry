@@ -1,17 +1,21 @@
 import Head from 'next/head'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { saveAs } from 'file-saver';
 import CreatableSelect from 'react-select/creatable';
-import Select from 'react-select';
+import { NotificationManager } from 'react-notifications'
 import { useRouter } from 'next/router'
 import allworkspaces from '../../../public/list.json'
-import SessionSettings from '../../components/SessionSettings'
+import FeatureTable, { isFeature } from '../../components/FeatureTable'
+import JsonView from '../../components/JsonView'
+import SettingFields, { Field, inputStyle } from '../../components/SettingFields'
+import Tabs, { focusRing } from '../../components/Tabs'
+import features from '../../features.json'
 import images from '../../session-settings.json'
 import codeupSettings from '../../lib/codeup-settings'
+import copyText from '../../lib/copy'
 import { majorMinor } from '../../lib/versions'
 
-const { applySettings, canAsk, pageFields, readSettings, settingErrors } = codeupSettings(images)
-
+const { applySettings, canAsk, installed, pageFields, readSettings, settingErrors, shellForAll } = codeupSettings(images)
 
 export async function getStaticPaths() {
   let paths = allworkspaces.workspaces.map(workspace => ({
@@ -37,107 +41,81 @@ export async function getStaticProps({ params }) {
   }
 }
 
-export default function New({ workspace }) {
+const defaultEntry = {
+  friendly_name: null,
+  image_src: null,
+  description: null,
+  cores: 2,
+  memory: 2768,
+  gpu_count: 0,
+  cpu_allocation_method: "Inherit",
+  docker_registry: "https://index.docker.io/v1/",
+  categories: [],
+  require_gpu: false,
+  enabled: true,
+  image_type: 'Container',
+}
 
-  const name = useRef(null);
-  const friendly_name = useRef(null);
-  const description = useRef(null);
+const categories = ['Browser', 'Communication', 'Desktop', 'Development', 'Games', 'Multimedia', 'Office', 'Privacy', 'Productivity', 'Remote Access']
+const asOption = value => ({ value, label: value })
 
-  const [categories, setCategories] = useState(null)
-  const [architecture, setArchitecture] = useState(null)
-  const [icon, setIcon] = useState(null)
-  const [ext, setExt] = useState('png')
-  const [inlineImage, setInlineImage] = useState(null)
-  const selectedVersion = useRef(-1)
+// The parts of the entry that Kasm has a field for, and the entry itself.
+const parts = [
+  { id: 'run', label: 'Run Config', place: 'Docker Run Config Override', pick: entry => entry.run_config },
+  { id: 'launch', label: 'Launch Config', place: 'Launch Config', pick: entry => entry.launch_config },
+  { id: 'all', label: 'workspace.json', pick: entry => entry }
+]
 
-  const defaultState = {
-    friendly_name: null,
-    image_src: null,
-    description: null,
-    cores: 2,
-    memory: 2768,
-    gpu_count: 0,
-    cpu_allocation_method: "Inherit",
-    docker_registry: "https://index.docker.io/v1/",
-    categories: [],
-    require_gpu: false,
-    enabled: true,
-    image_type: 'Container',
+const imageOf = (entry, selected) => entry.compatibility?.[selected]?.image ?? entry.name
+
+function friendlyUrl(url) {
+  // make the url lowercase
+  var encodedUrl = url.toString().toLowerCase();
+  // replace & with and
+  encodedUrl = encodedUrl.split(/\&+/).join("-and-")
+  // remove invalid characters
+  encodedUrl = encodedUrl.split(/[^a-z0-9]/).join("-");
+  // remove duplicates
+  encodedUrl = encodedUrl.split(/-+/).join("-");
+  // trim leading & trailing characters
+  encodedUrl = encodedUrl.replace(/^-|-$/g, '');
+  return encodedUrl;
+}
+
+// What the page shows for a catalog entry, before any change. It depends on what the visitor chose in the catalog.
+function openEntry(workspace) {
+  if (!workspace) return { entry: defaultEntry, selected: -1, settings: {}, tab: 'entry', part: 'all' }
+  const { sha, ...details } = allworkspaces.workspaces.find(el => el.friendly_name === atob(workspace[0]))
+  const entries = details.compatibility || []
+  const version = localStorage.getItem("version")
+  const index = entries.findIndex(item => majorMinor(item.version) === version)
+  const selected = index < 0 ? entries.length - 1 : index
+  // A catalog card adds the channel that was chosen on it.
+  const channel = new URLSearchParams(window.location.search).get('channel')
+  if (entries[selected]?.available_tags?.includes(channel)) {
+    details.compatibility = entries.map((item, index) => index === selected
+      ? { ...item, image: item.image.replace(/:[^:/]*$/, ':' + channel) } : item)
   }
+  const entry = { ...defaultEntry, ...details }
+  const image = imageOf(entry, selected)
+  return {
+    entry, selected, settings: readSettings(entry, image),
+    ...(pageFields(image) ? { tab: 'features', part: 'run' } : { tab: 'entry', part: 'all' })
+  }
+}
 
-  const [combined, setCombined] = useState(defaultState)
-  const [settings, setSettings] = useState({})
-  const image = combined.compatibility?.[selectedVersion.current]?.image ?? combined.name
-  const fields = pageFields(image)
-  const errors = settingErrors(settings, image)
-  const output = applySettings(combined, settings, image)
-
-  const router = useRouter()
-  // const { workspace } = router.query
-
-  useEffect(() => {
-    if(workspace === null) {
-      description.current.value = ''
-      name.current.value = ''
-      friendly_name.current.value = ''
-      setCategories(null)
-      setArchitecture(null)
-      setIcon(null)
-      setInlineImage(null)
-      setCombined(defaultState)
-      setSettings({})
-    }
-    else if (workspace && workspace[0]) {
-      const { sha, ...workspaceDetails } = allworkspaces.workspaces.find(el => el.friendly_name === atob(workspace[0]))
-      description.current.value = workspaceDetails.description
-      let entries = workspaceDetails.compatibility || []
-      const version = localStorage.getItem("version")
-      const index = entries.findIndex(item => majorMinor(item.version) === version)
-      selectedVersion.current = index < 0 ? entries.length - 1 : index
-      // A catalog card adds the channel that was chosen on it.
-      const channel = new URLSearchParams(window.location.search).get('channel')
-      if (entries[selectedVersion.current]?.available_tags?.includes(channel)) {
-        entries = workspaceDetails.compatibility = entries.map((item, index) => index === selectedVersion.current
-          ? { ...item, image: item.image.replace(/:[^:/]*$/, ':' + channel) } : item)
-      }
-      name.current.value = entries[selectedVersion.current]?.image ?? workspaceDetails.name ?? ''
-      friendly_name.current.value = workspaceDetails.friendly_name
-      if (workspaceDetails.categories) {
-        let catMap = []
-        workspaceDetails.categories.map((e) => catMap.push({
-          label: e,
-          value: e,
-        }))
-        setCategories(catMap)
-      }
-      if (workspaceDetails.architecture) {
-        let archMap = []
-        workspaceDetails.architecture.map((e) => archMap.push({
-          label: e,
-          value: e,
-        }))
-        setArchitecture(archMap)
-      }
-
-      setInlineImage(`${router.basePath}/icons/${workspaceDetails.image_src}`)
-
-      setCombined({
-        ...defaultState,
-        ...workspaceDetails
-      })
-      setSettings(readSettings(workspaceDetails, name.current.value))
-    }
-  }, [workspace])
-
-  const indicator = (base) => ({ ...base, color: '#a3b3b8', ':hover': { color: '#e2e8f0' } })
-  const customStyles = {
-    control: (base, state) => ({
+const selectStyles = (() => {
+  const indicator = (base) => ({ ...base, color: '#a3b3b8', padding: 6, ':hover': { color: '#e2e8f0' } })
+  return {
+    control: (base, { isFocused }) => ({
       ...base,
       background: "#13191b",
       borderRadius: '0.5rem',
-      borderColor: "#3f4d52"
+      borderColor: isFocused ? '#5eead4' : "#7b8f96",
+      boxShadow: isFocused ? '0 0 0 1px #5eead4' : 'none',
+      ':hover': {}
     }),
-    menu: (base) => ({ ...base, backgroundColor: '#13191b', border: '1px solid #3f4d52' }),
+    menu: (base) => ({ ...base, backgroundColor: '#13191b', border: '1px solid #3f4d52', zIndex: 2 }),
     option: (base, { isFocused, isSelected }) => ({
       ...base,
       color: '#e2e8f0',
@@ -145,7 +123,6 @@ export default function New({ workspace }) {
       ':active': { backgroundColor: '#087c73' }
     }),
     input: (base) => ({ ...base, color: '#e2e8f0' }),
-    singleValue: (base) => ({ ...base, color: '#e2e8f0' }),
     placeholder: (base) => ({ ...base, color: '#a3b3b8' }),
     dropdownIndicator: indicator,
     clearIndicator: indicator,
@@ -153,195 +130,209 @@ export default function New({ workspace }) {
     multiValue: (base) => ({ ...base, backgroundColor: '#2b363a' }),
     multiValueLabel: (base) => ({ ...base, color: '#e2e8f0' })
   }
+})()
+
+const buttonStyle = focusRing + 'flex min-h-[44px] grow items-center justify-center whitespace-nowrap rounded-lg border px-3.5 font-medium outline-offset-2 disabled:pointer-events-none disabled:opacity-50 lg:min-h-[36px] lg:grow-0 '
+
+export default function New({ workspace }) {
+  const router = useRouter()
+  const [opened, setOpened] = useState(null)
+  const [entry, setEntry] = useState(defaultEntry)
+  const [settings, setSettings] = useState({})
+  const [icon, setIcon] = useState(null)
+  const [resets, setResets] = useState(0)
+  const [tab, setTab] = useState('entry')
+  const [part, setPart] = useState('all')
+  // On a phone, the JSON is one more tab next to those of the form.
+  const [showJson, setShowJson] = useState(false)
+
+  const show = (next) => {
+    setOpened(next)
+    setEntry(next.entry)
+    setSettings(next.settings)
+    setIcon(null)
+    setResets(count => count + 1)
+  }
 
   useEffect(() => {
-    if (combined && combined.friendly_name) {
-      const updateWorkspace = {
-        ...combined
-      }
-      updateWorkspace.image_src = friendlyUrl(updateWorkspace.friendly_name) + '.' + ext
-      setCombined(updateWorkspace)
-    }
-  }, [ext])
+    const next = openEntry(workspace)
+    show(next)
+    setTab(next.tab)
+    setPart(next.part)
+    setShowJson(false)
+  }, [workspace])
 
-  const updateCategories = (items) => {
-    const updateWorkspace = {
-      ...combined
-    }
-    updateWorkspace.categories = items.map(cat => cat.value)
-    setCombined(updateWorkspace)
-    let catMap = []
-    updateWorkspace.categories.map((e) => catMap.push({
-      label: e,
-      value: e,
-    }))
-    setCategories(catMap)
+  useEffect(() => () => { if (icon) URL.revokeObjectURL(icon.url) }, [icon])
+
+  const selected = opened?.selected ?? -1
+  const image = imageOf(entry, selected)
+  const fields = pageFields(image)?.filter(({ asks }) => !asks || canAsk(entry, asks, image))
+  const errors = settingErrors(settings, image)
+  const hasErrors = Object.keys(errors).length > 0
+  const output = applySettings(entry, settings, image)
+  const before = opened ? applySettings(opened.entry, opened.settings, imageOf(opened.entry, selected)) : output
+
+  const tabs = [...(fields ? [{ id: 'features', label: 'Features' }, { id: 'defaults', label: 'Defaults', bad: hasErrors }] : []), { id: 'entry', label: 'Catalog entry' }]
+  // Another image can take tabs away.
+  const openTab = tabs.some(({ id }) => id === tab) ? tab : 'entry'
+  const shownParts = parts.filter(({ pick }) => pick(output))
+  const openPart = shownParts.find(({ id }) => id === part) || parts.at(-1)
+
+  const changeTab = (id) => {
+    setShowJson(id === 'json')
+    if (id === 'json') return
+    setTab(id)
+    if (id === 'entry') setPart('all')
+    else if (part === 'all') setPart('run')
   }
 
-  const updateArchitecture = (items) => {
-    const updateWorkspace = {
-      ...combined
-    }
-    updateWorkspace.architecture = items.map(arch => arch.value)
-    setCombined(updateWorkspace)
-    let archMap = []
-    updateWorkspace.architecture.map((e) => archMap.push({
-      label: e,
-      value: e,
-    }))
-    setArchitecture(archMap)
+  // The catalog names an icon after its folder, so it keeps that name unless there is a new picture.
+  const withIcon = (next, file) => next.friendly_name && (file || !workspace)
+    ? { ...next, image_src: friendlyUrl(next.friendly_name) + '.' + (file ? file.name.split('.').pop() : 'png') } : next
+  const updateEntry = (change) => setEntry(withIcon({ ...entry, ...change }, icon?.file))
+  const updateImage = (value) => updateEntry(entry.compatibility?.[selected]
+    ? { compatibility: entry.compatibility.map((item, index) => index === selected ? { ...item, image: value } : item) } : { name: value })
+  const updateSetting = (key, value) => setSettings({ ...settings, [key]: value })
+  const updateIcon = (file) => {
+    if (!file) return
+    setIcon({ file, url: URL.createObjectURL(file) })
+    setEntry(withIcon(entry, file))
   }
 
-  function friendlyUrl(url) {
-    // make the url lowercase
-    var encodedUrl = url.toString().toLowerCase();
-    // replace & with and
-    encodedUrl = encodedUrl.split(/\&+/).join("-and-")
-    // remove invalid characters
-    encodedUrl = encodedUrl.split(/[^a-z0-9]/).join("-");
-    // remove duplicates
-    encodedUrl = encodedUrl.split(/-+/).join("-");
-    // trim leading & trailing characters
-    encodedUrl = encodedUrl.replace(/^-|-$/g, '');
-    return encodedUrl;
+  const picture = icon?.url || (workspace && opened && `${router.basePath}/icons/${opened.entry.image_src}`)
+
+  const copy = ({ label, place, pick }) => {
+    if (copyText(JSON.stringify(pick(output), null, 2))) NotificationManager.info(`Paste it into ${place} in Kasm.`, `${label} copied`, 4000)
+    else NotificationManager.error('Select the text and copy it yourself.', `${label} not copied`, 4000)
   }
 
   const downloadZip = () => {
     var JSZip = require("jszip");
     const zip = new JSZip()
-    const folder = zip.folder(combined.friendly_name)
+    const folder = zip.folder(entry.friendly_name)
     folder.file('workspace.json', JSON.stringify(output, null, 2))
     if (icon) {
-      folder.file(combined.image_src, icon.file)
+      folder.file(entry.image_src, icon.file)
     }
-    else if (inlineImage) {
-      const promise = fetch(inlineImage).then(response => response.blob())
-      folder.file(combined.image_src, promise)
+    else if (picture) {
+      const promise = fetch(picture).then(response => response.blob())
+      folder.file(entry.image_src, promise)
     }
     zip.generateAsync({ type: "blob" })
       .then(function (content) {
         // Force down of the Zip file
-        saveAs(content, friendlyUrl(combined.friendly_name) + '.zip');
+        saveAs(content, friendlyUrl(entry.friendly_name) + '.zip');
       });
   }
 
-  const handleChange = (event) => {
-    const updateWorkspace = {
-      ...combined
-    }
-    if (event.target.name === 'name' && combined.compatibility?.[selectedVersion.current]) {
-      updateWorkspace.compatibility = combined.compatibility.map((item, index) =>
-        index === selectedVersion.current ? { ...item, image: event.target.value } : item)
-    } else {
-      updateWorkspace[event.target.name] = event.target.value
-    }
-    if (event.target.name === 'icon') {
-      delete updateWorkspace.icon
-      setIcon({
-        value: event.target.value,
-        file: event.target.files[0]
-      })
-      setExt(event.target.value.substr(event.target.value.lastIndexOf('.') + 1))
-      setInlineImage(null)
-      // return
-    }
-
-    if (updateWorkspace.friendly_name && !inlineImage) {
-      updateWorkspace.image_src = friendlyUrl(updateWorkspace.friendly_name) + '.' + ext
-    }
-
-    setCombined(updateWorkspace)
-  }
-
-  const updateSetting = (key, value) => setSettings({ ...settings, [key]: value })
-
-  const options = [
-    { value: 'Browser', label: 'Browser' },
-    { value: 'Communication', label: 'Communication' },
-    { value: 'Desktop', label: 'Desktop' },
-    { value: 'Development', label: 'Development' },
-    { value: 'Games', label: 'Games' },
-    { value: 'Multimedia', label: 'Multimedia' },
-    { value: 'Office', label: 'Office' },
-    { value: 'Privacy', label: 'Privacy' },
-    { value: 'Productivity', label: 'Productivity' },
-    { value: 'Remote Access', label: 'Remote Access' }
-  ]
-
   return (
-    <div className="">
+    <div className="p-3 text-sm sm:p-5 lg:h-full">
       <Head>
         <title>{process.env.name} Workspace Registry</title>
         <meta name="description" content={process.env.description} />
         <link rel="icon" href={process.env.icon} />
       </Head>
-      <div className='flex flex-col lg:flex-row w-full my-20 max-w-6xl text-sm rounded-xl overflow-hidden mx-auto'>
-        <div className='w-full lg:w-1/2 p-16 bg-charcoal'>
-          <h1 className='text-2xl font-medium mb-2'>Add Workspace</h1>
-          <div className='flex flex-col'>
-            <p className='mb-8 opacity-70'>Review the workspace settings or download the JSON file and icon for the <code>workspaces/</code> directory.</p>
+      <div className="mx-auto flex max-w-3xl flex-col rounded-xl border border-line bg-charcoal lg:h-full lg:max-w-7xl lg:overflow-hidden">
+        <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-2.5">
+          {picture ? <img src={picture} alt="" className="h-10 w-10 shrink-0 object-contain" />
+            : <span className="h-10 w-10 shrink-0 rounded-lg border border-dashed border-[#7b8f96]" />}
+          <div className="min-w-0 grow">
+            <h1 className="break-words text-lg font-semibold leading-6">{opened ? entry.friendly_name || 'New workspace' : '\u00a0'}</h1>
+            <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{opened ? image || 'Enter a name and a Docker image to start.' : '\u00a0'}</p>
+          </div>
+          <button type="button" disabled={!icon && JSON.stringify(output) === JSON.stringify(before)} onClick={() => show(opened)}
+            className={buttonStyle + 'shrink-0 !grow-0 border-[#7b8f96] hover:bg-raised'}>Reset</button>
+        </div>
 
-            <label className='mb-2 font-medium'>Icon</label>
-            <input type="file" name="icon" onChange={handleChange} className='mb-2 p-2 rounded-lg bg-page border border-solid border-line' />
-            <p className='mb-6 opacity-70'>Choose an icon. The download will include the renamed image.</p>
+        <div className="lg:grid lg:min-h-0 lg:grow lg:grid-cols-2">
+          <section aria-label="Settings" className="flex min-h-0 min-w-0 flex-col border-line lg:border-r">
+            <Tabs label="Settings" name="settings" tabs={[...tabs, { id: 'json', label: 'JSON', className: 'lg:hidden' }]}
+              selected={showJson ? 'json' : openTab} onSelect={changeTab} />
+            <div role="tabpanel" aria-labelledby={`settings-${openTab}`} className={'min-h-0 overflow-y-auto px-4 pb-4 pt-3 ' + (showJson ? 'hidden lg:block' : '')}>
+              {openTab === 'features' && (
+                <FeatureTable
+                  key={image}
+                  fields={fields.filter(isFeature)}
+                  builtIn={features.filter(({ id, category }) => installed(image).includes(id) && category !== 'personal' &&
+                    !fields.some(field => field.feature === id && isFeature(field)))}
+                  settings={settings}
+                  canAsk={key => canAsk(entry, key, image)}
+                  onChange={updateSetting}
+                />
+              )}
+              {openTab === 'defaults' && (
+                <>
+                  <SettingFields fields={fields.filter(field => !isFeature(field))} settings={settings} errors={errors}
+                    shell={features.find(({ id }) => id === shellForAll(settings, image))?.name} onChange={updateSetting} />
+                  <p className="mt-3 text-[13px] text-muted">
+                    These values are saved under <code>run_config</code> and apply to every user.
+                    {entry.launch_config && ' Users can change them in the launch form when they start a session.'}
+                  </p>
+                </>
+              )}
+              {openTab === 'entry' && (
+                <div className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
+                  <Field id="friendly_name" label="Friendly Name" help="The name users see in the catalog.">
+                    <input id="friendly_name" value={entry.friendly_name || ''} onChange={event => updateEntry({ friendly_name: event.target.value })} className={inputStyle + 'border-[#7b8f96]'} />
+                  </Field>
+                  <Field id="categories" label="Categories" help="Choose existing categories or add your own.">
+                    <CreatableSelect
+                      instanceId="categories"
+                      inputId="categories"
+                      isMulti
+                      options={categories.map(asOption)}
+                      onChange={items => updateEntry({ categories: items.map(({ value }) => value) })}
+                      styles={selectStyles}
+                      value={entry.categories.map(asOption)}
+                    />
+                  </Field>
+                  <Field id="description" label="Description" wide>
+                    <textarea id="description" rows={2} value={entry.description || ''} onChange={event => updateEntry({ description: event.target.value.replace(/\n/g, ' ') })} className={inputStyle + 'border-[#7b8f96]'} />
+                  </Field>
+                  <Field id="name" label={entry.compatibility ? `Docker Image for Kasm ${entry.compatibility[selected]?.version}` : 'Docker Image'} wide
+                    help={<>Images under <code>codeupid/</code> that this registry builds add the Features and Defaults tabs.</>}>
+                    <input id="name" value={image || ''} placeholder="kasmweb/filezilla:develop" spellCheck={false} onChange={event => updateImage(event.target.value)} className={inputStyle + 'border-[#7b8f96] placeholder:text-muted'} />
+                  </Field>
+                  <fieldset>
+                    <legend className="mb-1.5 font-medium">Architecture</legend>
+                    <div className="flex gap-5">
+                      {['amd64', 'arm64'].map(name => (
+                        <label key={name} className="flex h-[38px] cursor-pointer items-center gap-2">
+                          <input type="checkbox" checked={Boolean(entry.architecture?.includes(name))} className={focusRing + 'h-[18px] w-[18px] accent-teal-300 outline-offset-2'}
+                            onChange={event => updateEntry({ architecture: ['amd64', 'arm64'].filter(item => item === name ? event.target.checked : entry.architecture?.includes(item)) })} />
+                          {name}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <Field id="icon" label="Icon" help="The download includes it under the right name.">
+                    <input key={resets} id="icon" type="file" accept="image/*" onChange={event => updateIcon(event.target.files[0])}
+                      className={inputStyle + '!p-1 border-[#7b8f96] file:mr-2.5 file:h-7 file:rounded file:border-0 file:bg-raised file:px-2.5 file:text-slate-200'} />
+                  </Field>
+                </div>
+              )}
+            </div>
+          </section>
 
-            <label className='mb-2 font-medium'>Friendly Name</label>
-            <input ref={friendly_name} name="friendly_name" onChange={handleChange} className='mb-2 p-2 rounded-lg bg-page border border-solid border-line' />
-            <p className='mb-6 opacity-70'>Enter the name users will see in the catalog.</p>
-
-            <label className='mb-2 font-medium'>Categories</label>
-            <CreatableSelect
-              instanceId="1"
-              name="categories"
-              isMulti
-              options={options}
-              onChange={updateCategories}
-              styles={customStyles}
-              value={categories}
-            />
-            <p className='mb-6 mt-2 opacity-70'>Choose existing categories or add your own.</p>
-
-            <label className='mb-2 font-medium'>Description</label>
-            <input ref={description} name="description" onChange={handleChange} className='mb-2 p-2 rounded-lg bg-page border border-solid border-line' />
-            <p className='mb-6 opacity-70'>Briefly describe the workspace.</p>
-
-            <label className='mb-2 font-medium'>Docker Image</label>
-            <input ref={name} name="name" onChange={handleChange} className='mb-2 p-2 rounded-lg bg-page border border-solid border-line' />
-            <p className='mb-6 opacity-70'>Enter the Docker image and tag, such as <code className='text-xs p-1 px-2 rounded bg-white/10'>kasmweb/filezilla:develop</code>. Images under <code>codeupid/</code> that this registry builds show more settings below.</p>
-
-            <label className='mb-2 font-medium'>Architecture</label>
-            <Select
-              instanceId="2"
-              name="architecture"
-              isMulti
-              options={[
-                { value: 'amd64', label: 'amd64' },
-                { value: 'arm64', label: 'arm64' },
-              ]}
-              onChange={updateArchitecture}
-              styles={customStyles}
-              value={architecture}
-            />
-            <p className='mb-6 mt-2 opacity-70'>Select the architectures supported by the image.</p>
-
-            {fields && (
-              <SessionSettings
-                fields={fields}
-                settings={settings}
-                errors={errors}
-                onChange={updateSetting}
-                selectStyles={customStyles}
-                hasLaunchForm={Boolean(combined.launch_config)}
-                canAsk={key => canAsk(combined, key, image)}
+          <section aria-label="JSON" className="flex min-h-0 min-w-0 flex-col">
+            <div className={(showJson ? 'flex' : 'hidden lg:flex') + ' min-h-0 grow flex-col'}>
+              <Tabs label="JSON" name="json" tabs={shownParts} selected={openPart.id} onSelect={setPart} />
+              <JsonView
+                key={(workspace?.[0] || '') + openPart.id}
+                value={openPart.pick(output)}
+                before={openPart.pick(before)}
+                note={openPart.place ? <>In Kasm, paste it into <strong>{openPart.place}</strong>.</> : 'The whole catalog entry.'}
+                labelledBy={`json-${openPart.id}`}
               />
-            )}
-
-          </div>
-        </div>
-        <div className='w-full lg:w-1/2 p-16 bg-raised'>
-          <Workspace workspace={combined} icon={icon} inlineImage={inlineImage} />
-          <pre className='my-8 overflow-y-auto text-xs'>{JSON.stringify(output, null, 2)}</pre>
-          <button onClick={downloadZip} disabled={Object.keys(errors).length > 0} className='p-4 relative z-10 px-5 bg-brand border-t border-white/20 border-solid hover:bg-charcoal transition m-2 rounded items-center text-white/70 flex cursor-pointer disabled:opacity-50 disabled:pointer-events-none'>Download</button>
+            </div>
+            <div className="sticky bottom-0 z-[1] flex shrink-0 flex-wrap items-center gap-2 rounded-b-xl border-t border-line bg-charcoal px-3.5 py-2.5">
+              {shownParts.filter(({ place }) => place).map(item => (
+                <button key={item.id} type="button" disabled={hasErrors} onClick={() => copy(item)} className={buttonStyle + 'border-[#7b8f96] hover:bg-raised'}>Copy {item.label}</button>
+              ))}
+              <button type="button" onClick={downloadZip} disabled={hasErrors || !entry.friendly_name} className={buttonStyle + 'border-brand bg-brand text-white hover:bg-teal-800'}>Download ZIP</button>
+              <span role="status" className="text-[13px] text-red-300">{hasErrors && 'Fix the marked field under Defaults first.'}</span>
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -349,58 +340,5 @@ export default function New({ workspace }) {
 
 }
 
-
-function Workspace({ workspace, icon, inlineImage }) {
-
-  const [showDescription, setShowDescription] = useState(false);
-
-  const [srcBlob, setSrcBlob] = useState(null)
-  useEffect(() => {
-    if (!icon?.file) return
-    const url = URL.createObjectURL(icon.file)
-    setSrcBlob(url)
-    return () => URL.revokeObjectURL(url)
-  }, [icon])
-
-  const installButton = () => {
-    return <button className={"text-xs w-full p-4 py-1 rounded-lg flex justify-center items-center bg-brand font-bold text-white"}>Install</button>
-  }
-  const editButton = () => {
-    return <div className="text-xs text-color w-full p-4 py-1 rounded-lg bg-white/10 flex justify-center items-center">Edit</div>
-  }
-
-  return (
-    <div className={"rounded-xl group w-full shadow max-w-xs relative overflow-hidden h-[100px] border border-solid flex flex-col justify-between bg-charcoal border-line"}>
-      <div className={"absolute top-0 left-0 right-0 h-[200px] transition-all" + (showDescription ? ' -translate-y-1/2' : '')}>
-        <div onClick={() => setShowDescription(true)} className={"h-[100px] p-4 relative overflow-hidden cursor-pointer"}>
-          <img className="h-12 absolute left-3 top-2" src={inlineImage || srcBlob || undefined} alt={workspace.friendly_name} />
-          <div className="flex-col pl-16">
-            <div className="font-bold leading-4">{workspace.friendly_name || 'Friendly Name'}</div>
-            <div className="text-xs opacity-70">{workspace.categories?.[0] || 'Workspace'}</div>
-            <div className=" h-8"></div>
-          </div>
-
-          <div className="absolute bottom-0 left-0 right-0 bg-raised h-8 text-[10px] flex items-center justify-center">
-            {workspace.architecture && workspace.architecture.map((arch, index) => (
-              <span key={'arch' + index} className="p-2 py-0 m-[1px] inline-block rounded bg-slate-500/40">{arch}</span>
-            ))}
-
-            {workspace.categories.map((cat, index) => (
-              <span key={'cat' + index} className="p-2 py-0 m-[1px] inline-block rounded bg-slate-500/20">{cat}</span>
-            ))}
-          </div>
-        </div>
-        <div className="h-[100px] text-xs relative p-2 pl-4 flex">
-          <button className="absolute right-2 top-2 bg-raised rounded-full flex justify-center items-center h-6 w-6" onClick={() => setShowDescription(false)}>
-            <svg style={{ height: '14px', fill: 'currentColor' }} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><path d="M310.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L160 210.7 54.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L114.7 256 9.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 301.3 265.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L205.3 256 310.6 150.6z" /></svg>
-          </button>
-          <div className="flex flex-col flex-grow"><div className="font-bold">{workspace.friendly_name}</div> {workspace.description}</div>
-          <div className="flex flex-col justify-end gap-1">
-            {editButton()}
-            {installButton()}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
+// The settings and the JSON scroll on their own on a computer, so the page itself fits the window.
+New.fitsWindow = true
