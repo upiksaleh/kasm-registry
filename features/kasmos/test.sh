@@ -11,7 +11,9 @@ until [[ -e /tmp/.codeup-session.lock ]]; do sleep 0.5; done
 [[ $(kreadconfig5 --file kscreenlockerrc --group Daemon --key Autolock) == false ]]
 
 export DISPLAY=:1 $(tr '\0' '\n' < "/proc/$(pgrep -x plasmashell)/environ" | grep '^DBUS_SESSION_BUS_ADDRESS=')
-notify-send Test
+# Kasm's notify-send shows a window of kdialog. The messages of our scripts must be in it.
+CODEUP_DOTFILES=https://localhost:9/dotfiles /opt/codeup-kasm/session/dotfiles/session.sh >/dev/null || true
+until pgrep -fa 'kdialog --passivepopup' | grep -q 'could not be downloaded.*--title Dotfiles'; do sleep 0.2; done
 component=/component/io_elementary_terminal_desktop
 until qdbus org.kde.kglobalaccel "$component" org.kde.kglobalaccel.Component.shortcutNames 2>/dev/null | grep -Fxq _launch; do sleep 0.5; done
 grep -Fxq '_launch=Ctrl+Alt+T,none,Terminal' ~/.config/kglobalshortcutsrc
