@@ -39,8 +39,8 @@ if listens; then echo "SSH runs without a key" >&2; exit 1; fi
 session "$(answer ed25519 ', "CODEUP_USERNAME": "test-user"')" $open -e VNC_PW=secret -e TZ=Asia/Makassar
 docker exec "$container" bash -c 'chmod 777 /home/kasm-user; install -d -o 1000 -g 1000 -m 700 /home/kasm-user/.ssh'
 docker exec -i "$container" bash -c 'cat > /home/kasm-user/.ssh/authorized_keys' < "$work/wrong.pub"
-result=$(login ed25519 test-user 'echo "$(id -un):$(id -u) $HOME $LANG $(date +%z) [$VNC_PW]"; sudo -n true 2>/dev/null && echo sudo || true')
-[[ $result == "test-user:1000 /home/kasm-user en_US.UTF-8 +0800 []" ]] || { echo "$result" >&2; exit 1; }
+result=$(login ed25519 test-user 'echo "$(id -un):$(id -u) $HOME $LANG $(date +%z) $(umask) [$VNC_PW]"; sudo -n true 2>/dev/null && echo sudo || true')
+[[ $result == "test-user:1000 /home/kasm-user en_US.UTF-8 +0800 0022 []" ]] || { echo "$result" >&2; exit 1; }
 [[ $(login ed25519 test-user -tt 'tty; echo $SHELL') == /dev/pts/* ]]
 # Files go both ways.
 timeout 30 docker run --rm --network "$network" --entrypoint /bin/bash -v "$work:/keys:ro" "$image" -ec '

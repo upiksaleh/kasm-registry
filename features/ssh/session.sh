@@ -25,8 +25,9 @@ ssh-keygen -l -f authorized_keys > /dev/null 2>&1 ||
 [[ -s host_key ]] || ssh-keygen -q -t ed25519 -N '' -C "$user" -f host_key
 
 # The server does not pass on its own environment, which holds the password of the session.
-/usr/sbin/sshd -f /opt/codeup-kasm/ssh/sshd_config -E "$state/sshd.log" -o "AllowUsers=$user" \
-    -o "SetEnv=LANG=${LANG:-C.UTF-8} LC_ALL=${LC_ALL:-${LANG:-C.UTF-8}}" || true
+# Files made over SSH get the usual permissions.
+(umask 022; exec /usr/sbin/sshd -f /opt/codeup-kasm/ssh/sshd_config -E "$state/sshd.log" -o "AllowUsers=$user" \
+    -o "SetEnv=LANG=${LANG:-C.UTF-8} LC_ALL=${LC_ALL:-${LANG:-C.UTF-8}}") || true
 # sshd writes this file once it listens.
 for _ in {1..50}; do
     [[ ! -s sshd.pid ]] || break
