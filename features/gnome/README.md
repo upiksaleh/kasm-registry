@@ -1,6 +1,6 @@
 # GNOME
 
-**Ubuntu Resolute (GNOME)** runs the desktop that Ubuntu 26.04 installs by default, with systemd, inside a Kasm session.
+**Ubuntu 26 GNOME** runs the desktop that Ubuntu 26.04 installs by default, with systemd, inside a Kasm session.
 It is experimental.
 
 ## How it works

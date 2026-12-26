@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Noble (Minimal)",
-  "description": "A lightweight XFCE desktop with Bash, Git and configurable Linux account settings.",
+  "friendly_name": "Ubuntu 24 Minimal",
+  "description": "A small XFCE desktop on Kasm's Ubuntu 24.04 core, with Bash, Git, SSH and account settings. The base of Ubuntu 24 Zsh, OMZ, Tools and Docker.",
   "image_src": "kasm-core-ubuntu-noble.png",
   "icon": {
     "source": "distros/ubuntu.png"

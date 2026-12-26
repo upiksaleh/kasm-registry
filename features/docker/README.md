@@ -1,6 +1,6 @@
 # Docker
 
-**Ubuntu Noble (Docker)** runs containers, builds images and uses Compose and Buildx inside a Kasm session. Docker runs
+**Ubuntu 24 Docker** runs containers, builds images and uses Compose and Buildx inside a Kasm session. Docker runs
 as the desktop user, never as root ([rootless mode](https://docs.docker.com/engine/security/rootless/)).
 
 Its container needs more permissions on the server than the other desktops. Read [what that means](#what-the-permissions-mean)

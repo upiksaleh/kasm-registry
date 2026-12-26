@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Resolute (KDE Plasma)",
-  "description": "Ubuntu 26.04 with the KDE Plasma desktop from Kubuntu. Experimental.",
+  "friendly_name": "Ubuntu 26 KDE",
+  "description": "The KDE Plasma desktop from Kubuntu on Kasm's Ubuntu 26.04 development core. Experimental.",
   "image_src": "ubuntu-resolute-kde.png",
   "icon": {
     "source": "distros/ubuntu.png"

@@ -89,7 +89,7 @@ it with the `run_config` and `launch_config` of the image. It builds them from t
 [features](../features/README.md) in the image's recipe, so both always match.
 For an entry with its own values, remove that line and add both objects.
 
-The form offers no tools unless the entry names them. [Ubuntu Noble (Pick Your Tools)](../workspaces/kasm-core-ubuntu-noble-pick-tools/workspace.json)
+The form offers no tools unless the entry names them. [Ubuntu 24 Tools](../workspaces/kasm-core-ubuntu-noble-pick-tools/workspace.json)
 uses the Oh My Zsh image and lists [every feature that a session can install](../features/README.md#let-users-pick-a-feature).
 
 ```json
@@ -98,9 +98,9 @@ uses the Oh My Zsh image and lists [every feature that a session can install](..
 
 An entry can also ask for more container permissions than Kasm gives by default. The generator adds `cap_add`, `devices`,
 `security_opt` and `tmpfs` to `run_config`. Only two entries do this:
-[Ubuntu Noble (Docker)](../workspaces/kasm-core-ubuntu-noble-docker/workspace.json), whose permissions
+[Ubuntu 24 Docker](../workspaces/kasm-core-ubuntu-noble-docker/workspace.json), whose permissions
 [weaken the isolation from the server](../features/docker/README.md#what-the-permissions-mean), and
-[Ubuntu Resolute (GNOME)](../workspaces/ubuntu-resolute-gnome/workspace.json), which
+[Ubuntu 26 GNOME](../workspaces/ubuntu-resolute-gnome/workspace.json), which
 [lets systemd run](../features/gnome/README.md#what-the-permissions-mean).
 
 ```json

@@ -3,7 +3,7 @@
 `codeupid/kasm-core-ubuntu-noble-zsh` is the [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble) for Kasm Workspaces
 1.19 with Zsh and Ubuntu's recommended shell configuration.
 
-It inherits XFCE Terminal, Git, SSH and curl. In the registry it appears as **Ubuntu Noble (Zsh)**.
+It inherits XFCE Terminal, Git, SSH and curl. In the registry it appears as **Ubuntu 24 Zsh**.
 
 ## Try the published image
 

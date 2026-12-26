@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Resolute (GNOME)",
-  "description": "Ubuntu 26.04 with Ubuntu's own GNOME desktop. Experimental. It needs Docker 28 or later on the server and does not start with an older one.",
+  "friendly_name": "Ubuntu 26 GNOME",
+  "description": "Ubuntu's own GNOME desktop on Kasm's Ubuntu 26.04 development core. Experimental. Needs Docker 28 or later on the server and does not start with an older one.",
   "image_src": "ubuntu-resolute-gnome.png",
   "icon": {
     "source": "distros/ubuntu.png"

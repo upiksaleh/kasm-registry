@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Resolute (XFCE)",
-  "description": "Ubuntu 26.04 with the light XFCE desktop and Bash. Experimental.",
+  "friendly_name": "Ubuntu 26 XFCE",
+  "description": "The light XFCE desktop with Bash on Kasm's Ubuntu 26.04 development core. Experimental.",
   "image_src": "ubuntu-resolute-xfce.png",
   "icon": {
     "source": "distros/ubuntu.png"

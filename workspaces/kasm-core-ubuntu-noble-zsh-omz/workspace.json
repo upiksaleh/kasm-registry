@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Noble (Oh My Zsh)",
-  "description": "An XFCE desktop with Zsh, Oh My Zsh, the Git plugin and configurable themes.",
+  "friendly_name": "Ubuntu 24 OMZ",
+  "description": "Ubuntu 24 Minimal plus Zsh, Oh My Zsh, the Git plugin and configurable themes.",
   "image_src": "kasm-core-ubuntu-noble-zsh-omz.png",
   "icon": {
     "source": "distros/ubuntu.png"

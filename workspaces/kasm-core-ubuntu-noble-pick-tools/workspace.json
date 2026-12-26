@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Noble (Pick Your Tools)",
-  "description": "The Oh My Zsh desktop with a launch form for adding tools to a session, such as kubectl, Terraform or Tailscale.",
+  "friendly_name": "Ubuntu 24 Tools",
+  "description": "Ubuntu 24 Minimal plus Oh My Zsh and a launch form for adding tools to a session, such as kubectl, Terraform or Tailscale.",
   "image_src": "kasm-core-ubuntu-noble-pick-tools.png",
   "icon": {
     "source": "distros/ubuntu.png"

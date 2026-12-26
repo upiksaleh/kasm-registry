@@ -2,7 +2,7 @@
 
 `codeupid/kasm-core-ubuntu-noble` provides an XFCE desktop for Kasm Workspaces
 1.19. Run it with Bash, or [build another image on it](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/images.md#add-an-image).
-In the registry, this Bash desktop appears as **Ubuntu Noble (Minimal)**.
+In the registry, this Bash desktop appears as **Ubuntu 24 Minimal**.
 It inherits Git, Bash, sudo and XFCE Terminal from `kasmweb/core-ubuntu-noble`.
 Local builds default to Kasm 1.19.0. CI pins each rolling parent by digest.
 
@@ -67,7 +67,7 @@ startup. Use a fixed name for staged sessions where assignment happens later.
 
 The CodeUP registry entries include a [Kasm launch form](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form).
 Users can choose a Linux username, Git identity, dotfiles and sudo access before a session starts.
-The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme. **Ubuntu Noble (Pick Your Tools)** also
+The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme. **Ubuntu 24 Tools** also
 offers [tools for the session](#tools-for-a-session).
 Blank fields and **Workspace default** keep the values from Docker Run Config Override.
 
@@ -152,7 +152,7 @@ fails, the desktop and the other tools still work, and `/var/lib/codeup-features
 - **Versions are fixed** by the image and checked against a checksum. Users can pick only the tools listed here and need no sudo.
 - **Dotfiles wait for the tools**, so an install script can use them.
 
-In the registry, **Ubuntu Noble (Pick Your Tools)** offers all of them in its form. To offer them in another workspace, choose
+In the registry, **Ubuntu 24 Tools** offers all of them in its form. To offer them in another workspace, choose
 **Let users choose** on the entry's [New page](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
 A tool that is [built into an image](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md#let-users-pick-a-feature)
 is not offered.

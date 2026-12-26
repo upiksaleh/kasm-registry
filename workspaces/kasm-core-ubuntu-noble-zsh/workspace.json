@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Noble (Zsh)",
-  "description": "An XFCE desktop with Git, SSH and Zsh using Ubuntu's recommended shell configuration.",
+  "friendly_name": "Ubuntu 24 Zsh",
+  "description": "Ubuntu 24 Minimal plus Zsh with Ubuntu's recommended shell configuration, without Oh My Zsh.",
   "image_src": "kasm-core-ubuntu-noble-zsh.png",
   "icon": {
     "source": "distros/ubuntu.png"
