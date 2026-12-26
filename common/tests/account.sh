@@ -11,8 +11,9 @@ profile <<'CHECK'
 for path in /opt /opt/codeup-kasm /opt/codeup-kasm/bin /opt/codeup-kasm/bin/codeup-init; do
     [[ -x $path && ! -w $path && $(stat -c %u "$path") == 0 ]]
 done
-command -v xfce4-terminal
-grep -q 'exo-open --launch TerminalEmulator' "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+# KasmOS has KDE Plasma. features/kasmos checks its shortcut.
+[[ ${START_DE:-} == kde5 ]] ||
+    grep -q 'exo-open --launch TerminalEmulator' "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
 [[ $SHELL == /bin/bash && -f $HOME/.bashrc ]]
 [[ $(getent passwd 1000) == *:/home/kasm-user:/bin/bash ]]
 [[ ! -x /usr/bin/zsh && ! -x /usr/bin/fish && ! -e /opt/oh-my-zsh ]]
@@ -59,7 +60,7 @@ docker run --rm --network none --entrypoint /bin/bash "$image" -ec '
     ln -s .dotfiles/.bashrc /home/kasm-user/.bashrc
     /opt/codeup-kasm/bin/codeup-init /dockerstartup/kasm_default_profile.sh bash -ec "
         cmp ~/.bashrc /home/kasm-default-profile/.bashrc
-        [[ ! -L ~/.bashrc && -O ~/.bashrc && ! -e ~/.config/xfce4 ]]"'
+        [[ ! -L ~/.bashrc && -O ~/.bashrc && ! -e ~/.config ]]"'
 
 # Kasm starts containers as UID 1000 unless run_config asks for root. Explain that in the log.
 if output=$(docker run --rm --network none --user 1000 --entrypoint /opt/codeup-kasm/bin/codeup-init "$image" /bin/true 2>&1); then
@@ -71,6 +72,8 @@ fi
 # Blank answers, unusable files and rejected values keep the administrator's defaults.
 long=$(printf 'a%.0s' {1..300})
 deep=$(printf '[%.0s' {1..50000})
+# Ubuntu has such a rule. Debian does not.
+echo '%admin ALL=(ALL) ALL' > "$work/rule"
 for answers in '' '{' 'null' '[]' '"text"' "$deep" "$(printf '%70000s')" \
     '{"CODEUP_USERNAME": "", "CODEUP_SHELL": "default", "CODEUP_GIT_NAME": null}' \
     '{"CODEUP_USERNAME": "root", "CODEUP_SHELL": "zsh", "CODEUP_GIT_NAME": "a\nb"}' \
@@ -79,7 +82,7 @@ for answers in '' '{' 'null' '[]' '"text"' "$deep" "$(printf '%70000s')" \
     '{"CODEUP_USERNAME": "x\nid", "CODEUP_SHELL": ["bash"], "CODEUP_GIT_NAME": "\ud800"}' \
     '{"CODEUP_USERNAME": "auto", "CODEUP_SHELL": true, "CODEUP_GIT_NAME": 5}' \
     "{\"CODEUP_USERNAME\": \"$long\", \"CODEUP_GIT_NAME\": \"$long\"}"; do
-    form "$answers" -e CODEUP_USERNAME=admin-choice -e CODEUP_GIT_NAME=Admin <<'CHECK'
+    form "$answers" -v "$work/rule:/etc/sudoers.d/rule:ro" -e CODEUP_USERNAME=admin-choice -e CODEUP_GIT_NAME=Admin <<'CHECK'
 [[ $(id -un):$(id -gn) == admin-choice:admin-choice && $SHELL == /bin/bash && $(git config user.name) == Admin ]]
 if sudo -n true 2>/dev/null; then exit 1; fi
 CHECK

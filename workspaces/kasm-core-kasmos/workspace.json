@@ -1,0 +1,39 @@
+{
+  "friendly_name": "KasmOS Minimal",
+  "description": "The KDE Plasma desktop of Kasm's KasmOS core (Debian 12), with a terminal, a file manager and a text editor. The launch form has account settings and tools, such as kubectl or Tailscale. No browser or office apps.",
+  "image_src": "kasm-core-kasmos.svg",
+  "icon": {
+    "source": "workspaces/desktop.svg"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/kasm-core-kasmos:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0",
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
+      "uncompressed_size_mb": 4219
+    }
+  ],
+  "codeup_settings": {
+    "features": [
+      "cloudflared",
+      "helm",
+      "kubectl",
+      "netbird",
+      "tailscale",
+      "terraform"
+    ]
+  }
+}
