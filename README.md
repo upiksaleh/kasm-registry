@@ -22,13 +22,16 @@ https://upiksaleh.github.io/kasm-registry/
 | [Ubuntu 26 XFCE](images/ubuntu-resolute-xfce/README.md) | Kasm's 26.04 core | Light XFCE desktop 🧪 |
 | [Ubuntu 26 KDE](images/ubuntu-resolute-kde/README.md) | Kasm's 26.04 core | KDE Plasma desktop 🧪 |
 | [Ubuntu 26 GNOME](images/ubuntu-resolute-gnome/README.md) | Kasm's 26.04 core | [Ubuntu's own GNOME desktop](features/gnome/README.md), needs Docker 28 or later 🧪 |
+| [KasmOS Minimal](images/kasm-core-kasmos/README.md) | Kasm's KasmOS core | KDE Plasma desktop with a terminal, files and text editor, and a form to add tools |
+| [KasmOS Desktop](images/kasm-kasmos-desktop/README.md) | Kasm's full KasmOS desktop | KDE Plasma with browser, office, mail, chat and developer apps, and a form to add tools |
 | Firefox | Kasm's Firefox | Only the Firefox browser |
 
 - ⚠️ Needs more container permissions on the server. Offer it only to people you trust.
 - 🧪 Experimental, built on a development image from Kasm.
 - All workspaces run on amd64 and arm64 with Kasm 1.19.x. Firefox also supports 1.16.x, 1.17.0 and 1.18.x.
 
-The number in a name is the Ubuntu release, 24.04 (Noble) or 26.04 (Resolute).
+The number in a name is the Ubuntu release, 24.04 (Noble) or 26.04 (Resolute). KasmOS is Kasm's own KDE Plasma desktop on
+Debian 12.
 The [live catalog](https://upiksaleh.github.io/kasm-registry/1.1/list.json) lists
 only the platforms available in each desktop's published image.
 
