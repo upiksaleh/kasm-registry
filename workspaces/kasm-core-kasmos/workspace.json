@@ -3,7 +3,7 @@
   "description": "The KDE Plasma desktop of Kasm's KasmOS core (Debian 12), with a terminal, a file manager and a text editor. The launch form has account settings and tools, such as kubectl or Tailscale. No browser or office apps.",
   "image_src": "kasm-core-kasmos.svg",
   "icon": {
-    "source": "workspaces/desktop.svg"
+    "source": "distros/kasmos.svg"
   },
   "categories": [
     "Desktop"

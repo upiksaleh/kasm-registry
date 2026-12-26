@@ -3,7 +3,7 @@
   "description": "Kasm's complete KasmOS desktop (KDE Plasma, Debian 12) with browser, office, mail, chat and developer apps. The launch form has account settings and tools, such as kubectl or Tailscale. Not built on KasmOS Minimal.",
   "image_src": "kasm-kasmos-desktop.svg",
   "icon": {
-    "source": "workspaces/desktop.svg"
+    "source": "distros/kasmos.svg"
   },
   "categories": [
     "Desktop"

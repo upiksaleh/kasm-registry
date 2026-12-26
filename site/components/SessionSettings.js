@@ -23,8 +23,8 @@ function Field({ field, value, error, onChange, selectStyles }) {
         </>
       ) : (
         <>
-          <input id={key} type={input_type} value={value} onChange={(event) => onChange(key, event.target.value)} aria-invalid={Boolean(error)} aria-describedby={key + '_help'} className={'mb-2 p-2 rounded-lg bg-slate-100 border border-solid ' + (error ? 'border-red-700' : 'border-slate-400')} />
-          <p id={key + '_help'} className={'mb-6 ' + (error ? 'text-red-800' : 'opacity-70')}>{error || formatted(help)}</p>
+          <input id={key} type={input_type} value={value} onChange={(event) => onChange(key, event.target.value)} aria-invalid={Boolean(error)} aria-describedby={key + '_help'} className={'mb-2 p-2 rounded-lg bg-page border border-solid ' + (error ? 'border-red-400' : 'border-line')} />
+          <p id={key + '_help'} className={'mb-6 ' + (error ? 'text-red-300' : 'opacity-70')}>{error || formatted(help)}</p>
         </>
       )}
     </>
