@@ -2,7 +2,7 @@
 
 `codeupid/kasm-ubuntu-noble-desktop` is [Kasm's full Ubuntu desktop](https://hub.docker.com/r/kasmweb/ubuntu-noble-desktop)
 for Kasm Workspaces 1.19 with the CodeUP account settings and launch form. In the registry it appears as
-**Ubuntu Noble (Full Desktop)**.
+**Ubuntu 24 Desktop**.
 
 Kasm chooses the programs and their versions. They include Firefox, Google Chrome or Chromium, Thunderbird, ONLYOFFICE, GIMP,
 Visual Studio Code, Sublime Text, Slack, Telegram, Signal, Zoom, Remmina, Nextcloud and Ansible. Some of them exist only for amd64.

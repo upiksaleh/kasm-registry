@@ -3,8 +3,8 @@
 `codeupid/kasm-core-ubuntu-noble-zsh-omz` is the [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble) for Kasm Workspaces
 1.19 with Zsh, Oh My Zsh and the Git plugin.
 
-It inherits XFCE Terminal, Git, SSH and curl. In the registry it appears as **Ubuntu Noble (Oh My Zsh)** and as
-**Ubuntu Noble (Pick Your Tools)**, whose form adds tools to a session.
+It inherits XFCE Terminal, Git, SSH and curl. In the registry it appears as **Ubuntu 24 OMZ** and as
+**Ubuntu 24 Tools**, whose form adds tools to a session.
 
 ## Try the published image
 

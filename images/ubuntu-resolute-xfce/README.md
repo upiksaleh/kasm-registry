@@ -4,7 +4,7 @@
 three Ubuntu 26.04 desktops here and looks like the Ubuntu Noble ones.
 
 **This image is experimental.** It is built on Kasm's development image for Ubuntu 26.04, because Kasm has no released one yet.
-It has its own version and is rebuilt every Sunday. In the registry it appears as **Ubuntu Resolute (XFCE)**.
+It has its own version and is rebuilt every Sunday. In the registry it appears as **Ubuntu 26 XFCE**.
 
 ## Try the published image
 

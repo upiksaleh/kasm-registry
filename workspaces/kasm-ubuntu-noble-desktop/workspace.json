@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Noble (Full Desktop)",
-  "description": "Kasm's complete Ubuntu desktop with browsers, office, chat and developer apps, plus configurable account settings.",
+  "friendly_name": "Ubuntu 24 Desktop",
+  "description": "Kasm's complete Ubuntu 24.04 desktop with browsers, office, chat and developer apps, plus configurable account settings. Not built on Ubuntu 24 Minimal.",
   "image_src": "kasm-ubuntu-noble-desktop.png",
   "icon": {
     "source": "distros/ubuntu.png"

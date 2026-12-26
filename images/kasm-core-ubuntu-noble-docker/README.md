@@ -5,7 +5,7 @@ session, without root and without `sudo`. It has Docker, Compose, Buildx, Zsh an
 
 It needs `SYS_ADMIN`, `apparmor=unconfined`, `/dev/fuse` and `/dev/net/tun`, which weaken the isolation from the server.
 **Read [the Docker guide](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/docker/README.md) before you offer it to users.** In the registry it appears as
-**Ubuntu Noble (Docker)**, which sets these permissions.
+**Ubuntu 24 Docker**, which sets these permissions.
 
 ## Try the published image
 

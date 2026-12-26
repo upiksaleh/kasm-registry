@@ -1,6 +1,6 @@
 {
-  "friendly_name": "Ubuntu Noble (Docker)",
-  "description": "The Oh My Zsh desktop with rootless Docker, Compose and Buildx. It needs extra container permissions, so offer it only to people you trust with the server.",
+  "friendly_name": "Ubuntu 24 Docker",
+  "description": "Ubuntu 24 Minimal plus Oh My Zsh, rootless Docker, Compose and Buildx. Needs extra container permissions. Offer it only to people you trust with the server.",
   "image_src": "kasm-core-ubuntu-noble-docker.png",
   "icon": {
     "source": "distros/ubuntu.png"

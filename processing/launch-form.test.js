@@ -39,12 +39,12 @@ test('only the Docker and GNOME entries give their container more permissions', 
   }).filter(([, rest]) => Object.keys(rest).length))
   // features/docker/test.sh and features/gnome/test.sh use exactly these.
   assert.deepEqual(extra, {
-    'Ubuntu Noble (Docker)': {
+    'Ubuntu 24 Docker': {
       cap_add: ['SYS_ADMIN'],
       security_opt: ['apparmor=unconfined'],
       devices: ['/dev/fuse:/dev/fuse:rwm', '/dev/net/tun:/dev/net/tun:rwm']
     },
-    'Ubuntu Resolute (GNOME)': { security_opt: ['writable-cgroups=true'], tmpfs: { '/run': '' } }
+    'Ubuntu 26 GNOME': { security_opt: ['writable-cgroups=true'], tmpfs: { '/run': '' } }
   })
   for (const container of [{}, { privileged: true }, { cap_add: 'SYS_ADMIN' }, { volumes: ['/var/run/docker.sock'] },
     { tmpfs: ['/run'] }, { tmpfs: { '/run': 1 } }]) {
@@ -124,7 +124,7 @@ test('the folder of an entry says which image it runs', () => {
     const { compatibility } = JSON.parse(fs.readFileSync(path.join(root, 'workspaces', folder, 'workspace.json')))
     for (const { image } of compatibility) {
       const name = image.split(':')[0].replace('codeupid/', '')
-      // Pick Your Tools shares the Oh My Zsh image.
+      // Ubuntu 24 Tools shares the Oh My Zsh image.
       assert.equal(name, folder === 'kasm-core-ubuntu-noble-pick-tools' ? 'kasm-core-ubuntu-noble-zsh-omz' : folder)
     }
   }

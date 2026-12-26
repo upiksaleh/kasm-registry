@@ -14,26 +14,32 @@ https://upiksaleh.github.io/kasm-registry/
 | Workspace | Kasm | Target platforms |
 | --- | --- | --- |
 | Firefox | 1.16.x, 1.17.0, 1.18.x, 1.19.x | amd64, arm64 |
-| Ubuntu Noble (Minimal) | 1.19.x | amd64, arm64 |
-| Ubuntu Noble (Full Desktop) | 1.19.x | amd64, arm64 |
-| Ubuntu Noble (Zsh) | 1.19.x | amd64, arm64 |
-| Ubuntu Noble (Oh My Zsh) | 1.19.x | amd64, arm64 |
-| Ubuntu Noble (Pick Your Tools) | 1.19.x | amd64, arm64 |
-| Ubuntu Noble (Docker) | 1.19.x | amd64, arm64 |
-| Ubuntu Resolute (XFCE) | 1.19.x | amd64, arm64 |
-| Ubuntu Resolute (KDE Plasma) | 1.19.x | amd64, arm64 |
-| Ubuntu Resolute (GNOME) | 1.19.x | amd64, arm64 |
+| Ubuntu 24 Minimal | 1.19.x | amd64, arm64 |
+| Ubuntu 24 Desktop | 1.19.x | amd64, arm64 |
+| Ubuntu 24 Zsh | 1.19.x | amd64, arm64 |
+| Ubuntu 24 OMZ | 1.19.x | amd64, arm64 |
+| Ubuntu 24 Tools | 1.19.x | amd64, arm64 |
+| Ubuntu 24 Docker | 1.19.x | amd64, arm64 |
+| Ubuntu 26 XFCE | 1.19.x | amd64, arm64 |
+| Ubuntu 26 KDE | 1.19.x | amd64, arm64 |
+| Ubuntu 26 GNOME | 1.19.x | amd64, arm64 |
 
-The Ubuntu Noble desktops use XFCE, with Bash as the default shell on [Minimal](images/kasm-core-ubuntu-noble/README.md#configure-a-session).
-**Full Desktop** is [Kasm's complete desktop](images/kasm-ubuntu-noble-desktop/README.md) with browsers, office and developer apps. The others
-are built on Kasm's small core.
-**Pick Your Tools** is the Oh My Zsh desktop with a form that adds
-[tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) to a session: kubectl, Helm, Terraform, cloudflared,
-[NetBird or Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels).
-**Docker** is the Oh My Zsh desktop with [rootless Docker](features/docker/README.md). Its container needs more permissions on the
-server, so offer it only to people you trust.
-**Ubuntu Resolute** is Ubuntu 26.04 with a choice of three desktops. These entries are experimental. The
-[GNOME](features/gnome/README.md) one needs Docker 28 or later on the Kasm server.
+The number in a name is the Ubuntu release, 24.04 (Noble) or 26.04 (Resolute).
+
+- **Ubuntu 24 Minimal** is a small XFCE desktop with [Bash](images/kasm-core-ubuntu-noble/README.md#configure-a-session), built on
+  Kasm's core image. The next four are Minimal with something added.
+- **Ubuntu 24 Zsh** adds Zsh.
+- **Ubuntu 24 OMZ** adds Zsh and Oh My Zsh.
+- **Ubuntu 24 Tools** adds Oh My Zsh and a form that installs
+  [tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) in a session: kubectl, Helm, Terraform, cloudflared,
+  [NetBird or Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels).
+- **Ubuntu 24 Docker** adds Oh My Zsh and [rootless Docker](features/docker/README.md). Its container needs more permissions on
+  the server, so offer it only to people you trust.
+- **Ubuntu 24 Desktop** is not built on Minimal. It is [Kasm's complete desktop](images/kasm-ubuntu-noble-desktop/README.md) with
+  browsers, office and developer apps.
+- **Ubuntu 26 XFCE, KDE and GNOME** are experimental and built on Kasm's development image for Ubuntu 26.04. The
+  [GNOME](features/gnome/README.md) one needs Docker 28 or later on the Kasm server.
+
 The [live catalog](https://upiksaleh.github.io/kasm-registry/1.1/list.json) lists
 only the platforms available in each desktop's published image.
 
