@@ -1,0 +1,17 @@
+# session.sh runs sshd as the desktop user with this file and adds AllowUsers.
+Port 22
+HostKey /var/lib/codeup-ssh/host_key
+AuthorizedKeysFile /var/lib/codeup-ssh/authorized_keys
+PidFile /var/lib/codeup-ssh/sshd.pid
+
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+RequiredRSASize 2048
+LoginGraceTime 30
+# PAM needs root.
+UsePAM no
+
+X11Forwarding no
+Subsystem sftp internal-sftp

@@ -27,7 +27,7 @@ https://upiksaleh.github.io/kasm-registry/
 | Firefox | Kasm's Firefox | Only the Firefox browser |
 
 **The table says what is already in the image.** Every workspace except Firefox also has a
-[form](images/kasm-core-ubuntu-noble/README.md#launch-form) to choose Zsh, Oh My Zsh, sudo, dotfiles and
+[form](images/kasm-core-ubuntu-noble/README.md#launch-form) to choose Zsh, Oh My Zsh, sudo, dotfiles, [SSH login](features/ssh/README.md) and
 [tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) such as kubectl, Terraform or
 [Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels) for a session. Administrators
 [decide what it offers](docs/registry.md#session-settings). Ubuntu 24 Docker has no sudo.

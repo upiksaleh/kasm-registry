@@ -70,7 +70,7 @@ fi
 [[ $output == *'set "user": "root" in Docker Run Config Override'* ]]
 
 # Blank answers, unusable files and rejected values keep the administrator's defaults.
-long=$(printf 'a%.0s' {1..300})
+long=$(printf 'a%.0s' {1..1100})
 deep=$(printf '[%.0s' {1..50000})
 # Ubuntu has such a rule. Debian does not.
 echo '%admin ALL=(ALL) ALL' > "$work/rule"

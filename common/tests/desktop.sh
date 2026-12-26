@@ -17,8 +17,10 @@ fi
 
 # Kasm waits for a non-loopback interface. Keep all ports inside Docker.
 # The dotfiles address does not answer. The desktop must start anyway.
-# Sessions of an image without Zsh install it.
-container=$(docker run -d --shm-size=512m -e VNC_PW -e CODEUP_DOTFILES=https://localhost:9/dotfiles \
+# Sessions of an image without Zsh install it. SSH opens for a key that only exists for this test.
+key=$(docker run --rm --entrypoint bash "$image" -ec 'ssh-keygen -q -t ed25519 -N "" -C test -f /tmp/key; cat /tmp/key')
+public_key=$(docker run --rm -i --entrypoint bash "$image" -ec 'umask 077; cat > /tmp/key; ssh-keygen -y -f /tmp/key' <<< "$key")
+container=$(docker run -d --shm-size=512m -e VNC_PW -e CODEUP_SSH_KEY="$public_key" -e CODEUP_DOTFILES=https://localhost:9/dotfiles \
     -e CODEUP_INSTALL_ZSH=true -e CODEUP_SHELL=zsh ${options[@]+"${options[@]}"} "$image")
 trap 'docker rm -f "$container" >/dev/null' EXIT
 
@@ -51,4 +53,11 @@ echo "KasmVNC HTTP $status"
 until grep -qs 'could not be downloaded' ~/.dotfiles.log; do sleep 0.5; done
 [[ -O ~/.dotfiles.log && ! -e ~/.dotfiles ]]
 CHECK
+
+# The SSH server starts before the dotfiles. Another container logs in through the network.
+address=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container")
+login=$(docker run --rm -i --entrypoint bash "$image" -ec 'umask 077; cat > /tmp/key
+    ssh -i /tmp/key -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "kasm-user@$1" \
+        "id -un; echo \$SHELL; pgrep -c sshd >/dev/null && pgrep -u 0 sshd || echo no root server"' bash "$address" <<< "$key")
+[[ $login == $'kasm-user\n/usr/bin/zsh\nno root server' ]] || { echo "SSH: $login" >&2; exit 1; }
 echo "$image desktop smoke test passed."
