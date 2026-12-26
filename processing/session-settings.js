@@ -1,5 +1,6 @@
 const { execFileSync } = require('node:child_process')
 const path = require('node:path')
+const { launchForm } = require('../site/lib/codeup-settings')
 
 // Fields of every image, read from its feature list with the resolver that builds the image.
 const images = JSON.parse(execFileSync('python3', ['-B', path.join(__dirname, 'session_settings.py')],
@@ -13,11 +14,12 @@ const file_mapping = {
   is_executable: false
 }
 
+// The features that users can pick: all that the image can install for a session, or those that the entry lists.
 // Features that the image already has are not offered again.
-function pickFields({ on_demand, installed }, features, friendlyName) {
-  const unknown = features.filter(name => !Object.hasOwn(on_demand, name) && !installed.includes(name))
+function offeredFeatures({ picks, installed }, features, friendlyName) {
+  const unknown = (features || []).filter(name => !Object.hasOwn(picks, name) && !installed.includes(name))
   if (unknown.length) throw new Error(`The image of ${friendlyName} cannot install ${unknown.join(', ')} for a session`)
-  return Object.keys(on_demand).filter(name => features.includes(name)).map(name => on_demand[name])
+  return Object.keys(picks).filter(name => !features || features.includes(name))
 }
 
 // Settings that an entry may ask for on top of Kasm's defaults. All but tmpfs weaken the isolation from the server.
@@ -29,21 +31,24 @@ const allowed = ([key, value]) => permissions.includes(key) && (key === 'tmpfs'
 function sessionConfig(image, features, container, friendlyName) {
   const [, name] = /^(?:docker\.io\/)?codeupid\/([a-z0-9._-]+)/.exec(image || '') || []
   if (!Object.hasOwn(images, name)) return null
-  const { form, switches } = images[name]
-  const launch_form = [...form, ...pickFields(images[name], features, friendlyName)]
-  // The entries in this registry let users answer every field of their form.
-  const environment = Object.fromEntries(launch_form.filter(({ key }) => key in switches).map(({ key }) => [switches[key], 'true']))
+  const { picks, switches } = images[name]
+  const offered = offeredFeatures(images[name], features, friendlyName)
+  const launch_form = launchForm(images[name], feature => offered.includes(feature) ? 'users' : undefined)
+  // The entries in this registry let users answer every field of their form. The offered shells are choices in one field.
+  const open = new Set([...launch_form.map(({ key }) => key), ...offered.map(feature => picks[feature].key)])
+  const environment = Object.fromEntries([...open].filter(key => key in switches).map(key => [switches[key], 'true']))
   return { run_config: { user: 'root', ...container, environment }, launch_config: { file_mapping, launch_form } }
 }
 
 // "codeup_settings": true stands for the run_config and launch_config of the image. It is not published.
-// An object adds "features", which users can pick in the form, or "container", with permissions for the container.
+// Users can pick every feature that the image can install for a session. An object limits them with a list of "features",
+// or adds "container", with permissions for the container.
 function addSessionSettings({ codeup_settings: shared = false, ...workspace }) {
   if (shared === false) return workspace
   const name = workspace.friendly_name
-  const { features = [], container = {}, ...unknown } = shared === true ? {} : shared || { shared }
-  if (Object.keys(unknown).length || (shared !== true && !Object.keys(shared).length) || !Array.isArray(features) ||
-      (shared.features && !features.length)) {
+  const { features, container = {}, ...unknown } = shared === true ? {} : shared || { shared }
+  if (Object.keys(unknown).length || (shared !== true && !Object.keys(shared).length) ||
+      ('features' in Object(shared) && !Array.isArray(features))) {
     throw new Error(`Set codeup_settings to true, false or an object with a list of features or container in ${name}`)
   }
   if (!Object.entries(container).every(allowed) ||
@@ -62,8 +67,8 @@ function addSessionSettings({ codeup_settings: shared = false, ...workspace }) {
   return { ...workspace, ...configs[0] }
 }
 
-// The New page needs the administrator's fields, and the form fields that administrators can add.
-const pageSettings = Object.fromEntries(Object.entries(images).map(([name, { page, switches, on_demand }]) =>
-  [name, { page, switches, picks: Object.values(on_demand) }]))
+// The New page needs the administrator's fields, and the form to change what it offers.
+const pageSettings = Object.fromEntries(Object.entries(images).map(([name, { form, page, switches, picks }]) =>
+  [name, { form, page, switches, picks }]))
 
 module.exports = { addSessionSettings, pageSettings }

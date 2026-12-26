@@ -23,7 +23,7 @@ RUN --mount=type=bind,source=configure-xfce.py,target=/tmp/configure-xfce.py \
     { grep -Fxq "$prompt" /home/kasm-default-profile/.bashrc || printf '%s\n' "$prompt" >> /home/kasm-default-profile/.bashrc; }
 COPY --chmod=755 entrypoint.sh /opt/codeup-kasm/bin/codeup-init
 COPY --chmod=644 settings.py load-bashrc.sh /opt/codeup-kasm/bin/
-COPY --chmod=755 install-features.sh session.sh /opt/codeup-kasm/bin/
+COPY --chmod=755 install-features.sh session.sh waiting-shell.sh /opt/codeup-kasm/bin/
 COPY --chmod=644 session.desktop /etc/xdg/autostart/codeup-session.desktop
 RUN sed -i 's|^\( *\)source $HOME/.bashrc$|\1source /opt/codeup-kasm/bin/load-bashrc.sh|' /dockerstartup/vnc_startup.sh && \
     grep -q '^ *source /opt/codeup-kasm/bin/load-bashrc.sh$' /dockerstartup/vnc_startup.sh

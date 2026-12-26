@@ -7,14 +7,19 @@ state=/var/lib/codeup-features
 limit=300
 umask 022
 
-names=() labels=()
-while read -r feature label; do
+# Each line has the name of a feature, its shell, the features to install first and its label. The first ones come first.
+declare -A picked=()
+while read -r feature _ depends _; do
     pick=${feature^^}
     pick=CODEUP_INSTALL_${pick//-/_}
+    [[ ${!pick:-} != true ]] || for name in "$feature" ${depends//,/ }; do picked[$name]=true; done
+done < "$session/on_demand.txt"
+names=() labels=() shells=() tools=()
+while read -r feature shell _ label; do
     # A restarted container still has what it installed before.
-    if [[ ${!pick:-} == true && ! -e $state/$feature.done ]]; then
-        names+=("$feature") labels+=("$label")
-    fi
+    [[ -v picked[$feature] && ! -e $state/$feature.done ]] || continue
+    names+=("$feature") labels+=("$label")
+    if [[ $shell == . ]]; then tools+=("$feature"); else shells+=("$feature"); fi
 done < "$session/on_demand.txt"
 ((${#names[@]})) || exit 0
 
@@ -35,6 +40,19 @@ install_feature() {
     esac
 }
 
+# Oh My Zsh needs Zsh, and APT cannot run twice at the same time, so shells install one after another.
+install_shells() {
+    local feature shell=/bin/bash
+    for feature in "$@"; do install_feature "$feature"; done
+    # entrypoint.sh gave the account a shell that waits for this one.
+    if [[ -s $state/shell ]]; then
+        shell=/usr/bin/$(< "$state/shell")
+        [[ -x $shell ]] || shell=/bin/bash
+        for user in $(awk -F: '$3 == 1000 { print $1 }' /etc/passwd); do usermod -s "$shell" "$user"; done
+        rm -f "$state/shell"
+    fi
+}
+
 join() {
     local IFS=,
     local text="$*"
@@ -44,7 +62,8 @@ join() {
 (
     # Kasm opens the desktop after the network is ready, which can take a while behind an egress gateway.
     until [[ -e /tmp/.codeup-session.lock ]]; do sleep 1; done
-    for feature in "${names[@]}"; do
+    install_shells "${shells[@]}" 9>&- &
+    for feature in "${tools[@]}"; do
         install_feature "$feature" 9>&- &
     done
     wait

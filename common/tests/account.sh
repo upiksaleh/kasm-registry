@@ -50,7 +50,7 @@ form '{"CODEUP_USERNAME": " dev_user ", "CODEUP_SHELL": "bash", "CODEUP_OMZ_THEM
     -e CODEUP_USERNAME=admin-choice -e CODEUP_GIT_NAME=Admin <<'CHECK'
 [[ $(id -un):$(id -gn):$(id -u):$(id -g) == dev_user:dev_user:1000:1000 && $CODEUP_USERNAME == dev_user ]]
 [[ $(git config --system user.name) == 'Dév "$(id)" User' && $(git config --system user.email) == --unset-all ]]
-[[ $CODEUP_SUDO == false && $PATH != /tmp && ! -v LD_PRELOAD && ! -v CODEUP_OMZ_THEME ]]
+[[ $CODEUP_SUDO == false && $PATH != /tmp && ! -v LD_PRELOAD ]]
 if sudo -n true 2>/dev/null; then exit 1; fi
 CHECK
 
@@ -140,6 +140,24 @@ grep -q 'Could not resolve host' /var/lib/codeup-features/kubectl.log
 grep -q 'could not be downloaded' ~/.dotfiles.log
 CHECK
 docker run --rm --network none -v "$root/common/tests:/tests:ro" --entrypoint /bin/bash "$image" /tests/on-demand.sh
+
+# The shell can be one that the session installs, if the administrator allows it. Without a network it stays Bash.
+closed='[[ $SHELL == /bin/bash && $CODEUP_SHELL == bash && ! -e /var/lib/codeup-features ]]'
+form '{"CODEUP_SHELL": "zsh"}' <<<"$closed"
+form '{"CODEUP_SHELL": "oh-my-zsh", "CODEUP_FORM_INSTALL_OH_MY_ZSH": "true"}' -e CODEUP_FORM_INSTALL_ZSH=true <<<"$closed"
+form '{"CODEUP_SHELL": "bash"}' -e CODEUP_FORM_INSTALL_ZSH=true <<<"$closed"
+refuses -e CODEUP_SHELL=oh-my-zsh -e CODEUP_FORM_INSTALL_OH_MY_ZSH=true
+waits='[[ $SHELL == /opt/codeup-kasm/shell/zsh && $(getent passwd 1000) == *:"$SHELL" && $CODEUP_SHELL == zsh ]]'
+form '{"CODEUP_SHELL": "zsh"}' -e CODEUP_FORM_INSTALL_ZSH=true <<<"$waits"
+form '{"CODEUP_SHELL": "default"}' -e CODEUP_INSTALL_OH_MY_ZSH=true <<<"$waits"
+form '{"CODEUP_SHELL": "bash"}' -e CODEUP_INSTALL_ZSH=true <<<'[[ $SHELL == /bin/bash && ! -e /var/lib/codeup-features/shell ]]'
+form '{"CODEUP_SHELL": "oh-my-zsh", "CODEUP_USERNAME": "dev"}' -e CODEUP_FORM_INSTALL_OH_MY_ZSH=true <<'CHECK'
+/opt/codeup-kasm/bin/session.sh
+[[ $(cat /var/lib/codeup-features/message) == "Not installed: Zsh, Oh My Zsh. See the logs in /var/lib/codeup-features." ]]
+[[ $(getent passwd dev) == *:/bin/bash && $(getent passwd kasm-user) == *:/bin/bash ]]
+[[ $("$SHELL" -c 'echo $SHELL') == /bin/bash ]]
+CHECK
+docker run --rm --network none -v "$root/common/tests:/tests:ro" --entrypoint /bin/bash "$image" /tests/waiting-shell.sh
 
 # Reusing a container keeps the tools and retries what failed.
 docker run --rm --network none --entrypoint /bin/bash -e CODEUP_INSTALL_KUBECTL=true -e CODEUP_INSTALL_HELM=true "$image" -ec '

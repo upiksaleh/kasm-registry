@@ -53,6 +53,9 @@ def load_form(folder, settings):
 def pick_form(feature):
     """Describe the choice to install a feature at session start. Its text comes from feature.json."""
     label, help = f"Install {feature['name']}", feature["description"]
+    if feature["shell"]:
+        # Users pick it as their shell, so the form has no field of its own.
+        help += " Users pick it as their shell. For everyone, it is the default unless you choose another shell above."
     return {
         "form": {"label": label, "value": "false", "input_type": "select", "help": f"{help} Ready shortly after the desktop opens.",
                  "options": [{"value": "false", "label": "No"}, {"value": "true", "label": "Yes"}]},
@@ -68,28 +71,47 @@ def with_shells(options, shells):
 
 
 def image_settings(root, features):
-    """Return the launch form fields and the New page fields of an image, and the features it has or can install."""
+    """Return the launch form fields and the New page fields of an image, and the features that sessions can add to it.
+
+    The form has the fields of all these features. site/lib/codeup-settings.js leaves out those that a workspace does not offer.
+    """
     settings = merge_settings(root, features)
     base = root / BASE
     entries = list(load_form(base, check_settings(read_json(base / "settings.json"), base / "settings.json")).items())
-    shells = []
+
+    def add(name, feature):
+        """Add the settings of a feature. Most follow at the end."""
+        keys = []
+        for key, entry in load_form(root / FOLDER / name, feature["settings"]).items():
+            order = [item for item, _ in entries]
+            if "after" in entry and entry["after"] not in order:
+                raise ValueError(f"{key} of {name} follows {entry['after']}, which this image does not have")
+            entries.insert(order.index(entry["after"]) + 1 if "after" in entry else len(entries), (key, entry))
+            keys.append(key)
+        return keys
+
+    shells, picks, installs = [], {}, []
     for name in features:
         feature = load_feature(root, name)
         if "shell" in feature:
             shells.append({"label": feature["name"], "value": feature["shell"]})
-        for key, entry in load_form(root / FOLDER / name, feature["settings"]).items():
-            keys = [item for item, _ in entries]
-            if "after" in entry and entry["after"] not in keys:
-                raise ValueError(f"{key} of {name} follows {entry['after']}, which this image does not have")
-            entries.insert(keys.index(entry["after"]) + 1 if "after" in entry else len(entries), (key, entry))
-
-    picks = {}
-    for name in on_demand_features(root, features):
+        add(name, feature)
+    for name, label, _, shell in on_demand_features(root, features):
         key, _ = on_demand_setting(name)
-        picks[key] = name
-        entries.append((key, pick_form(load_feature(root, name))))
+        feature = load_feature(root, name)
+        entry = key, pick_form({**feature, "shell": shell})
+        picks[name] = {"key": key, "fields": add(name, feature)}
+        if shell:
+            picks[name]["shell"] = name
+            shells.append({"label": label, "value": name})
+            installs.append(entry)
+        else:
+            entries.append(entry)
+    # The page asks for these next to the shell.
+    place = [key for key, _ in entries].index("CODEUP_SHELL") + 1
+    entries[place:place] = installs
 
-    form, page, switches, on_demand = [], [], {}, {}
+    form, page, switches = [], [], {}
     for key, entry in entries:
         setting = settings[key]
         field = {"key": key, **FIELD, **entry["form"]}
@@ -97,16 +119,13 @@ def image_settings(root, features):
         defaults = {**field, **entry["page"]}
         if key == "CODEUP_SHELL":
             field["options"] = with_shells(field["options"], shells)
-            defaults["options"] = with_shells(defaults["options"], shells)
+            # Administrators set a default from the image. Installing a shell for everyone makes it the default.
+            defaults["options"] = with_shells(defaults["options"], [item for item in shells if item["value"] not in picks])
         if "pattern" in setting:
             for item in (field, defaults):
                 if item["input_type"] != "select":
                     item["validator_regex"] = f"^({setting['pattern']})?$"
-        # A catalog entry names the features that its form offers.
-        if key in picks:
-            on_demand[picks[key]] = field
-        # Bash alone is not a choice.
-        elif field["input_type"] != "select" or len([o for o in field["options"] if o["value"] != "default"]) > 1:
+        if (key, entry) not in installs:
             form.append(field)
         switch = defaults.pop("switch", None)
         page.append({name: defaults[name] for name in (
@@ -116,7 +135,7 @@ def image_settings(root, features):
         if switch:
             page.append({"key": setting["switch"], "asks": key, "input_type": "select", **switch, "options": [
                 {"value": "true", "label": "Let users choose"}, {"value": "false", "label": "Disabled"}]})
-    return {"form": form, "page": page, "switches": switches, "on_demand": on_demand, "installed": features}
+    return {"form": form, "page": page, "switches": switches, "picks": picks, "installed": features}
 
 
 def all_settings(root):

@@ -1,7 +1,7 @@
 #!/bin/bash
 profile -e CODEUP_SHELL=zsh <<'CHECK'
 [[ $SHELL == /usr/bin/zsh && ! -w /opt/codeup-kasm/share/zsh/zshrc ]]
-[[ $(grep -c '/opt/codeup-kasm/share/zsh/zshrc' /etc/zsh/zshenv) == 1 ]]
+[[ $(grep -c 'cp -T /opt/codeup-kasm/share/zsh/zshrc' /etc/zsh/zshenv) == 1 ]]
 [[ ! -e ~/.zshrc ]]
 zsh -c true
 [[ ! -e ~/.zshrc ]]

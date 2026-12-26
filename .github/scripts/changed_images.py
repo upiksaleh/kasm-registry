@@ -53,7 +53,7 @@ def discover_images(root=Path(".")):
     if (root / legacy_images.FOLDER).is_dir():
         return legacy_images.discover_images(root)
     # Every image carries the installers that a session can run.
-    shared = ["common/", *(f"{FOLDER}/{feature}/" for feature in on_demand_features(root))]
+    shared = ["common/", *(f"{FOLDER}/{feature.name}/" for feature in on_demand_features(root))]
     images = load_images(root)
     rows = []
     for name, image in images.items():

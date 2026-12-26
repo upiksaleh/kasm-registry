@@ -282,10 +282,10 @@ with TemporaryDirectory() as repo:
         ({"version": commit, "sha256": {"amd64": checksum}, "source": archive}, "A source needs a commit"),
         *(({"on_demand": True, "version": "1.0", "sha256": checksum, **change}, error) for change, error in (
             ({"on_demand": False}, "Invalid on_demand"), ({"sha256": {}}, "Invalid sha256"),
-            ({"depends": ["fish"], "shell": "zsh"}, "on_demand does not support depends, shell"),
-            ({"settings": {"CODEUP_TEST": {}}}, "on_demand does not support settings"),
-            ({"version": commit, "source": archive}, "on_demand does not support source"))),
-        ({"on_demand": True}, "on_demand needs install.sh, version and sha256"),
+            ({"without": ["fish"]}, "on_demand does not support without"),
+            ({"shell": "fish"}, "needs the name of its feature"),
+            ({"settings": {"CODEUP_TEST": {"file": "/opt/{value}"}}}, "needs a pattern for a setting with file"))),
+        ({"on_demand": True, "version": "1.0"}, "on_demand needs install.sh, and sha256 for a version"),
         *(({"version": commit, "sha256": checksum, "source": dict(archive, **change)}, "Invalid source") for change in (
             {"repository": "../parent"}, {"repository": "http://invalid"}, {"ref": "a..b"}, {"type": "git"})),
     ):

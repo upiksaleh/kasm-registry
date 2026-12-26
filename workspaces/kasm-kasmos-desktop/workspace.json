@@ -26,14 +26,5 @@
       "uncompressed_size_mb": 9092
     }
   ],
-  "codeup_settings": {
-    "features": [
-      "cloudflared",
-      "helm",
-      "kubectl",
-      "netbird",
-      "tailscale",
-      "terraform"
-    ]
-  }
+  "codeup_settings": true
 }

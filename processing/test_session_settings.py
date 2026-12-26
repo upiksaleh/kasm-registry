@@ -52,7 +52,10 @@ with TemporaryDirectory() as tmp:
     images = all_settings(root)
     assert list(images) == ["kasm-core", "kasm-core-shells"]
     core, desktop = images.values()
-    assert [field["key"] for field in core["form"]] == ["CODEUP_USERNAME", "CODEUP_ACCESS"]
+    assert [field["key"] for field in core["form"]] == ["CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_ACCESS"]
+    # The form code leaves out a shell field with Bash alone.
+    assert core["form"][1]["options"] == [
+        {"label": "Workspace default", "value": "default"}, {"label": "Bash", "value": "bash"}]
     fields = {field["key"]: field for field in desktop["form"]}
     assert list(fields) == ["CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_COLOR", "CODEUP_ACCESS"]
     assert fields["CODEUP_SHELL"]["options"] == [
@@ -82,21 +85,50 @@ with TemporaryDirectory() as tmp:
     feature("kube-tool", on_demand=True, version="1.0", sha256="a" * 64)
     core, desktop = all_settings(root).values()
     assert core["switches"]["CODEUP_INSTALL_KUBE_TOOL"] == "CODEUP_FORM_INSTALL_KUBE_TOOL"
-    assert list(core["on_demand"]) == list(desktop["on_demand"]) == ["kube-tool"]
-    assert core["on_demand"]["kube-tool"]["key"] == core["page"][-1]["key"] == "CODEUP_INSTALL_KUBE_TOOL"
-    assert "CODEUP_INSTALL_KUBE_TOOL" not in [field["key"] for field in core["form"] + desktop["form"]]
+    assert core["picks"] == desktop["picks"] == {"kube-tool": {"key": "CODEUP_INSTALL_KUBE_TOOL", "fields": []}}
+    assert core["form"][-1]["key"] == core["page"][-1]["key"] == "CODEUP_INSTALL_KUBE_TOOL"
     staged = root / "staged"
     stage_session(root, staged / "core", ["access"])
-    assert (staged / "core/on_demand.txt").read_text() == "kube-tool Kube-Tool\n"
+    assert (staged / "core/on_demand.txt").read_text() == "kube-tool . . Kube-Tool\n"
     assert sorted(path.name for path in (staged / "core/on_demand").rglob("*")) == ["install.sh", "kube-tool", "kube-tool.sh", "session.sh"]
     assert (staged / "core/on_demand/kube-tool/session.sh").stat().st_mode & 0o777 == 0o755
     write(shells, "prompt\nfish\nkube-tool\n")
     core, desktop = all_settings(root).values()
-    assert list(core["on_demand"]) == ["kube-tool"] and not desktop["on_demand"] and "kube-tool" in desktop["installed"]
+    assert list(core["picks"]) == ["kube-tool"] and not desktop["picks"] and "kube-tool" in desktop["installed"]
     assert not [key for key in desktop["switches"] if "INSTALL" in key]
     stage_session(root, staged / "desktop", ["access", "kube-tool"])
     assert (staged / "desktop/on_demand.txt").read_text() == "" and not (staged / "desktop/on_demand").exists()
     assert "INSTALL" not in (staged / "desktop/settings.json").read_text()
+
+    # A session can install a shell and what depends on it. Users pick them in the shell field, and only their settings
+    # get a field of their own. The image cannot check a file that is not there yet.
+    write(shells, "zsh\n")
+    for name in ("zsh", "prompt"):
+        write(f"features/{name}/install.sh", "")
+    color["file"] = "/opt/colors/{value}"
+    feature("zsh", shell="zsh", on_demand=True)
+    feature("prompt", {"CODEUP_COLOR": color}, {"CODEUP_COLOR": prompt}, depends=["zsh"], on_demand=True)
+    core, desktop = all_settings(root).values()
+    options = {field["key"]: [option["value"] for option in field["options"]] for field in core["form"]}
+    assert options["CODEUP_SHELL"] == ["default", "zsh", "prompt", "bash"]
+    assert list(options) == ["CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_COLOR", "CODEUP_ACCESS", "CODEUP_INSTALL_KUBE_TOOL"]
+    assert [field["key"] for field in core["page"]][1:5] == [
+        "CODEUP_SHELL", "CODEUP_INSTALL_ZSH", "CODEUP_INSTALL_PROMPT", "CODEUP_COLOR"]
+    assert core["picks"]["prompt"] == {"key": "CODEUP_INSTALL_PROMPT", "fields": ["CODEUP_COLOR"], "shell": "prompt"}
+    assert list(desktop["picks"]) == ["kube-tool", "prompt"]
+    for name, features, line in (("early", ["access"], "zsh zsh . Zsh\nprompt zsh zsh Prompt\n"),
+                                 ("late", ["access", "zsh"], "prompt zsh . Prompt\n")):
+        stage_session(root, staged / name, features)
+        assert (staged / name / "on_demand.txt").read_text() == "kube-tool . . Kube-Tool\n" + line
+        settings = json.loads((staged / name / "settings.json").read_text())
+        assert "file" not in settings["CODEUP_COLOR"] and settings["CODEUP_COLOR"]["pattern"]
+        assert settings["CODEUP_SHELL"]["installs"]["prompt"] == "CODEUP_INSTALL_PROMPT"
+    stage_session(root, staged / "both", ["access", "zsh", "prompt"])
+    assert "installs" not in (staged / "both/settings.json").read_text() and "/opt/colors" in (staged / "both/settings.json").read_text()
+    feature("zsh", shell="zsh")
+    with check.assertRaisesRegex(ValueError, "zsh needs on_demand too"):
+        all_settings(root)
+    feature("zsh", shell="zsh", on_demand=True)
 
     def rejects(error, form, settings=None):
         feature("access", settings or {"CODEUP_ACCESS": switch}, form)
