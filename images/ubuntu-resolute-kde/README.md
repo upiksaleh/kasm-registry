@@ -4,25 +4,27 @@
 Konsole, Kate, Okular, Gwenview, Ark, Spectacle and System Settings. It needs no additional container permissions.
 
 **This image is experimental.** It is built on Kasm's development image for Ubuntu 26.04, because Kasm has no released one yet.
-It has its own version and is rebuilt every Sunday. In the registry it appears as **Ubuntu 26 KDE**.
+So it has no stable tag. In the registry it appears as **Ubuntu 26 KDE**.
 
 ## Try the published image
 
-Set a unique `VNC_PW` in your shell first. For a local build, replace `:1.0.0` with `:local`.
+Set a unique `VNC_PW` in your shell first. For a local build, replace the tag with `:local`.
 
 ```sh
 docker run --rm --shm-size=1g -p 127.0.0.1:6901:6901 \
   -e VNC_PW="${VNC_PW:?Set VNC_PW first}" \
-  codeupid/ubuntu-resolute-kde:1.0.0
+  codeupid/ubuntu-resolute-kde:1.19.0-rolling-weekly
 ```
 
 Open [KasmVNC](https://127.0.0.1:6901/) and sign in as `kasm_user` with that password.
 
 | Tag | Content |
 | --- | --- |
-| `1.0.0` | The version in the registry, rebuilt every Sunday |
-| `latest` | The same as the newest version |
+| `1.19.0-rolling-weekly`, `latest` | The default in the registry, updated on Sunday |
+| `1.19.0-rolling-daily` | The newest tested build |
 | `develop` | The last change in the repository |
+
+The tag `1.0.0` from December 2026 gets no more updates. A workspace that uses it needs a new **Docker Image** in Kasm.
 
 ## Configure Kasm
 

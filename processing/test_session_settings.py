@@ -30,7 +30,7 @@ with TemporaryDirectory() as tmp:
 
     for file in ("settings.json", "form.json"):
         write(f"common/{file}", (ROOT / "common" / file).read_text())
-    write("images/kasm-core/image.json", {"title": "Core", "description": "Test", "from": "kasmweb/core", "update": "kasm"})
+    write("images/kasm-core/image.json", {"title": "Core", "description": "Test", "from": "kasmweb/core"})
     write("images/kasm-core/features.txt", "access\n")
     write("images/kasm-core-shells/image.json", {"title": "Shells", "description": "Test", "from": "kasm-core"})
     shells = "images/kasm-core-shells/features.txt"

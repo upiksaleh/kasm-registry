@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import NamedTuple, Optional
 
 import legacy_images
 from changed_images import INPUTS, VERSIONS as VERSIONS_FILE, batches, can_promote, git, push_images, repository_exists, select_images
-from resolve_features import KASM, archive_pin, archive_source
+from resolve_features import archive_pin, archive_source, has_tag, is_base
 
 
 OCI = "org.opencontainers.image."
@@ -133,18 +134,24 @@ def repo(row):
     return "codeupid/" + row["image"]
 
 
-def is_custom(row):
-    """Tell the images with their own version and schedule from those that follow Kasm."""
-    return "update" in row
+def families(rows):
+    """Group each image on an outside base with the images built on it, base first."""
+    return [[row, *(child for child in rows if child["from"] == row["image"])] for row in rows if is_base(row)]
 
 
-def on_kasm(row):
-    """Tell the images built on Kasm's from those built on another image of ours."""
-    return row["from"].startswith(KASM) and not is_custom(row)
+failures = []
 
 
-def parents_first(rows):
-    return sorted(rows, key=lambda row: not on_kasm(row))
+@contextmanager
+def isolated(family, tag):
+    """Let a failed image keep its published tag, together with its family, while all others go on."""
+    try:
+        yield
+    except (FileNotFoundError, RuntimeError, ValueError) as error:
+        reason = "a build or its tests failed" if isinstance(error, FileNotFoundError) else error
+        names = ", ".join(row["image"] for row in family)
+        print(f"::error::{tag} stays as it is for {names}: {reason}")
+        failures.append(names)
 
 
 def matches(labels, recipe, version, parent, revision=None):
@@ -155,6 +162,8 @@ def matches(labels, recipe, version, parent, revision=None):
 
 
 def parent_ref(row, version, tag):
+    if has_tag(row):
+        return row["from"]
     if tag == "develop":
         tag = version + "-rolling-weekly"
     return f"{row['from']}:{tag}"
@@ -180,9 +189,11 @@ def released_recipes(revision):
 
 def stable_recipes(rows, version, approve):
     """Keep each released recipe until an explicit release accepts edits on the default branch."""
+    # Kasm has no stable version of a base with a tag of its own.
+    rows = [row for family in families(rows) if not has_tag(family[0]) for row in family]
     old = {}
     revisions = {}
-    families = {}
+    bases = {}
     for row in rows:
         name = row["image"]
         index, members = published(f"{repo(row)}:{version}", optional=True)
@@ -202,19 +213,19 @@ def stable_recipes(rows, version, approve):
         if len(refs) != 1:
             raise ValueError(f"Inconsistent stable revisions: {name}:{version}")
         revisions[name] = refs.pop()
-        family = name if on_kasm(row) else row["from"]
-        if on_kasm(row) or family not in families:
-            families[family] = revisions[name]
+        base = name if is_base(row) else row["from"]
+        if is_base(row) or base not in bases:
+            bases[base] = revisions[name]
 
     head = os.environ["GITHUB_SHA"]
     result = []
     for row in rows:
         name = row["image"]
-        family = name if on_kasm(row) else row["from"]
+        base = name if is_base(row) else row["from"]
         # Recover a missing tag from its released family. New images wait for release.
-        if revisions and family not in families and not approve:
+        if revisions and base not in bases and not approve:
             continue
-        revision = revisions.get(name, families.get(family, head))
+        revision = revisions.get(name, bases.get(base, head))
         frozen = released_recipes(revision).get(name) if revision != head else row
         if name in revisions:
             if not frozen or any(item.labels.get(RECIPE) != frozen["recipe"] for item in old[name].values()):
@@ -226,27 +237,36 @@ def stable_recipes(rows, version, approve):
     return result, old
 
 
+def outdated(members):
+    """Find builds that need new packages, because a base with a tag of its own can stay the same for a long time."""
+    limit = datetime.now(timezone.utc) - timedelta(days=6)
+    return {arch for arch, item in members.items() if datetime.fromisoformat(item.labels[OCI + "created"]) < limit}
+
+
 def plan_channel(rows, version, channel, selected=None, force=False, approve=False):
     """Compare the parent and recipe of each platform independently."""
     tag = {"develop": "develop", "daily": version + "-rolling-daily", "stable": version}[channel]
     if tag == version:
         rows, stable = stable_recipes(rows, version, approve)
     jobs = []
-    for first in rows:
-        if not on_kasm(first):
-            continue
-        children = [r for r in rows if r["from"] == first["image"]]
+    for first, *children in families(rows):
         if selected is not None and not any(r["image"] in selected for r in [first, *children]):
             continue
         base = parent_ref(first, version, tag)
-        parents = upstream(base)
+        try:
+            parents = upstream(base)
+        except (RuntimeError, ValueError) as error:
+            # Without a digest, only the builds of this family fail.
+            print(f"::error::{first['image']}: {error}")
+            parents = dict.fromkeys(ARCHES, "")
         ref = f"{repo(first)}:{tag}"
         existing = stable[first["image"]] if tag == version else published(ref, optional=True)[1]
+        old = outdated(existing) if has_tag(first) and channel == "daily" else ()
         rebuild = set()
         for arch in ARCHES:
             current = existing.get(arch)
             if (not current or not matches(current.labels, first["recipe"], version, parents[arch], first.get("revision"))
-                    or (force and first["image"] in selected)):
+                    or arch in old or (force and first["image"] in selected)):
                 rebuild.add(arch)
                 jobs.append(dict(first, tag=tag, arch=arch, version=version, base=base, digest=parents[arch]))
             else:
@@ -278,38 +298,6 @@ def new_images(rows):
     return sorted(row["image"] for row in rows if published(f"{repo(row)}:{tag}", optional=True)[0] is None)
 
 
-def is_published(row):
-    """Tell whether the version of a custom image is on Docker Hub for every platform."""
-    return set(published(f"{repo(row)}:{row['version']}", optional=True)[1]) == set(ARCHES)
-
-
-def due(row, now):
-    """Decide whether the version tag of a custom image needs a new build. A failed one is due again the next night."""
-    if row["update"] == "manual":
-        return False
-    _, members = published(f"{repo(row)}:{row['version']}", optional=True)
-    if set(members) != set(ARCHES):
-        return True
-    # Weekly images are rebuilt on Sunday and monthly ones on the first day, in the time zone of the schedule.
-    start = now.astimezone(timezone(timedelta(hours=8))).replace(hour=0, minute=0, second=0, microsecond=0)
-    start -= timedelta(days=(start.weekday() + 1) % 7 if row["update"] == "weekly" else start.day - 1)
-    return any(datetime.fromisoformat(item.labels[OCI + "created"]) < start for item in members.values())
-
-
-def plan_custom(rows, tag):
-    """Build both platforms of custom images on the current digest of their base."""
-    jobs = []
-    for row in rows:
-        try:
-            parents = upstream(row["from"])
-        except (RuntimeError, ValueError) as error:
-            # Let the build of this image fail and all others go on.
-            print(f"::error::{row['image']}: {error}")
-            parents = dict.fromkeys(ARCHES, "")
-        jobs.extend(dict(row, tag=tag or row["version"], arch=arch, base=row["from"], digest=parents[arch]) for arch in ARCHES)
-    return jobs
-
-
 def plan():
     rows = select_images()
     event = os.environ["GITHUB_EVENT_NAME"]
@@ -318,11 +306,8 @@ def plan():
     if mode not in ("check", "daily", "weekly", "rebuild", "release"):
         raise ValueError("Unknown operation")
     name = os.environ.get("IMAGE_NAME")
-    custom = [row for row in rows if is_custom(row)]
-    rows = [row for row in rows if not is_custom(row)]
-    release = [row for row in custom if mode == "release" and row["image"] == name]
-    if name and mode != "rebuild" and not release:
-        raise ValueError("The image input only applies to rebuild, and to release for a custom image")
+    if name and mode != "rebuild":
+        raise ValueError("The image input only applies to rebuild")
     if version and version not in SUPPORTED:
         raise ValueError("Unsupported Kasm version")
     versions = [version] if version else SUPPORTED
@@ -333,7 +318,7 @@ def plan():
         if event == "push":
             selected = {r["image"] for r in push_images()}
         else:
-            selected = {r["image"] for r in rows + custom if not name or r["image"] == name}
+            selected = {r["image"] for r in rows if not name or r["image"] == name}
             if not selected or (version and version != DEFAULT):
                 raise ValueError("Choose a known image and the default Kasm version for develop")
         if os.environ["PUBLISH"] == "true":
@@ -342,18 +327,9 @@ def plan():
             jobs = plan_channel(rows, DEFAULT, "develop", selected | set(new), force=mode == "rebuild")
             if new:
                 jobs += plan_channel(rows, DEFAULT, "daily", set(new))
-            changed = [row for row in custom if row["image"] in selected]
-            jobs += plan_custom(changed, "develop")
-            if event == "push":
-                # The catalog offers a custom image by its version, so a new version does not wait for the night.
-                jobs += plan_custom([row for row in changed if row["update"] != "manual" and not is_published(row)], None)
         else:
-            jobs = [dict(r, tag="develop", version=r.get("version", DEFAULT), arch=arch)
-                    for r in rows + custom if r["image"] in selected for arch in ARCHES]
-    elif release:
-        if version:
-            raise ValueError("A custom image has its own version. Leave the Kasm version empty")
-        jobs = plan_custom(release, None)
+            jobs = [dict(r, tag="develop", version=DEFAULT, arch=arch)
+                    for r in rows if r["image"] in selected for arch in ARCHES]
     elif mode == "release":
         if not version:
             raise ValueError("Specify the exact Kasm version for a stable release")
@@ -370,24 +346,18 @@ def plan():
         elif DEFAULT in versions:
             # Pick up new images whose first run failed.
             new = new_images(rows)
-        if mode == "check" and not version:
-            now = datetime.now(timezone.utc)
-            jobs.extend(plan_custom([row for row in custom if due(row, now)], None))
 
     # Only stable builds have a released revision. They keep its versions of the features.
     resolve_sources([row for row in jobs if "revision" not in row])
     for row in jobs:
         row.pop("features", None)
-    targets, custom_targets = {}, {}
+    targets = {}
     if os.environ.get("PUBLISH") == "true":
         for job in jobs:
-            group = custom_targets if is_custom(job) else targets
-            group.setdefault(job["tag"], {}).setdefault(job["image"], []).append(job["arch"])
+            targets.setdefault(job["tag"], {}).setdefault(job["image"], []).append(job["arch"])
     output("targets", targets)
-    output("custom_targets", custom_targets)
-    output("bases", batches([row for row in jobs if on_kasm(row)]))
-    output("children", batches([row for row in jobs if not on_kasm(row) and not is_custom(row)]))
-    output("custom", batches([row for row in jobs if is_custom(row)]))
+    output("bases", batches([row for row in jobs if is_base(row)]))
+    output("children", batches([row for row in jobs if not is_base(row)]))
     output("promote", promote)
     output("new", new)
     # The push below creates these repositories, with the default visibility of the organization.
@@ -454,9 +424,9 @@ def prepare(row):
     base = ""
     if "base" in row:
         base, parent = row["base"], row["digest"]
-        if is_custom(row):
+        if is_base(row):
             digest(parent)
-        elif not on_kasm(row):
+        else:
             arch = row["arch"]
             staged = not parent
             if staged:
@@ -506,55 +476,57 @@ def legacy_size(repository, member, arch):
     return size_mb(subprocess.check_output(["node", "processing/get_image_sizes.js", ref], text=True).strip())
 
 
+def join(family, selected, tag, version, stable):
+    """Join the tested digests of a family with verified, unchanged platforms."""
+    needed = {row["from"] for row in family if row["image"] in selected}
+    digests, pending = {}, []
+    refresh = False
+    for row in family:
+        name = row["image"]
+        arches = selected.get(name, [])
+        if not arches and name not in needed:
+            continue
+        repository = repo(row)
+        ref = f"{repository}:{tag}"
+        members = dict(stable[name] if tag == version else published(ref, optional=set(arches) == set(ARCHES))[1])
+        previous = catalog_sizes(members)
+        for arch in arches:
+            value, size = tested_image(name, tag, arch)
+            _, part = published(f"{repository}@{value}")
+            current = part.get(arch)
+            revision = row.get("revision", os.environ["GITHUB_SHA"])
+            if not current or current.digest != value or current.labels.get(OCI + "revision") != revision:
+                raise ValueError(f"Unexpected build for {ref} on {arch}")
+            members[arch] = current._replace(size_mb=size)
+        verify(row, members, version, upstream(parent_ref(row, version, tag)) if is_base(row) else digests[row["from"]])
+        digests[name] = {arch: item.digest for arch, item in members.items()}
+        if arches:
+            sizes = catalog_sizes(members)
+            for arch in ARCHES:
+                if sizes[arch] is None:
+                    sizes[arch] = legacy_size(repository, members[arch], arch)
+            refresh |= previous != sizes
+            pending.append((name, ref, repository, {arch: (members[arch].digest, sizes[arch]) for arch in ARCHES}))
+    return pending, refresh
+
+
 def publish(rows, targets, approve=False):
-    """Join tested digests with verified, unchanged platforms before moving any channel."""
+    """Move a channel only for the families whose builds all passed. Report those images and whether the catalog changes."""
     pending = []
     refresh = False
     for tag, selected in targets.items():
         version = DEFAULT if tag == "develop" else tag.removesuffix("-rolling-daily")
-        recipes = rows
-        if tag == version:
-            recipes, stable = stable_recipes(rows, version, approve)
-            if set(selected) - {r["image"] for r in recipes}:
-                raise ValueError("Stable recipe selection changed before publication")
-        needed = {r["from"] for r in recipes if r["image"] in selected}
-        digests = {}
-        for row in parents_first(recipes):
-            name = row["image"]
-            arches = selected.get(name, [])
-            if not arches and name not in needed:
-                continue
-            repository = repo(row)
-            ref = f"{repository}:{tag}"
-            members = {}
-            full_build = set(arches) == set(ARCHES)
-            if tag == version:
-                members.update(stable[name])
-            elif not full_build or not refresh:
-                # Full rebuilds only need the old index to detect new catalog choices.
-                _, current = published(ref, optional=full_build)
-                members.update(current)
-            previous = catalog_sizes(members)
-            for arch in arches:
-                value, size = tested_image(name, tag, arch)
-                _, part = published(f"{repository}@{value}")
-                current = part.get(arch)
-                revision = row.get("revision", os.environ["GITHUB_SHA"])
-                if not current or current.digest != value or current.labels.get(OCI + "revision") != revision:
-                    raise ValueError(f"Unexpected build for {ref} on {arch}")
-                members[arch] = current._replace(size_mb=size)
-            parents = upstream(parent_ref(row, version, tag)) if on_kasm(row) else digests[row["from"]]
-            digests[name] = {arch: item.digest for arch, item in members.items()}
-            verify(row, members, version, parents)
-            if arches:
-                sizes = catalog_sizes(members)
-                for arch in ARCHES:
-                    if sizes[arch] is None:
-                        sizes[arch] = legacy_size(repository, members[arch], arch)
-                refresh |= previous != sizes
-                pending.append((ref, repository, {arch: (members[arch].digest, sizes[arch]) for arch in ARCHES}))
+        recipes, stable = stable_recipes(rows, version, approve) if tag == version else (rows, None)
+        if set(selected) - {r["image"] for r in recipes}:
+            raise ValueError("Recipe selection changed before publication")
+        for family in families(recipes):
+            if any(row["image"] in selected for row in family):
+                with isolated(family, tag):
+                    joined, changed = join(family, selected, tag, version, stable)
+                    pending += joined
+                    refresh |= changed
 
-    for ref, repository, values in pending:
+    for _, ref, repository, values in pending:
         command = [*IMAGETOOLS, "create", "-t", ref]
         for arch, (value, size) in values.items():
             command.extend(["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"])
@@ -563,44 +535,7 @@ def publish(rows, targets, approve=False):
         if platforms(manifest) != values:
             raise RuntimeError(f"Platform digest or size mismatch after publishing {ref}")
         summary(f"Published `{ref}` at `{digest(manifest['digest'])}`")
-    return refresh
-
-
-def publish_custom(rows, targets):
-    """Publish each custom image that passed its tests. One that failed keeps its tags and does not hold up the others."""
-    done = set()
-    refresh = False
-    for tag, selected in targets.items():
-        for row in rows:
-            if row["image"] not in selected:
-                continue
-            repository, command, values = repo(row), [], {}
-            try:
-                tested = {arch: tested_image(row["image"], tag, arch) for arch in ARCHES}
-            except FileNotFoundError:
-                print(f"::error::{row['image']}:{tag} did not pass its build and tests. The published image stays.")
-                continue
-            for arch, (value, size) in tested.items():
-                _, part = published(f"{repository}@{value}")
-                current = part.get(arch)
-                if (not current or current.digest != value or current.labels.get(OCI + "revision") != os.environ["GITHUB_SHA"]
-                        or current.labels.get(RECIPE) != row["recipe"]):
-                    raise ValueError(f"Unexpected build for {repository}:{tag} on {arch}")
-                values[arch] = (value, size)
-                command += ["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"]
-            if tag != "develop":
-                previous = catalog_sizes(published(f"{repository}:{tag}", optional=True)[1])
-                refresh |= previous != {arch: size for arch, (_, size) in values.items()}
-            # latest follows the released version, never develop.
-            names = [tag] if tag == "develop" else [tag, "latest"]
-            subprocess.run([*IMAGETOOLS, "create", *(part for name in names for part in ("-t", f"{repository}:{name}")), *command],
-                           check=True)
-            for name in names:
-                if platforms(json.loads(inspect(f"{repository}:{name}", "{{json .Manifest}}"))) != values:
-                    raise RuntimeError(f"Platform digest or size mismatch after publishing {repository}:{name}")
-                summary(f"Published `{repository}:{name}`")
-            done.add(row["image"])
-    return done, refresh
+    return {name for name, *_ in pending}, refresh
 
 
 def alias(repository, tag, value):
@@ -612,24 +547,22 @@ def alias(repository, tag, value):
     summary(f"Promoted `{ref}` to `{value}`")
 
 
-def promote_weekly(rows, version, new=None):
-    """Move the weekly tags to the tested daily set, or give only the new images their first ones."""
+def promotion(family, version, new):
+    """List the weekly tags that move to the tested daily images of a family, and those that keep the weeks before."""
     source, target = version + "-rolling-daily", version + "-rolling-weekly"
-    digests = {}
+    parents = None
     previous, updates = [], []
     refresh = False
-    # Validate the entire set before moving any public release tag.
-    needed = {row["from"] for row in rows if new is not None and row["image"] in new}
-    for row in parents_first(rows):
-        wanted = new is None or row["image"] in new
-        if not wanted and row["image"] not in needed:
+    wanted = [row for row in family if new is None or row["image"] in new]
+    for row in family:
+        # The base also proves that a new image on it belongs to the same daily set.
+        if not wanted or (row not in wanted and row is not family[0]):
             continue
         repository = repo(row)
-        ref = f"{repository}:{source}"
-        value, members = published(ref)
-        verify(row, members, version, None if on_kasm(row) else digests[row["from"]])
-        digests[row["image"]] = {arch: item.digest for arch, item in members.items()}
-        if not wanted:
+        value, members = published(f"{repository}:{source}")
+        verify(row, members, version, parents)
+        parents = parents or {arch: item.digest for arch, item in members.items()}
+        if row not in wanted:
             continue
         old, old_members = published(f"{repository}:{target}", optional=True)
         refresh |= catalog_sizes(old_members) != catalog_sizes(members)
@@ -637,13 +570,24 @@ def promote_weekly(rows, version, new=None):
             if old:
                 previous.append((repository, version + "-previous", digest(old)))
             updates.append((repository, target, value))
-        if version == DEFAULT:
-            if inspect(repository + ":latest", "{{.Manifest.Digest}}", optional=True) != value:
-                updates.append((repository, "latest", value))
-    for change in previous + updates:
-        alias(*change)
-    if not updates:
-        summary(f"Skip `{target}` (all digests already current)")
+        if version == DEFAULT and inspect(repository + ":latest", "{{.Manifest.Digest}}", optional=True) != value:
+            updates.append((repository, "latest", value))
+    return previous, updates, refresh
+
+
+def promote_weekly(rows, version, new=None):
+    """Move the weekly tags to the tested daily set, or give only the new images their first ones."""
+    changes = []
+    refresh = False
+    for family in families(rows):
+        with isolated(family, version + "-rolling-weekly"):
+            previous, updates, changed = promotion(family, version, new)
+            changes.append((previous, updates))
+            refresh |= changed
+    # Keep every rollback tag before moving any other.
+    for group in (*(previous for previous, _ in changes), *(updates for _, updates in changes)):
+        for change in group:
+            alias(*change)
     return refresh
 
 
@@ -670,15 +614,12 @@ if __name__ == "__main__":
     elif command == "publish":
         rows = select_images()
         targets = json.loads(os.environ["TARGETS"])
-        custom_targets = json.loads(os.environ["CUSTOM_TARGETS"])
-        custom = [row for row in rows if is_custom(row)]
-        rows = [row for row in rows if not is_custom(row)]
-        selected = {name for group in [*targets.values(), *custom_targets.values()] for name in group}
+        selected = {name for group in targets.values() for name in group}
         mode = os.environ["PROMOTE"]
         new = json.loads(os.environ["NEW"])
         if not can_promote(None if mode else selected | set(new), "HEAD", "FETCH_HEAD"):
             raise RuntimeError("Newer image changes must pass verification before publication")
-        refresh = publish(rows, targets, approve=os.environ.get("MODE") == "release")
+        done, refresh = publish(rows, targets, approve=os.environ.get("MODE") == "release")
         if mode == "weekly":
             versions = [os.environ["VERSION"]] if os.environ.get("VERSION") else SUPPORTED
             for version in versions:
@@ -686,12 +627,8 @@ if __name__ == "__main__":
         elif new:
             refresh |= promote_weekly(rows, DEFAULT, new)
         output("catalog", refresh)
-        done, refresh = publish_custom(custom, custom_targets)
-        if refresh:
-            output("catalog", refresh)
-        done |= {name for group in targets.values() for name in group}
         hidden = check_public(sorted(done))
         absent = json.loads(os.environ["ABSENT"])
         output("readmes", [name for name in absent if name in done.difference(hidden) and Path("images", name, "README.md").is_file()])
-        if hidden:
+        if hidden or failures:
             sys.exit(1)

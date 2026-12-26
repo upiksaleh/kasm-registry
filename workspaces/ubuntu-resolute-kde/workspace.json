@@ -16,7 +16,12 @@
   "compatibility": [
     {
       "version": "1.19.x",
-      "image": "codeupid/ubuntu-resolute-kde:1.0.0",
+      "image": "codeupid/ubuntu-resolute-kde:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
       "uncompressed_size_mb": 4414
     }
   ],

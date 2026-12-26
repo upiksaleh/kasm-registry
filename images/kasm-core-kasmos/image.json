@@ -1,6 +1,5 @@
 {
   "title": "KasmOS Core",
   "description": "KasmOS KDE Plasma desktop on Debian 12 with Bash and configurable user settings.",
-  "from": "kasmweb/core-kasmos",
-  "update": "kasm"
+  "from": "kasmweb/core-kasmos"
 }

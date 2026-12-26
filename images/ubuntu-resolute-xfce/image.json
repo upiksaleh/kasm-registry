@@ -1,7 +1,5 @@
 {
   "title": "Ubuntu Resolute with XFCE",
   "description": "Ubuntu 26.04 XFCE desktop with configurable user settings. Experimental.",
-  "from": "kasmweb/core-ubuntu-resolute:develop-rolling",
-  "version": "1.0.0",
-  "update": "weekly"
+  "from": "kasmweb/core-ubuntu-resolute:develop-rolling"
 }

@@ -28,7 +28,7 @@ with TemporaryDirectory() as repo:
         (folder / "features.txt").touch()
 
     Path("common").mkdir()
-    image(core, "kasmweb/core-noble", update="kasm")
+    image(core, "kasmweb/core-noble")
     image(bash, core.name)
     for folder in (core, bash):
         (folder / "README.md").write_text("Overview")

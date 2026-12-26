@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 
-from resolve_features import load_images, own_dockerfile
+from resolve_features import has_tag, load_images, own_dockerfile
 
 
 def definition(root, base=None):
@@ -23,8 +23,7 @@ def definition(root, base=None):
         if parent in images:
             parent = f"target:{parent}"
         else:
-            # Custom images name the tag of their base.
-            parent = f"docker-image://{parent}" + ("" if "version" in image else f":{tag}")
+            parent = f"docker-image://{parent}" + ("" if has_tag(image) else f":{tag}")
         targets[name] = {
             "context": "common",
             "contexts": {"base": base or parent, "features": "features", "images": "images"},
@@ -32,8 +31,7 @@ def definition(root, base=None):
             "tags": [f"codeupid/{name}:local"],
         }
         if own_dockerfile(root, name):
-            targets[name] |= {"context": f"images/{name}", "contexts": {"base": base or parent, "common": "common"},
-                              "args": {"VERSION": image["version"]}}
+            targets[name] |= {"context": f"images/{name}", "contexts": {"base": base or parent, "common": "common"}, "args": {}}
     return {"target": targets}
 
 

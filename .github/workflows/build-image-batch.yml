@@ -21,7 +21,7 @@ jobs:
       RECORD: ${{ matrix.tag }}-${{ matrix.arch }}-${{ matrix.image }}
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
         include: ${{ fromJSON(inputs.images) }}
     name: Build ${{ matrix.image }}:${{ matrix.tag }} (${{ matrix.arch }})

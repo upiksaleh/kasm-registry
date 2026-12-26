@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -75,6 +76,18 @@ with patch.dict(manifest["manifests"][0]["annotations"], {release.SIZE_MB: "0"})
     with check.assertRaisesRegex(ValueError, "Invalid uncompressed"):
         release.platforms(manifest)
 
+@contextmanager
+def held_back(reason, *names):
+    """Expect the given images to keep their tags, with this reason, and no error for the others."""
+    release.failures.clear()
+    with patch.object(release, "print", create=True) as error:
+        yield
+    check.assertEqual(release.failures, list(names))
+    check.assertRegex(error.call_args.args[0], reason)
+    release.failures.clear()
+
+
+family = ", ".join(row["image"] for row in rows)
 state = {
     ref(core): (index, {a: Member(parents[a], labels(core, sources[a]), sizes[a]) for a in release.ARCHES}),
     ref(plain): (child, {a: Member(child, labels(plain, parents[a]), sizes[a]) for a in release.ARCHES}),
@@ -135,20 +148,20 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
         assert {target["contexts"]["base"] for target in bake.values()} == {f"docker-image://{ref(core)}@{new}"}
         targets = {daily: {core["image"]: [arm], plain["image"]: [arm]}}
         with patch.object(release.subprocess, "run") as create, patch.object(release, "inspect") as inspect:
-            with check.assertRaises(FileNotFoundError):
-                release.publish(rows, targets)
+            with held_back("a build or its tests failed", family):
+                assert release.publish(rows, targets) == (set(), False)
             create.assert_not_called()
             targets = {daily: {core["image"]: [arm]}}
             inspect.return_value = json.dumps({"digest": index, "manifests": [
                 descriptor(amd, parent), descriptor(arm, new)]})
-            assert not release.publish(rows, targets)
+            assert release.publish(rows, targets) == ({core["image"]}, False)
             create.assert_called_once_with([*release.IMAGETOOLS, "create", "-t", ref(core),
                 "--annotation", f"manifest-descriptor[linux/{amd}]:{release.SIZE_MB}={sizes[amd]}",
                 f"{release.repo(core)}@{parent}",
                 "--annotation", f"manifest-descriptor[linux/{arm}]:{release.SIZE_MB}={sizes[arm]}", candidate], check=True)
             with patch.dict(state[ref(core)][1], {amd: Member(parent, labels(core, base))}), \
                     patch.object(release, "legacy_size", return_value=sizes[amd]) as measure:
-                assert release.publish(rows, targets)
+                assert release.publish(rows, targets)[1]
                 measure.assert_called_once_with(release.repo(core), state[ref(core)][1][amd], amd)
             wrong_size = descriptor(arm, new)
             wrong_size["annotations"][release.SIZE_MB] = "1"
@@ -169,14 +182,14 @@ with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "publis
     }) for a in release.ARCHES}
     for tag in ("develop", daily):
         with patch.dict(state, candidates, clear=True):
-            assert release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})
+            assert release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})[1]
             members = {amd: Member(parent, labels(core, base), sizes[amd])}
             state[ref(core, tag)] = (parent, members)
-            assert release.publish([core], {tag: {core["image"]: [arm]}})
+            assert release.publish([core], {tag: {core["image"]: [arm]}})[1]
             members[arm] = Member(other, labels(core, other), sizes[arm])
-            assert not release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})
+            assert not release.publish([core], {tag: {core["image"]: list(release.ARCHES)}})[1]
             members[arm] = members[arm]._replace(size_mb=4500)
-            assert release.publish([core], {tag: {core["image"]: [arm]}})
+            assert release.publish([core], {tag: {core["image"]: [arm]}})[1]
 
 
 def move(repo, name, value):
@@ -187,11 +200,11 @@ with patch.object(release, "published", side_effect=read), \
         patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
         patch.object(release, "alias", side_effect=move) as alias:
     with patch.dict(state, {ref(omz): (child, {amd: Member(child, labels(omz, parent))})}):
-        with check.assertRaisesRegex(ValueError, "Incomplete"):
-            release.promote_weekly(rows, version)
+        with held_back("Incomplete", family):
+            assert not release.promote_weekly(rows, version)
     with patch.dict(state, {ref(omz): (child, {a: Member(child, labels(omz, parent)) for a in release.ARCHES})}):
-        with check.assertRaisesRegex(ValueError, "inconsistent"):
-            release.promote_weekly(rows, version)
+        with held_back("inconsistent", family):
+            assert not release.promote_weekly(rows, version)
     alias.assert_not_called()
     assert release.promote_weekly(rows, version)
     for row in rows:
@@ -224,7 +237,7 @@ with patch.object(release, "published", side_effect=read), \
     assert release.new_images(rows) == []
     # It still has to be built on the tested daily parent.
     state[ref(omz)] = (new, {a: Member(new, labels(omz, new), sizes[a]) for a in release.ARCHES})
-    with check.assertRaisesRegex(ValueError, "inconsistent"):
+    with held_back("inconsistent", family):
         release.promote_weekly(rows, version, [omz["image"]])
 
 with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLISH="false"), \
@@ -307,7 +320,7 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
     source.assert_called_once_with("kasmweb/core-test:" + version)
     assert len(jobs) == 6
     assert all(job["revision"] == current and job["tag"] == version for job in jobs)
-    assert all(job["base"] == ref(core, version) for job in jobs if not release.on_kasm(job))
+    assert all(job["base"] == ref(core, version) for job in jobs if not release.is_base(job))
     # First publication refreshes Pages, and stable never targets a rolling tag.
     candidates = {f"{release.repo(core)}@{parents[a]}": (parents[a], {
         a: Member(parents[a], {**labels(core, sources[a], current), release.CHANNEL: version})
@@ -315,13 +328,13 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
     targets = {version: {core["image"]: list(release.ARCHES)}}
     with patch.dict(state, candidates), patch.object(release, "tested_image", side_effect=lambda _, tag, a: (parents[a], sizes[a])), \
             patch.object(release.subprocess, "run") as create, patch.object(release, "inspect", return_value=json.dumps(manifest)):
-        assert release.publish([core], targets)
+        assert release.publish([core], targets)[1]
         create.assert_called_once()
         command = create.call_args.args[0]
         assert ref(core, version) in command and set(candidates).issubset(command)
         create.reset_mock()
         source.return_value = {amd: new, arm: other}
-        with check.assertRaisesRegex(ValueError, "inconsistent"):
+        with held_back("inconsistent", core["image"]):
             release.publish([core], targets)
         create.assert_not_called()
         source.return_value = sources
@@ -405,111 +418,119 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLI
     output.assert_any_call("absent", [omz["image"]])
     output.assert_any_call("new", [omz["image"]])
 
-# A custom image follows its own schedule. Its version tag moves on its own, and develop with the default branch.
-own = {"image": "own", "from": "ubuntu:24.04", "version": "2.1.0", "update": "weekly", "recipe": "own", "features": []}
-manual = dict(own, image="own-manual", update="manual")
-monthly = dict(own, image="own-monthly", update="monthly")
-zone = timezone(timedelta(hours=8))
+# An image whose base has a tag of its own gets the same channels on that base, except for the stable version.
+own = {"image": "own", "from": "example/desktop:2", "recipe": "own", "features": []}
+tools = dict(own, image="own-tools", **{"from": "own"}, recipe="tools")
+mixed = [*rows, own, tools]
+now = datetime.now(timezone.utc)
 
 
-def own_image(created, revision="current"):
-    return {arch: Member(parents[arch], {release.RECIPE: "own", release.OCI + "revision": revision,
-                                         release.OCI + "created": created.astimezone(timezone.utc).isoformat()}) for arch in release.ARCHES}
+def built(row, digests, days=0, tag=daily):
+    """Describe a published index whose platforms have the digests of `parents`."""
+    created = (now - timedelta(days=days)).isoformat(timespec="seconds")
+    return {ref(row, tag): (index, {a: Member(parents[a], {
+        **labels(row, digests[a], "current"), release.OCI + "created": created}, sizes[a]) for a in release.ARCHES})}
 
 
-# 27 December 2026 is a Sunday. The nightly check runs at 03:15.
-for row, now, created, expected in (
-    (own, datetime(2026, 12, 27, 3, 15), datetime(2026, 12, 20, 3, 40), True),
-    (own, datetime(2026, 12, 28, 3, 15), datetime(2026, 12, 27, 3, 40), False),
-    (own, datetime(2027, 1, 2, 3, 15), datetime(2026, 12, 27, 3, 40), False),
-    # A build that failed on Sunday is due again on Monday, and one made in between does not move the next Sunday.
-    (own, datetime(2026, 12, 28, 3, 15), datetime(2026, 12, 20, 3, 40), True),
-    (own, datetime(2027, 1, 3, 3, 15), datetime(2027, 1, 1, 12, 0), True),
-    (monthly, datetime(2027, 1, 1, 3, 15), datetime(2026, 12, 1, 3, 40), True),
-    (monthly, datetime(2026, 12, 31, 3, 15), datetime(2026, 12, 1, 3, 40), False),
-    (monthly, datetime(2027, 1, 20, 3, 15), datetime(2027, 1, 1, 3, 40), False),
-    (manual, datetime(2028, 1, 1, 3, 15), datetime(2026, 12, 1, 3, 40), False),
-):
-    with patch.object(release, "published", return_value=(index, own_image(created.replace(tzinfo=zone)))) as lookup:
-        assert release.due(row, now.replace(tzinfo=zone).astimezone(timezone.utc)) == expected, (row["image"], now)
-with patch.object(release, "published", return_value=(None, {})) as lookup:
-    # A new version is published the next night. A manual image always waits for release.
-    assert release.due(own, datetime.now(timezone.utc)) and release.due(monthly, datetime.now(timezone.utc))
-    lookup.assert_called_with("codeupid/own-monthly:2.1.0", optional=True)
-    assert not release.due(manual, datetime.now(timezone.utc))
+def lookup(base):
+    """Kasm's images are readable, but the base of `own` is gone."""
+    if base == own["from"]:
+        raise RuntimeError("Cannot inspect")
+    return sources
 
 
-def plan(selected=(), broken=False, exists=True, **env):
-    values = dict(GITHUB_EVENT_NAME="workflow_dispatch", MODE="", VERSION="", IMAGE_NAME="", SCHEDULE="", PUBLISH="true")
+def planned(jobs):
+    return [(job["image"], job["arch"], job["digest"]) for job in jobs]
+
+
+assert [[row["image"] for row in group] for group in release.families(mixed)] == [
+    [row["image"] for row in rows], ["own", "own-tools"]]
+with patch.dict(state, {**built(own, sources), **built(tools, parents)}), patch.object(release, "published", side_effect=read), \
+        patch.object(release, "upstream", return_value=sources) as source:
+    assert release.plan_channel(mixed, version, "daily") == []
+    source.assert_called_with("example/desktop:2")
+    source.reset_mock()
+    jobs = release.plan_channel(mixed, version, "develop", {"own"})
+    source.assert_called_once_with("example/desktop:2")
+    assert planned(jobs) == [(own["image"], a, sources[a]) for a in release.ARCHES] + [(tools["image"], a, "") for a in release.ARCHES]
+    # Such a base can stay the same for weeks, so new packages come from a build every week. Kasm's change often enough.
+    for days, expected in ((5, 0), (7, 4)):
+        with patch.dict(state, built(own, sources, days)):
+            assert len(release.plan_channel(mixed, version, "daily")) == expected
+    with patch.dict(state, built(core, sources, 30)):
+        assert release.plan_channel(mixed, version, "daily") == []
+    # A base that cannot be read fails only the builds on it.
+    source.side_effect = lookup
+    with patch.object(release, "print", create=True) as error:
+        assert planned(release.plan_channel(mixed, version, "daily")) == [
+            (row["image"], a, "") for row in (own, tools) for a in release.ARCHES]
+        assert error.call_args.args[0] == "::error::own: Cannot inspect"
+    with TemporaryDirectory() as tmp, patch.dict(os.environ, RUNNER_TEMP=tmp, PUBLISH="true", GITHUB_SHA="current"), \
+            patch.object(release, "output"), check.assertRaisesRegex(ValueError, "Invalid registry digest"):
+        release.prepare(dict(own, tag=daily, version=version, arch=amd, base=own["from"], digest=""))
+    with patch.dict(os.environ, GITHUB_SHA=current):
+        for approve in (False, True):
+            assert {job["image"] for job in release.plan_channel(mixed, version, "stable", approve=approve)} <= {r["image"] for r in rows}
+
+# An image that fails keeps its tags together with its family. The others are published and promoted.
+candidates = {f"{release.repo(row)}@{parents[a]}": (parents[a], {a: Member(parents[a], labels(row, digests[a], "current"))})
+              for row, digests in ((core, sources), (plain, parents), (omz, parents), (own, sources), (tools, parents))
+              for a in release.ARCHES}
+everything = {daily: {row["image"]: list(release.ARCHES) for row in mixed}}
+for broken, others in ((own, rows), (tools, rows), (plain, [own, tools])):
+    def tested(name, tag, arch):
+        if name == broken["image"] and arch == arm:
+            raise FileNotFoundError
+        return parents[arch], sizes[arch]
+
+    kept = family if broken is plain else "own, own-tools"
+    with patch.dict(os.environ, GITHUB_SHA="current"), patch.dict(state, candidates, clear=True), \
+            patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=sources), \
+            patch.object(release, "tested_image", side_effect=tested), patch.object(release.subprocess, "run") as create, \
+            patch.object(release, "inspect", return_value=json.dumps(manifest)):
+        with held_back("a build or its tests failed", kept):
+            assert release.publish(mixed, everything) == ({row["image"] for row in others}, True)
+        assert [call.args[0][5] for call in create.call_args_list] == [ref(row) for row in others]
+old = {ref(row, tag): (new, {}) for row in mixed for tag in (weekly, "latest")}
+sets = {**built(core, sources), **built(plain, parents), **built(omz, parents), **built(own, sources), **built(tools, parents)}
+for missing, others in ((ref(tools), rows), (ref(omz), [own, tools])):
+    with patch.dict(state, {**old, **sets, missing: (index, {})}, clear=True), patch.object(release, "published", side_effect=read), \
+            patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
+            patch.object(release, "alias") as alias:
+        with held_back("Incomplete", family if missing == ref(omz) else "own, own-tools"):
+            assert release.promote_weekly(mixed, version)
+        assert [call.args[:2] for call in alias.call_args_list] == [
+            *((release.repo(row), version + "-previous") for row in others),
+            *((release.repo(row), tag) for row in others for tag in (weekly, "latest"))]
+
+
+def plan(selected=(), **env):
+    values = dict(GITHUB_EVENT_NAME="workflow_dispatch", MODE="", VERSION="", IMAGE_NAME="", SCHEDULE="", PUBLISH="true", GITHUB_SHA=current)
     with patch.dict(os.environ, {**values, **env}), patch.object(release, "output") as output, \
-            patch.object(release, "select_images", return_value=[*rows, own, manual, monthly]), \
+            patch.object(release, "select_images", return_value=mixed), \
             patch.object(release, "push_images", return_value=[{"image": name} for name in selected]), \
-            patch.object(release, "repository_exists", return_value=True), \
-            patch.object(release, "plan_channel", return_value=[]) as channel, patch.object(release, "print", create=True), \
-            patch.object(release, "new_images", return_value=[]), \
-            patch.object(release, "is_published", return_value=exists), \
-            patch.object(release, "due", side_effect=lambda row, now: row["update"] == "weekly"), \
-            patch.object(release, "upstream", return_value=sources, side_effect=RuntimeError("offline") if broken else None):
+            patch.object(release, "repository_exists", return_value=True), patch.object(release, "resolve_sources"), \
+            patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=sources):
         release.plan()
-        results = {call.args[0]: call.args[1] for call in output.call_args_list}
-        assert not results["targets"] and not results["bases"] and not results["children"]
-        assert all(row["image"] not in ("own", "own-manual", "own-monthly") for call in channel.call_args_list for row in call.args[0])
-        jobs = [job for batch in results["custom"] for job in json.loads(batch["entries"])]
-        assert env.get("PUBLISH") == "false" or {(job["image"], job["tag"]) for job in jobs} == {
-            (name, tag) for tag, group in results["custom_targets"].items() for name in group}
-        return [(job["image"], job["tag"], job["arch"], job.get("digest")) for job in jobs]
+        return {call.args[0]: call.args[1] for call in output.call_args_list}
 
 
-both = [(amd, base), (arm, other)]
-assert plan(GITHUB_EVENT_NAME="schedule") == [("own", "2.1.0", *item) for item in both]
-assert plan(GITHUB_EVENT_NAME="schedule", broken=True) == [("own", "2.1.0", arch, "") for arch in release.ARCHES]
-assert plan(MODE="daily") == plan(MODE="weekly") == plan(VERSION=version) == plan(MODE="release", VERSION=version) == []
-assert plan(["own-manual"], GITHUB_EVENT_NAME="push") == [("own-manual", "develop", *item) for item in both]
-# The merge of a new custom image or version also publishes that version, except for a manual one.
-assert plan(["own"], GITHUB_EVENT_NAME="push") == [("own", "develop", *item) for item in both]
-assert plan(["own", "own-manual"], exists=False, GITHUB_EVENT_NAME="push") == [
-    (name, tag, *item) for name, tag in (("own", "develop"), ("own-manual", "develop"), ("own", "2.1.0")) for item in both]
-assert plan(["own"], exists=False, GITHUB_EVENT_NAME="push", PUBLISH="false") == [
-    ("own", "develop", arch, None) for arch in release.ARCHES]
-for members, expected in ((own_image(datetime.now(zone)), True), ({amd: None}, False), ({}, False)):
-    with patch.object(release, "published", return_value=(index, members)):
-        assert release.is_published(own) == expected
-assert plan(MODE="rebuild", IMAGE_NAME="own") == [("own", "develop", *item) for item in both]
-assert plan(MODE="release", IMAGE_NAME="own-manual") == [("own-manual", "2.1.0", *item) for item in both]
-for env, error in ((dict(MODE="release", IMAGE_NAME="own", VERSION=version), "its own version"),
-                   (dict(MODE="release", IMAGE_NAME=core["image"], VERSION=version), "only applies to rebuild"),
-                   (dict(MODE="check", IMAGE_NAME="own"), "only applies to rebuild")):
-    with check.assertRaisesRegex(ValueError, error):
-        plan(**env)
-
-# One custom image that failed keeps its tags. The other one is published.
-tested = {arch: (parents[arch], sizes[arch]) for arch in release.ARCHES}
-
-
-def custom_record(name, tag, arch):
-    if name == "own-monthly":
-        raise FileNotFoundError
-    return tested[arch]
-
-
-with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "tested_image", side_effect=custom_record), \
-        patch.object(release, "published", return_value=(index, own_image(datetime.now(zone)))) as lookup, \
-        patch.object(release.subprocess, "run") as create, patch.object(release, "print", create=True) as error, \
-        patch.object(release, "inspect", return_value=json.dumps(manifest)):
-    # The catalog shows the size of the version tag, so a first or changed one refreshes it.
-    assert release.publish_custom([own, monthly], {"2.1.0": {"own": [amd, arm], "own-monthly": [amd, arm]}}) == ({"own"}, True)
-    assert "own-monthly:2.1.0 did not pass" in error.call_args.args[0]
-    command = create.call_args.args[0]
-    assert [command[i + 1] for i, part in enumerate(command) if part == "-t"] == ["codeupid/own:2.1.0", "codeupid/own:latest"]
-    assert release.publish_custom([own], {"develop": {"own": [amd, arm]}}) == ({"own"}, False)
-    assert create.call_args.args[0].count("-t") == 1
-    lookup.return_value = (index, {arch: item._replace(size_mb=sizes[arch]) for arch, item in lookup.return_value[1].items()})
-    assert release.publish_custom([own], {"2.1.0": {"own": [amd, arm]}}) == ({"own"}, False)
-    create.reset_mock()
-    lookup.return_value = (index, own_image(datetime.now(zone), "older"))
-    with check.assertRaisesRegex(ValueError, "Unexpected build"):
-        release.publish_custom([own], {"develop": {"own": [amd, arm]}})
-    create.assert_not_called()
+# The images had a version of their own until December 2026. The merge that gave them channels publishes the first daily
+# and weekly tags too, although the repositories exist.
+both = list(release.ARCHES)
+known = {ref(row, weekly): (index, {}) for row in rows}
+with patch.dict(state, {**known, ref(own, "1.0.0"): (index, {}), ref(own, "latest"): (index, {}), ref(own, "develop"): (index, {})}, clear=True):
+    results = plan(["own", "own-tools"], GITHUB_EVENT_NAME="push")
+    assert results["new"] == ["own", "own-tools"] and results["absent"] == []
+    assert results["targets"] == {tag: {"own": both, "own-tools": both} for tag in ("develop", daily)}
+    # Stable never selects them.
+    assert results["targets"].keys() == {"develop", daily}
+    assert plan(MODE="release", VERSION=version)["targets"] == {version: {row["image"]: both for row in rows}}
+    assert plan(["own"], GITHUB_EVENT_NAME="push", PUBLISH="false")["targets"] == {}
+    assert plan(MODE="rebuild", IMAGE_NAME="own")["targets"] == {"develop": {"own": both, "own-tools": both}}
+    for mode in ("check", "release"):
+        with check.assertRaisesRegex(ValueError, "only applies to rebuild"):
+            plan(MODE=mode, IMAGE_NAME="own")
 
 example = {"name": "Example", "description": "Test", "category": "test", "version": "c" * 40, "sha256": "d" * 64,
            "source": {"type": "github-archive", "repository": "example/project", "ref": "main"}}
@@ -540,7 +561,7 @@ with TemporaryDirectory() as tmp:
     (root / "common").mkdir()
     resolver = shutil.copy("common/resolve_features.py", root / "common")
     (root / "common/settings.json").write_text('{"CODEUP_SHELL": {"default": "bash"}}')
-    for name, parent, features in (("kasm-test", {"from": "kasmweb/test", "update": "kasm"}, "base\n"),
+    for name, parent, features in (("kasm-test", {"from": "kasmweb/test"}, "base\n"),
                                    ("kasm-test-sample", {"from": "kasm-test"}, "settings\nexample\ntool\n")):
         folder = root / "images" / name
         folder.mkdir(parents=True)

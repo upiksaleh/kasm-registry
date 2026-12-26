@@ -29,10 +29,10 @@ on:
         options: [check, daily, weekly, rebuild, release]
         default: check
       version:
-        description: Kasm version (required to release its images, empty checks all supported versions)
+        description: Kasm version (required for release, empty checks all supported versions)
         type: string
       image:
-        description: Image to rebuild (empty for all) or custom image to release
+        description: Image to rebuild (empty for all)
         type: string
 
 permissions:
@@ -54,9 +54,7 @@ jobs:
     outputs:
       bases: ${{ steps.detect.outputs.bases }}
       children: ${{ steps.detect.outputs.children }}
-      custom: ${{ steps.detect.outputs.custom }}
       targets: ${{ steps.detect.outputs.targets }}
-      custom_targets: ${{ steps.detect.outputs.custom_targets }}
       promote: ${{ steps.detect.outputs.promote }}
       absent: ${{ steps.detect.outputs.absent }}
       new: ${{ steps.detect.outputs.new }}
@@ -85,7 +83,7 @@ jobs:
           IMAGE_NAME: ${{ inputs.image }}
         run: python3 -B .github/scripts/release_images.py plan
 
-  # The images built on Kasm's come first, then the ones built on those.
+  # The images on an outside base come first, then the ones built on those. One that fails does not hold up the others.
   base:
     needs: plan
     if: needs.plan.outputs.bases != '[]'
@@ -105,7 +103,6 @@ jobs:
     needs: [plan, base]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
-      (needs.base.result == 'success' || needs.base.result == 'skipped') &&
       needs.plan.outputs.children != '[]'
     name: Child ${{ matrix.batch }}
     strategy:
@@ -119,30 +116,12 @@ jobs:
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  # A custom image that fails does not hold up the others.
-  custom:
-    needs: plan
-    if: needs.plan.outputs.custom != '[]'
-    name: Custom ${{ matrix.batch }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.custom) }}
-    uses: ./.github/workflows/build-image-batch.yml
-    with:
-      images: ${{ matrix.entries }}
-    secrets:
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-
   publish:
-    needs: [plan, base, child, custom]
+    needs: [plan, base, child]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (needs.plan.outputs.promote != '' || needs.plan.outputs.new != '[]' || needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}') &&
-      (needs.base.result == 'success' || needs.base.result == 'skipped') &&
-      (needs.child.result == 'success' || needs.child.result == 'skipped')
+      (needs.plan.outputs.promote != '' || needs.plan.outputs.new != '[]' || needs.plan.outputs.targets != '{}')
     runs-on: ubuntu-latest
     outputs:
       catalog: ${{ steps.publish.outputs.catalog }}
@@ -154,7 +133,7 @@ jobs:
           persist-credentials: false
       - *login
       - name: Collect tested digests and sizes
-        if: needs.plan.outputs.targets != '{}' || needs.plan.outputs.custom_targets != '{}'
+        if: needs.plan.outputs.targets != '{}'
         uses: actions/download-artifact@v8
         with:
           pattern: tested-*
@@ -164,7 +143,6 @@ jobs:
         name: Verify platforms, publish indexes and promote channels
         env:
           TARGETS: ${{ needs.plan.outputs.targets }}
-          CUSTOM_TARGETS: ${{ needs.plan.outputs.custom_targets }}
           PROMOTE: ${{ needs.plan.outputs.promote }}
           ABSENT: ${{ needs.plan.outputs.absent }}
           NEW: ${{ needs.plan.outputs.new }}
@@ -184,7 +162,7 @@ jobs:
     secrets:
       DOCKERHUB_README_TOKEN: ${{ secrets.DOCKERHUB_README_TOKEN || secrets.DOCKERHUB_TOKEN }}
 
-  # A new repository that turned out private fails the job above after everything else is published.
+  # A failed image or a private new repository fails the job above after everything else is published.
   catalog:
     needs: publish
     if: ${{ !cancelled() && needs.publish.outputs.catalog == 'true' }}
