@@ -10,7 +10,8 @@ import sys
 import time
 
 MAX_FILE = 65536
-MAX_VALUE = 256
+# An RSA key of 4096 bits has about 750.
+MAX_VALUE = 1024
 
 
 def warn(message):

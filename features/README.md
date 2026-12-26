@@ -11,6 +11,7 @@ ready from the start.
 | --- | --- | --- |
 | [`git`](git/) | personal | Name and email for Git commits |
 | [`dotfiles`](dotfiles/) | personal | A user's dotfiles repository |
+| [`ssh`](ssh/) | access | [SSH login](ssh/README.md) with the user's own key |
 | [`sudo`](sudo/) | access | Root commands without a password, when turned on |
 | [`zsh`](zsh/) | shell | Zsh with the recommended defaults of Ubuntu and Debian |
 | [`fish`](fish/) | shell | Fish |
@@ -26,7 +27,7 @@ ready from the start.
 | [`kasmos`](kasmos/) | desktop | The terminal shortcut for Kasm's KasmOS, which has KDE Plasma already. KasmOS only |
 | [`gnome`](gnome/) | desktop | [Ubuntu's GNOME](gnome/README.md) in place of XFCE, with systemd. Ubuntu 26.04 only. Needs more container permissions |
 
-Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
+Every image has `git`, `ssh`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
 `zsh`, `oh-my-zsh` and every `tool` and `network` feature for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
 [the images themselves](../common/settings.json), because every session needs them.
 
@@ -244,7 +245,7 @@ The form, the **New** page and the checks in the image follow. Test the image as
 | `switch` | Administrator's `CODEUP_FORM_*` variable. Users can answer only when it is `true`. The entries in this registry turn it on |
 
 Names start with `CODEUP_`, and each belongs to one feature. `CODEUP_FORM_` and `CODEUP_INSTALL_` are reserved. A form answer that breaks a rule is logged,
-and the session uses the workspace value. An answer has at most 256 printable characters.
+and the session uses the workspace value. An answer has at most 1024 printable characters.
 
 ### Text in form.json
 

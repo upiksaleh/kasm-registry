@@ -1,0 +1,19 @@
+{
+  "CODEUP_SSH_KEY": {
+    "form": {
+      "label": "SSH public key",
+      "input_type": "text",
+      "placeholder": "ssh-ed25519 AAAA... you@laptop",
+      "help": "Lets you log in to this session with SSH. Paste the line from your .pub file. Leave blank to keep SSH off.",
+      "validator_regex_description": "Paste one public key, such as the line in ~/.ssh/id_ed25519.pub. Never paste a private key."
+    },
+    "page": {
+      "label": "SSH Public Key",
+      "help": "Leave blank unless one person may log in to every session. The holder of this key gets into all of them.",
+      "switch": {
+        "label": "SSH Access",
+        "help": "Choose whether users can enter their own public key in the launch form. SSH can copy files in and out, whatever Kasm allows."
+      }
+    }
+  }
+}

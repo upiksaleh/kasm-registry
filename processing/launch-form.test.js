@@ -23,7 +23,7 @@ test('each desktop offers the settings its image supports', () => {
   const fields = image => addSessionSettings(example(image, { codeup_settings: { features: [] } })).launch_config.launch_form
   const keys = image => fields(image).map(field => field.key.replace('CODEUP_', ''))
   const shells = image => fields(image).find(field => field.key === 'CODEUP_SHELL').options.map(option => option.value)
-  const personal = ['GIT_NAME', 'GIT_EMAIL', 'DOTFILES', 'SUDO']
+  const personal = ['GIT_NAME', 'GIT_EMAIL', 'SSH_KEY', 'DOTFILES', 'SUDO']
   assert.deepEqual(keys('codeupid/kasm-core-ubuntu-noble:develop'), ['USERNAME', ...personal])
   assert.deepEqual(keys('codeupid/kasm-core-ubuntu-noble-zsh:develop'), ['USERNAME', 'SHELL', ...personal])
   assert.deepEqual(keys(omz), ['USERNAME', 'SHELL', 'OMZ_THEME', ...personal])
@@ -97,6 +97,21 @@ test('the form accepts only public HTTPS dotfiles addresses', () => {
   for (const url of ['http://github.com/me/dotfiles', 'git@github.com:me/dotfiles', 'https://github.com', 'file:///etc',
     'https://token@github.com/me/dotfiles', 'https://github.com/me/dotfiles?token=x', 'https://github.com/me/dotfiles --upload-pack=x']) {
     assert.doesNotMatch(url, new RegExp(form.validator_regex))
+  }
+})
+
+test('the form accepts only one public SSH key', () => {
+  const settings = addSessionSettings(example(omz))
+  assert.equal(settings.run_config.environment.CODEUP_FORM_SSH, 'true')
+  const form = settings.launch_config.launch_form.find(field => field.key === 'CODEUP_SSH_KEY')
+  const body = 'AAAAC3NzaC1lZDI1NTE5AAAAILgKy5amj8msT38LusvpLQDlKAImlqtKRWG1BWaN6JiO'
+  for (const key of [`ssh-ed25519 ${body}`, `ssh-ed25519 ${body} me@laptop at home`, 'ssh-rsa AAAAB3NzaC1yc2E=',
+    'ecdsa-sha2-nistp256 AAAAE2VjZHNh==', 'sk-ssh-ed25519@openssh.com AAAAGnNr me']) {
+    assert.match(key, new RegExp(form.validator_regex))
+  }
+  for (const key of [body, 'ssh-ed25519', `command="id" ssh-ed25519 ${body}`, `ssh-ed25519 ${body}\nssh-ed25519 ${body}`,
+    'ssh-dss AAAAB3NzaC1kc3M=', '-----BEGIN OPENSSH PRIVATE KEY-----', '/home/me/.ssh/id_ed25519.pub']) {
+    assert.doesNotMatch(key, new RegExp(form.validator_regex))
   }
 })
 

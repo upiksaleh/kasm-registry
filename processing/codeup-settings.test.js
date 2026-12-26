@@ -145,7 +145,7 @@ test('lets administrators choose the shells that users can pick', () => {
   assert.deepEqual(off.launch_config.launch_form.map(({ key }) => key), ['CODEUP_USERNAME', 'CODEUP_GIT_NAME', 'CODEUP_GIT_EMAIL'])
   const tools = Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith('CODEUP_INSTALL_')))
   assert.deepEqual(applySettings(off, tools, core).launch_config.launch_form,
-    published.launch_config.launch_form.filter(({ key }) => !['CODEUP_DOTFILES', 'CODEUP_SUDO'].includes(key)))
+    published.launch_config.launch_form.filter(({ key }) => !['CODEUP_SSH_KEY', 'CODEUP_DOTFILES', 'CODEUP_SUDO'].includes(key)))
 })
 
 test('reports names the image would reject', () => {

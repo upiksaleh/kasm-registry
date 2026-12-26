@@ -21,6 +21,8 @@ $session
 [[ \$(ps -p 1 -o comm=) == systemd && \$(whoami) == test-user ]]
 state=\$(systemctl is-system-running --wait) || { systemctl --failed --no-legend; exit 1; }
 [[ \$state == running ]]
+# systemd does not start the SSH server of Ubuntu's package, which runs as root.
+if pgrep sshd || (: < /dev/tcp/127.0.0.1/22) 2>/dev/null || systemctl list-sockets --all | grep ssh; then exit 1; fi
 if pgrep 'xfce4-|xfdesktop'; then exit 1; fi
 
 # The programs get the settings of the session, but never its password.

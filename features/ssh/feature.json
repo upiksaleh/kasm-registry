@@ -1,0 +1,11 @@
+{
+  "name": "SSH",
+  "description": "SSH login to the session with the user's own public key. Without a key nothing listens.",
+  "category": "access",
+  "settings": {
+    "CODEUP_SSH_KEY": {
+      "pattern": "(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\\.com|sk-ecdsa-sha2-nistp256@openssh\\.com) AAAA[A-Za-z0-9+/]+={0,2}( .*)?",
+      "switch": "CODEUP_FORM_SSH"
+    }
+  }
+}
