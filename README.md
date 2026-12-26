@@ -13,15 +13,15 @@ https://upiksaleh.github.io/kasm-registry/
 
 | Workspace | Built on | What you get |
 | --- | --- | --- |
-| [Ubuntu 24 Minimal](images/kasm-core-ubuntu-noble/README.md) | Kasm's Ubuntu 24.04 core | Small XFCE desktop with Bash and Git |
+| [Ubuntu 24 Minimal](images/kasm-core-ubuntu-noble/README.md) | Kasm's 24.04 core | Small XFCE desktop with Bash and Git |
 | [Ubuntu 24 Zsh](images/kasm-core-ubuntu-noble-zsh/README.md) | Ubuntu 24 Minimal | + Zsh |
 | [Ubuntu 24 OMZ](images/kasm-core-ubuntu-noble-zsh-omz/README.md) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and themes |
-| [Ubuntu 24 Tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and a form to add tools: kubectl, Helm, Terraform, cloudflared, [NetBird or Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels) |
-| [Ubuntu 24 Docker](images/kasm-core-ubuntu-noble-docker/README.md) ⚠️ | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and [rootless Docker](features/docker/README.md) |
-| [Ubuntu 24 Desktop](images/kasm-ubuntu-noble-desktop/README.md) | Kasm's full Ubuntu 24.04 desktop | Browsers, office, chat and developer apps |
-| [Ubuntu 26 XFCE](images/ubuntu-resolute-xfce/README.md) 🧪 | Kasm's Ubuntu 26.04 core | Light XFCE desktop |
-| [Ubuntu 26 KDE](images/ubuntu-resolute-kde/README.md) 🧪 | Kasm's Ubuntu 26.04 core | KDE Plasma desktop |
-| [Ubuntu 26 GNOME](images/ubuntu-resolute-gnome/README.md) 🧪 | Kasm's Ubuntu 26.04 core | [Ubuntu's own GNOME desktop](features/gnome/README.md), needs Docker 28 or later on the server |
+| [Ubuntu 24 Tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and a form to add tools, such as kubectl or [Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels) |
+| [Ubuntu 24 Docker](images/kasm-core-ubuntu-noble-docker/README.md) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and [rootless Docker](features/docker/README.md) ⚠️ |
+| [Ubuntu 24 Desktop](images/kasm-ubuntu-noble-desktop/README.md) | Kasm's full 24.04 desktop | Browsers, office, chat and developer apps |
+| [Ubuntu 26 XFCE](images/ubuntu-resolute-xfce/README.md) | Kasm's 26.04 core | Light XFCE desktop 🧪 |
+| [Ubuntu 26 KDE](images/ubuntu-resolute-kde/README.md) | Kasm's 26.04 core | KDE Plasma desktop 🧪 |
+| [Ubuntu 26 GNOME](images/ubuntu-resolute-gnome/README.md) | Kasm's 26.04 core | [Ubuntu's own GNOME desktop](features/gnome/README.md), needs Docker 28 or later 🧪 |
 | Firefox | Kasm's Firefox | Only the Firefox browser |
 
 - ⚠️ Needs more container permissions on the server. Offer it only to people you trust.
