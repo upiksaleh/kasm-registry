@@ -159,11 +159,15 @@ the tools. A notification says what is ready and what failed. The logs are in `/
 
 ### Offer a shell
 
-A feature with `shell`, such as [`zsh`](zsh/), or one that depends on it, such as [`oh-my-zsh`](oh-my-zsh/), becomes a choice in the
-**Shell** field instead of a field of its own. The feature with `shell` needs the name of its shell.
+A feature with `shell`, such as [`zsh`](zsh/), becomes a choice in the **Shell** field instead of a field of its own. It needs the name
+of its shell. One that depends on it, such as [`oh-my-zsh`](oh-my-zsh/), has its own field right after **Shell**. A session with that
+feature uses its shell, unless `CODEUP_SHELL` or the user names another one.
 
-- **Settings** of the feature, such as the theme, appear only for people who pick it. A setting with `file` also needs a `pattern`,
-  because the file does not exist yet when the session checks the answer.
+- **Settings** of the feature, such as the theme, appear whenever the form offers it. A setting with `file` also needs a `pattern`,
+  because the file does not exist yet when the session checks the answer. For the same reason, its form has no **Workspace default** and
+  starts with the value from the **New** page or the default in `feature.json`.
+- **Every field is always visible.** Kasm can hide a field with `display_if`, but versions 1.17 to 1.19 compare its `value_regex` as plain
+  text. A pattern such as `^zsh$` never matches and hides the field from everyone.
 - **Terminals wait for the shell.** Until it is installed, the account has
   [`waiting-shell.sh`](../common/waiting-shell.sh) as its login shell. If the installation fails, the account gets Bash.
 - **`CODEUP_INSTALL_ZSH=true`** installs Zsh in every session and makes it the default, unless `CODEUP_SHELL` names another one.

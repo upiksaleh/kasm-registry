@@ -1,6 +1,7 @@
 // Session settings of the codeupid images on the New page. processing/session_settings.py describes
 // the fields of each image: { "<image>": { form: [...fields], page: [...fields], switches: { "<setting>": "<variable>" },
-// picks: { "<feature>": { key: "<setting>", fields: ["<setting>"], shell: "<choice>" } }, installed: ["<feature>"] } }.
+// picks: { "<feature>": { key: "<setting>", fields: ["<setting>"], shell: "<shell>" } }, installed: ["<feature>"] } }.
+// A pick has a shell if it installs one. The shell itself has the name of its feature.
 const SHELL = 'CODEUP_SHELL'
 
 // Build the launch form of an image with the features that a workspace offers for a session. offer(name) returns
@@ -9,14 +10,12 @@ function launchForm({ form, picks }, offer) {
   const features = Object.entries(picks).map(([name, pick]) => ({ ...pick, offered: offer(name) }))
   const hidden = new Set(features.flatMap(({ key, fields, offered }) =>
     [...(offered === 'users' ? [] : [key]), ...(offered ? [] : fields)]))
-  const missing = features.filter(({ offered }) => !offered).map(({ shell }) => shell)
-  return form.filter(({ key }) => !hidden.has(key)).map(field => {
-    if (field.key === SHELL) return { ...field, options: field.options.filter(({ value }) => !missing.includes(value)) }
-    // The theme of Oh My Zsh only matters to people who pick it.
-    const pick = features.find(({ fields, shell, offered }) => shell && offered === 'users' && fields.includes(field.key))
-    return pick ? { ...field, display_if: [{ key: SHELL, value_regex: `^${pick.shell}$` }] } : field
-    // Bash alone is not a choice.
-  }).filter(({ key, options }) => key !== SHELL || options.filter(({ value }) => value !== 'default').length > 1)
+  const missing = Object.keys(picks).filter(name => !offer(name))
+  return form.filter(({ key }) => !hidden.has(key))
+    .map(field => field.key === SHELL ? { ...field, options: field.options.filter(({ value }) => !missing.includes(value)) } : field)
+    // Bash alone is not a choice, unless a feature brings another shell.
+    .filter(({ key, options }) => key !== SHELL || options.filter(({ value }) => value !== 'default').length > 1 ||
+      features.some(({ shell, offered }) => shell && offered))
 }
 
 module.exports = images => {
@@ -36,9 +35,9 @@ module.exports = images => {
   // The features that the image has in every session.
   const installed = image => findImage(image)?.installed ?? []
 
-  // The feature whose shell replaces the one of the image, because every session installs it.
-  const shellForAll = (settings, image) => Object.entries(findImage(image)?.picks || {})
-    .findLast(([, { key, shell }]) => shell && settings[key] === 'true')?.[0]
+  // The shell that replaces the one of the image, because every session installs it.
+  const shellForAll = (settings, image) => Object.values(findImage(image)?.picks || {})
+    .find(({ key, shell }) => shell && settings[key] === 'true')?.shell
 
   function readSettings(workspace, image) {
     const environment = workspace.run_config?.environment || {}
@@ -87,7 +86,14 @@ module.exports = images => {
       // Build the fields that depend on the offered features again. The others come with the catalog entry.
       const rebuilt = new Set(features.flatMap(({ key, fields, shell }) => [key, ...fields, ...(shell ? [SHELL] : [])]))
       const offered = launchForm({ form, picks }, name => merged[picks[name].key] === 'true' ? 'everyone'
-        : merged[switches[picks[name].key]] === 'true' ? 'users' : undefined)
+        : merged[switches[picks[name].key]] === 'true' ? 'users' : undefined).map(field => {
+        // Without a choice for the workspace default, such as for the theme, the form starts with the administrator's value.
+        const value = merged[field.key]
+        if (!value || !features.some(({ fields }) => fields.includes(field.key)) || field.input_type !== 'select' ||
+          field.options.some(option => option.value === 'default')) return field
+        const options = field.options.some(option => option.value === value) ? field.options : [{ label: value, value }, ...field.options]
+        return { ...field, value, options }
+      })
       const order = form.map(({ key }) => key)
       const place = ({ key }) => order.includes(key) ? order.indexOf(key) : order.length
       // The image ignores an answer unless its switch is on, so do not ask for it.

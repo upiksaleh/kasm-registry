@@ -50,14 +50,18 @@ def load_form(folder, settings):
     return form
 
 
-def pick_form(feature):
+def pick_form(feature, shell):
     """Describe the choice to install a feature at session start. Its text comes from feature.json."""
     label, help = f"Install {feature['name']}", feature["description"]
-    if feature["shell"]:
+    asks = help
+    if "shell" in feature:
         # Users pick it as their shell, so the form has no field of its own.
         help += " Users pick it under Shell. If everyone gets it, it becomes the default shell."
+    elif shell:
+        asks += f" Uses {shell} for new terminals, unless you choose Bash as the shell."
+        help += f" It comes with {shell}, which becomes the default shell of a session that has it."
     return {
-        "form": {"label": label, "value": "false", "input_type": "select", "help": f"{help} Ready shortly after the desktop opens.",
+        "form": {"label": label, "value": "false", "input_type": "select", "help": f"{asks} Ready shortly after the desktop opens.",
                  "options": [{"value": "false", "label": "No"}, {"value": "true", "label": "Yes"}]},
         "page": {"label": label, "help": f"{help} Each session downloads it, so the server needs internet access.",
                  "options": [{"value": "false", "label": "Disabled"}, {"value": "true", "label": "Enabled for everyone"},
@@ -92,7 +96,7 @@ def image_settings(root, features):
             owners[key] = name
         return keys
 
-    shells, picks, installs = [], {}, []
+    shells, picks, installs, in_shell_field, without_default = [], {}, [], set(), set()
     for name in features:
         feature = load_feature(root, name)
         if "shell" in feature:
@@ -101,16 +105,17 @@ def image_settings(root, features):
     for name, label, _, shell in on_demand_features(root, features):
         key, _ = on_demand_setting(name)
         feature = load_feature(root, name)
-        entry = key, pick_form({**feature, "shell": shell})
         owners[key] = name
         picks[name] = {"key": key, "fields": add(name, feature)}
-        if shell:
-            picks[name]["shell"] = name
+        without_default.update(field for field in picks[name]["fields"] if "file" in feature["settings"][field])
+        if "shell" in feature:
             shells.append({"label": label, "value": name})
-            installs.append(entry)
-        else:
-            entries.append(entry)
-    # The page asks for these next to the shell.
+            in_shell_field.add(key)
+        if shell:
+            picks[name]["shell"] = shell
+        entry = key, pick_form(feature, next((item["label"] for item in shells if item["value"] == shell), None))
+        (installs if shell else entries).append(entry)
+    # What brings a shell belongs next to it.
     place = [key for key, _ in entries].index("CODEUP_SHELL") + 1
     entries[place:place] = installs
 
@@ -129,11 +134,15 @@ def image_settings(root, features):
             field["options"] = with_shells(field["options"], shells)
             # Administrators set a default from the image. Installing a shell for everyone makes it the default.
             defaults["options"] = with_shells(defaults["options"], [item for item in shells if item["value"] not in picks])
+        elif key in without_default and field["input_type"] == "select":
+            # The session cannot check the file yet, so it would take "default" for the name of one. Send the real name.
+            field["options"] = [option for option in field["options"] if option["value"] != "default"]
+            field["value"] = setting["default"]
         if "pattern" in setting:
             for item in (field, defaults):
                 if item["input_type"] != "select":
                     item["validator_regex"] = f"^({setting['pattern']})?$"
-        if (key, entry) not in installs:
+        if key not in in_shell_field:
             form.append(field)
         switch = defaults.pop("switch", None)
         about = {"default": defaults_of[key], "feature": owners.get(key)}

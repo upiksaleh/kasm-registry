@@ -11,7 +11,7 @@ servers of Ubuntu or Debian.
 - **A terminal that opens too early** says that Zsh is on its way and continues with it. Press Ctrl+C to use Bash instead.
 - **If the installation fails**, terminals open with Bash and a notification says so.
 
-For a prompt with themes and Git information, choose [Oh My Zsh](../oh-my-zsh/README.md) instead.
+For a prompt with themes and Git information, add [Oh My Zsh](../oh-my-zsh/README.md).
 
 ## Your settings
 
