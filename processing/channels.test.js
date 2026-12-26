@@ -21,23 +21,14 @@ test('prefer weekly and leave entries without channels untouched', async () => {
   assert.deepEqual(await publishedWorkspace(firefox, assert.fail), firefox)
 })
 
-test('a custom image appears without channels once its version is published', async () => {
-  const image = 'codeupid/ubuntu-test:1.0.0'
-  const custom = { ...workspace, compatibility: [{ version: '1.19.x', image, uncompressed_size_mb: 5000 }] }
-  assert.equal(await publishedWorkspace(custom, async () => ({ status: 404 })), null)
-  assert.equal(await publishedWorkspace(custom, reply({ name: 'develop', images: [amd, arm] })), null)
-  const partial = await publishedWorkspace(custom, reply({ name: 'develop', images: [arm] }, { name: '1.0.0', images: [amd] }))
-  assert.deepEqual(partial, { ...custom, architecture: ['amd64'] })
-  const digest = id => 'sha256:' + id.repeat(64)
-  const tag = { name: '1.0.0', media_type: 'application/vnd.oci.image.index.v1+json', digest: digest('1'),
-    images: [{ ...amd, digest: digest('a') }, { ...arm, digest: digest('b') }] }
-  const measured = await publishedWorkspace(custom, async url => {
-    if (url.startsWith('https://hub.docker.com/')) return reply(tag)()
-    if (url.startsWith('https://auth.docker.io/')) return { ok: true, json: async () => ({ token: 'test' }) }
-    return { ok: true, json: async () => ({ manifests: [['a', '6100'], ['b', '6200']].map(([id, size]) =>
-      ({ digest: digest(id), annotations: { 'io.codeup.kasm.uncompressed-size-mb': size } })) }) }
-  })
-  assert.deepEqual(measured, { ...custom, compatibility: [{ version: '1.19.x', image, uncompressed_size_mb: 6200 }] })
+test('an image that had its own version stays in the catalog until its first weekly build', async () => {
+  const definition = { ...workspace, compatibility: [{ version: '1.19.x', ...entry, uncompressed_size_mb: 5000 }] }
+  const earlier = [{ name: '1.0.0', images: [amd, arm] }, { name: 'latest', images: [amd, arm] }, { name: 'develop', images: [amd, arm] }]
+  assert.deepEqual(await publishedWorkspace(definition, reply(...earlier)), { ...workspace, compatibility: [
+    { version: '1.19.x', image: 'codeupid/kasm-test:latest', uncompressed_size_mb: 5000 }] })
+  const result = await publishedWorkspace(definition, reply(...earlier, { name: weekly, images: [amd, arm] }))
+  assert.equal(result.compatibility[0].image, entry.image)
+  assert.deepEqual(result.compatibility[0].available_tags, [weekly, 'develop'])
 })
 
 test('hide missing weekly images, ignore other operating systems and surface lookup failures', async () => {

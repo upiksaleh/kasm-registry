@@ -16,7 +16,7 @@ IMAGES = "images"
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 # The images of Kasm Technologies on Docker Hub. Their tags follow the version of Kasm.
 KASM = "kasmweb/"
-# Custom images name their base with its tag, such as ubuntu:24.04 or ghcr.io/example/desktop:2.
+# A base that keeps its tag in every channel, such as ubuntu:24.04 or ghcr.io/example/desktop:2.
 REFERENCE = r"[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9._-]+)*:[A-Za-z0-9_][A-Za-z0-9_.-]*"
 # These repositories hold images on Kasm's small core from before the rename. Installed workspaces can still use them.
 RETIRED = ("kasm-ubuntu-noble-desktop-zsh", "kasm-ubuntu-noble-desktop-zsh-omz")
@@ -211,9 +211,8 @@ def load_image(root, name):
         if not valid:
             raise ValueError(f"{message} in {path}")
 
-    custom = not name.startswith("kasm-")
-    fields = {"title", "description", "from", *(("version", "update") if custom else ())}
-    unknown = sorted(data.keys() - fields - {"update"})
+    fields = {"title", "description", "from"}
+    unknown = sorted(data.keys() - fields)
     check(not unknown, f"Unknown field {', '.join(unknown)}")
     missing = sorted(fields - data.keys())
     check(not missing, f"Missing field {', '.join(missing)}")
@@ -222,28 +221,39 @@ def load_image(root, name):
     parent = data["from"]
     check(isinstance(parent, str), "Invalid from")
     folder = path.parent
+    # The prefix says that the image is one of Kasm's with our setup, in the same version.
+    follows_kasm = name.startswith("kasm-")
+    ours = not is_base(data)
     if own_dockerfile(root, name):
-        check(custom, "The Dockerfile in common/ builds every kasm- image. Remove the one")
+        check(not follows_kasm and not ours, "The Dockerfile in common/ builds every kasm- image and those on another one here. Remove the one")
         check((folder / "test.sh").is_file(), "An image with its own Dockerfile needs test.sh. Missing")
         check(not (folder / "features.txt").exists(), "The Dockerfile in common/ installs features. Remove Dockerfile or features.txt")
-    if custom:
-        check(matches(REFERENCE, parent), "Expected an image with its tag as from")
-        check(matches(r"\d+\.\d+\.\d+", data["version"]), "Expected a version such as 1.0.0")
-        check(data["update"] in ("weekly", "monthly", "manual"), "Expected weekly, monthly or manual as update")
-    elif parent.startswith(KASM):
-        check(matches(NAME, parent.removeprefix(KASM)), "Invalid from")
-        # The name says what is inside, such as Kasm's small core or its full desktop.
-        check(name == "kasm-" + parent.removeprefix(KASM), f"The folder of {parent} must be kasm-{parent.removeprefix(KASM)}")
-        check(data.get("update") == "kasm", 'Expected "update": "kasm"')
-    else:
+    if ours:
         check(parent != name and matches(NAME, parent) and (root / IMAGES / parent / "image.json").is_file(),
               f"Unknown image {parent!r} as from")
-        # CI builds the images on Kasm's first, then everything on top of those.
-        check(read_json(root / IMAGES / parent / "image.json").get("from", "").startswith(KASM),
-              f"{parent} is not built directly on an image from Kasm. Use its own base as from")
+        # CI builds the bases first, then everything on top of those.
+        check(is_base(read_json(root / IMAGES / parent / "image.json")),
+              f"{parent} is built on another image here. Use its own base as from")
         check(name.startswith(parent + "-"), f"The folder name must start with {parent}-")
-        check("update" not in data, f"Remove update. This image follows {parent}")
+    elif has_tag(data):
+        check(matches(REFERENCE, parent), "Invalid from")
+        check(not follows_kasm, "Only images that follow Kasm's versions start with kasm-. Remove the tag or rename the folder")
+    else:
+        check(parent.startswith(KASM) and matches(NAME, parent.removeprefix(KASM)), "Only an image from Kasm goes without a tag as from")
+        # The name says what is inside, such as Kasm's small core or its full desktop.
+        expected = "kasm-" + parent.removeprefix(KASM)
+        check(not follows_kasm or name == expected, f"The folder of {parent} must be {expected}")
     return data
+
+
+def is_base(image):
+    """Tell the images built on one from outside this repository from those built on another one here."""
+    return "/" in image["from"] or has_tag(image)
+
+
+def has_tag(image):
+    """Tell whether every channel uses the same tag of the base. Without one, the tag follows the channel."""
+    return ":" in image["from"]
 
 
 def own_dockerfile(root, name):

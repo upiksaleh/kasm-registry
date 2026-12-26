@@ -63,11 +63,7 @@ def discover_images(root=Path(".")):
                   *(f"{FOLDER}/{feature}/" for feature in inherited + added)]
         if own_dockerfile(root, name):
             inputs = [f"{IMAGES}/{name}/"]
-        row = {"image": name, **{key: image[key] for key in ("title", "description", "from")}, "features": added}
-        if "version" in image:
-            # A custom image has its own version and schedule. The others follow Kasm.
-            row.update(version=image["version"], update=image["update"])
-        rows.append((row, inputs))
+        rows.append(({"image": name, **image, "features": added}, inputs))
     return rows
 
 
@@ -88,7 +84,7 @@ def select_images(paths=None, *, revision="HEAD", root=Path(".")):
         if paths is None:
             records = b"\0".join(tree[path] for path in sorted(matches))
             row["recipe"] = hashlib.sha256(records).hexdigest()
-        if paths is None or matches or (VERSIONS in changed and "version" not in row):
+        if paths is None or matches or VERSIONS in changed:
             selected.append(row)
     return selected
 

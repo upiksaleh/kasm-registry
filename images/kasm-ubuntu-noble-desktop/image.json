@@ -1,6 +1,5 @@
 {
   "title": "Ubuntu Noble Desktop",
   "description": "Kasm's full Ubuntu Noble desktop with browsers, office and developer apps and configurable settings.",
-  "from": "kasmweb/ubuntu-noble-desktop",
-  "update": "kasm"
+  "from": "kasmweb/ubuntu-noble-desktop"
 }

@@ -141,8 +141,8 @@ offers `develop`. The `latest` and `-previous` aliases stay on Docker Hub.
 
 The [channel filter](../processing/channels.js) checks Docker Hub at build time.
 The tag in `image` determines whether a version appears and which Linux architectures
-it supports. The `kasm-*` desktops use weekly and Firefox uses stable. A
-[custom image](images.md#add-a-custom-image) has one version and no channels. Kasm shares one
+it supports. The CodeUP desktops use weekly and Firefox uses stable. The Ubuntu 26 ones have no stable
+channel, because [Kasm has none for their base](images.md#choose-the-base). Kasm shares one
 architecture list across all versions of a workspace. Each offered channel must
 support that entire list. A missing tag is omitted. Other lookup errors stop the build.
 

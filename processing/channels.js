@@ -59,34 +59,40 @@ async function fetchTags(repository, wanted, request) {
 
 // Kasm declares architectures per workspace, so every offered tag must support the same CPUs.
 async function publishedWorkspace(workspace, request = fetch) {
-  const wanted = new Set(workspace.compatibility.flatMap(entry => entry.available_tags || entry.image.split(':')[1] || []))
+  const wanted = new Set(workspace.compatibility.flatMap(entry => !entry.available_tags ? [] :
+    entry.image.startsWith('codeupid/') ? [...entry.available_tags, 'latest'] : entry.available_tags))
   const repositories = new Map()
   const available = []
   let architecture = workspace.architecture
   for (const entry of workspace.compatibility) {
     const [repository, base] = entry.image.split(':')
-    // A custom image of this repository has one version instead of channels. It is offered once that version is published.
-    const custom = !entry.available_tags && /^codeupid\/(?!kasm-)/.test(repository)
-    if ((!entry.available_tags && !custom) || !/^(codeupid|kasmweb)\/[a-z0-9][a-z0-9._-]*$/.test(repository)) {
+    if (!entry.available_tags || !/^(codeupid|kasmweb)\/[a-z0-9][a-z0-9._-]*$/.test(repository)) {
       available.push({ entry })
       continue
     }
 
     if (!repositories.has(repository)) repositories.set(repository, await fetchTags(repository, wanted, request))
     const { tags, sizes } = repositories.get(repository)
-    const platforms = tags.get(base)
+    // Images that had their own version keep their entry until the first weekly build. Delete this once all have one.
+    const earlier = !tags.has(base) && tags.get('latest')
+    const platforms = earlier || tags.get(base)
     if (!platforms?.size) continue
     const managed = repository.startsWith('codeupid/')
     architecture = architecture.filter(arch => platforms.has(arch) && (!managed || versions.architectures.includes(arch)))
+    if (earlier) {
+      const { available_tags, ...rest } = entry
+      available.push({ entry: { ...rest, image: repository + ':latest' } })
+      continue
+    }
     available.push({ entry, version: base.split('-')[0], tags, sizes })
   }
   if (!available.length || !architecture.length) return null
   const compatibility = available.map(({ entry, version, tags, sizes }) => {
     if (!tags) return entry
-    const offered = (entry.available_tags || [entry.image.split(':')[1]]).filter(tag =>
+    const offered = entry.available_tags.filter(tag =>
       (tag !== 'develop' || version === versions.default) && architecture.every(arch => tags.get(tag)?.has(arch))
     )
-    const result = entry.available_tags ? { ...entry, available_tags: offered } : entry
+    const result = { ...entry, available_tags: offered }
     if (!sizes.size) return result
     const estimates = offered.flatMap(tag => architecture.map(arch =>
       sizes.get(tags.get(tag).get(arch)) ?? entry.uncompressed_size_mb
