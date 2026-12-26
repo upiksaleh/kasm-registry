@@ -241,7 +241,7 @@ Other NetBird machines cannot open connections to the session.
 - **Logs** are in `/run/tailscale` and `/run/netbird`.
 
 A tunnel can open a session to people outside, and outside networks to the session. Administrators who do not want that set the
-tool to **Disabled** on the **New** page. That only removes the offer. Users can still download programs themselves, so
+tool to **Off** on the **New** page. That only removes the offer. Users can still download programs themselves, so
 enforce a ban in the network's firewall.
 
 ## Session and profile behavior

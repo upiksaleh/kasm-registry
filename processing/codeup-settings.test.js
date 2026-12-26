@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
 const { addSessionSettings, pageSettings } = require('./session-settings')
-const { applySettings, canAsk, pageFields, readSettings, settingErrors } = require('../site/lib/codeup-settings')(pageSettings)
+const { applySettings, canAsk, installed, pageFields, readSettings, settingErrors, shellForAll } = require('../site/lib/codeup-settings')(pageSettings)
 
 const core = 'codeupid/kasm-core-ubuntu-noble:1.19.0'
 const zsh = 'codeupid/kasm-core-ubuntu-noble-zsh:develop'
@@ -146,6 +146,18 @@ test('lets administrators choose the shells that users can pick', () => {
   const tools = Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith('CODEUP_INSTALL_')))
   assert.deepEqual(applySettings(off, tools, core).launch_config.launch_form,
     published.launch_config.launch_form.filter(({ key }) => !['CODEUP_SSH_KEY', 'CODEUP_DOTFILES', 'CODEUP_SUDO'].includes(key)))
+})
+
+test('tells what an image does on its own', () => {
+  const field = (image, key) => pageFields(image).find(field => field.key === key)
+  assert.deepEqual([core, zsh, omz].map(image => field(image, 'CODEUP_SHELL').default), ['bash', 'zsh', 'zsh'])
+  assert.deepEqual([core, zsh, omz].map(image => installed(image).filter(name => name.includes('zsh'))), [[], ['zsh'], ['zsh', 'oh-my-zsh']])
+  assert.deepEqual([field(core, 'CODEUP_INSTALL_HELM').feature, field(core, 'CODEUP_INSTALL_HELM').default], ['helm', 'false'])
+  assert.deepEqual([field(core, 'CODEUP_FORM_SSH').feature, field(core, 'CODEUP_FORM_SSH').default], ['ssh', 'false'])
+  assert.deepEqual(installed('kasmweb/firefox:1.19.0'), [])
+  // A shell that every session installs takes the place of the one in the image.
+  assert.equal(shellForAll({ CODEUP_INSTALL_ZSH: 'form' }, core), undefined)
+  assert.equal(shellForAll({ CODEUP_INSTALL_ZSH: 'true', CODEUP_INSTALL_OH_MY_ZSH: 'true' }, core), 'oh-my-zsh')
 })
 
 test('reports names the image would reject', () => {

@@ -12,9 +12,9 @@ export REGISTRY_URL=http://127.0.0.1:3000/
 npm run dev --prefix site
 ```
 
-Open the [catalog](http://127.0.0.1:3000/1.1/) or [workspace form](http://127.0.0.1:3000/1.1/new/).
+Open the [catalog](http://127.0.0.1:3000/1.1/), the [features](http://127.0.0.1:3000/1.1/features/) or the [workspace form](http://127.0.0.1:3000/1.1/new/).
 Next.js reloads changes to `site/pages/` and `site/components/`. After changing
-metadata or icons, run `npm run predev --prefix site` with the same URL and refresh.
+metadata, icons or the guide of a feature, run `npm run predev --prefix site` with the same URL and refresh.
 
 ## Static build
 

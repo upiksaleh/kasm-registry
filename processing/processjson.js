@@ -4,6 +4,7 @@ const glob = require('glob')
 const { hashElement } = require('folder-hash')
 const { createHash } = require('node:crypto')
 const { defaultChannel, publishedWorkspace } = require('./channels')
+const { listFeatures } = require('./features')
 const { readIcon } = require('./icons')
 const { addSessionSettings, pageSettings } = require('./session-settings')
 const { env } = require('../site/next.config.js')
@@ -73,8 +74,9 @@ async function build() {
     default_channel: defaultChannel(channels)
   }
   fs.writeFileSync('public/list.json', JSON.stringify(catalog))
-  // The New page imports this file. It is not part of the published catalog.
+  // The New page and the Features pages import these files. They are not part of the published catalog.
   fs.writeFileSync('site/session-settings.json', JSON.stringify(pageSettings))
+  fs.writeFileSync('site/features.json', JSON.stringify(listFeatures(workspaces, pageSettings)))
   fs.writeFileSync('public/versions.json', JSON.stringify({ versions: [...versions].sort() }))
 }
 

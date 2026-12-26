@@ -110,13 +110,15 @@ An entry can also ask for more container permissions than Kasm gives by default.
 "codeup_settings": { "container": { "cap_add": ["SYS_ADMIN"], "devices": ["/dev/net/tun"] } }
 ```
 
-On the **New** page, administrators set each of these features to **Disabled**, **Enabled for everyone** or **Let users choose**,
-for any CodeUP entry with a launch form. The catalog entries start with **Let users choose**. The page changes the form to match.
+On the **New** page, administrators set each of these features to **Off**, **Users choose** or **Everyone**,
+for any CodeUP entry with a launch form. The catalog entries start with **Users choose**. The page changes the form to match.
+**Image default** shows what the image does on its own, and choosing the same leaves the variable out of `run_config`.
+The **Features** pages explain each one with the `README.md` of its [feature](../features/README.md).
 
 Kasm fills **Docker Run Config Override** and **Launch Config** when the
 workspace is installed. Later catalog changes do not reach installed workspaces.
-Reinstall the workspace, or open its **New** page and paste `run_config` into **Docker Run Config Override** and `launch_config`
-into **Launch Config** of the installed one. An older form keeps working, but offers only what it did before.
+Reinstall the workspace, or press **Configure** on its card, then **Copy Run Config** and **Copy Launch Config**. Paste them into
+**Docker Run Config Override** and **Launch Config** of the installed one. An older form keeps working, but offers only what it did before.
 
 The form appears for every channel, but an image built before a form setting was added
 ignores that answer. New settings reach `develop` when the change is merged, daily with

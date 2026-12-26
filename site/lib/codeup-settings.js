@@ -1,6 +1,6 @@
 // Session settings of the codeupid images on the New page. processing/session_settings.py describes
 // the fields of each image: { "<image>": { form: [...fields], page: [...fields], switches: { "<setting>": "<variable>" },
-// picks: { "<feature>": { key: "<setting>", fields: ["<setting>"], shell: "<choice>" } } } }.
+// picks: { "<feature>": { key: "<setting>", fields: ["<setting>"], shell: "<choice>" } }, installed: ["<feature>"] } }.
 const SHELL = 'CODEUP_SHELL'
 
 // Build the launch form of an image with the features that a workspace offers for a session. offer(name) returns
@@ -32,6 +32,13 @@ module.exports = images => {
   }
 
   const pageFields = image => findImage(image)?.page ?? null
+
+  // The features that the image has in every session.
+  const installed = image => findImage(image)?.installed ?? []
+
+  // The feature whose shell replaces the one of the image, because every session installs it.
+  const shellForAll = (settings, image) => Object.entries(findImage(image)?.picks || {})
+    .findLast(([, { key, shell }]) => shell && settings[key] === 'true')?.[0]
 
   function readSettings(workspace, image) {
     const environment = workspace.run_config?.environment || {}
@@ -94,7 +101,7 @@ module.exports = images => {
     return result
   }
 
-  return { applySettings, canAsk, pageFields, readSettings, settingErrors }
+  return { applySettings, canAsk, installed, pageFields, readSettings, settingErrors, shellForAll }
 }
 
 module.exports.launchForm = launchForm

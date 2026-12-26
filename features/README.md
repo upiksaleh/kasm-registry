@@ -41,7 +41,7 @@ Every image has `git`, `ssh`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` 
 | `start.sh` | No | Runs as root at each session start, before the desktop |
 | `session.sh` | No | Runs as the desktop user after the desktop has started |
 | `test.sh` | No | Checks the finished image |
-| `README.md` | No | Notes. Editing it does not rebuild images |
+| `README.md` | Yes | The guide that the registry site shows on its **Features** page. Editing it does not rebuild images |
 
 Use lowercase letters, digits and single hyphens in the folder name. Other files, such as
 a `files/` folder, are available to `install.sh` next to it, in `$(dirname "$0")`.
@@ -97,7 +97,8 @@ builds install the commit in `version`. Stable releases keep the version they we
 
 ## Add a feature
 
-1. Create `features/<name>/feature.json`.
+1. Create `features/<name>/feature.json`, and `README.md` with what people do with the feature. Links to other guides and
+   files stay relative. The site build stops at a broken one.
 2. Add `install.sh` if there is something to install. It gets `FEATURE_VERSION` and
    `FEATURE_SHA256` for the architecture being built, and `FEATURE_REPOSITORY` when the
    feature has a `source`. It starts in an empty folder that only root can open and that is deleted afterwards.
