@@ -42,7 +42,7 @@ install_feature() {
 
 # Oh My Zsh needs Zsh, and APT cannot run twice at the same time, so shells install one after another.
 install_shells() {
-    local feature shell=/bin/bash
+    local feature user shell=/bin/bash
     for feature in "$@"; do install_feature "$feature"; done
     # entrypoint.sh gave the account a shell that waits for this one.
     if [[ -s $state/shell ]]; then

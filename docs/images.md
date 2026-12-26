@@ -82,9 +82,9 @@ This adds an image that follows Kasm.
    the daily and weekly tags and the README. The registry then offers the image. The stable tag waits for a [`release`](#stable-builds).
 
 For another image from Kasm, set `from` to its name, such as `kasmweb/debian-bookworm-desktop`, and `update` to `kasm`. Name
-the folder `kasm-debian-bookworm-desktop`. The build expects XFCE, except in [KasmOS](../features/kasmos/). On Debian 12,
-`git`, `dotfiles`, `sudo` and the features that a session can install are tested. `zsh`, `oh-my-zsh`, `fish` and `docker`
-were only tested on Ubuntu 24.04. Test all features well on another distribution.
+the folder `kasm-debian-bookworm-desktop`. The build expects XFCE, except in [KasmOS](../features/kasmos/). On Debian 12
+and Ubuntu 26.04, `git`, `dotfiles`, `sudo` and the features that a session can install are tested, with `zsh` and `oh-my-zsh` among
+them. `fish` and `docker` were only tested on Ubuntu 24.04. Test all features well on another distribution.
 
 CI finds the folder by itself. See [adding a feature](../features/README.md#add-a-feature) to install something new.
 

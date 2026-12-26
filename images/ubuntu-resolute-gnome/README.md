@@ -32,11 +32,12 @@ GNOME also needs `writable-cgroups=true` and `/run` in memory, which the entry i
 cgroup v2.** An older Docker refuses to start the session. If Docker starts it but something is missing, XFCE opens instead of
 GNOME. Read [the GNOME guide](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/gnome/README.md) before you offer it to users.
 
-The settings, the [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#launch-form) and [dotfiles](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#dotfiles) work as in the
-[Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md). The shell is Bash.
+The settings, the [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#launch-form), [dotfiles](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#dotfiles) and
+[tools for a session](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) work as in the
+[Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md). The shell is Bash, unless the user picks Zsh or Oh My Zsh.
 
 ## Limits
 
 - GNOME runs through a viewer that its developers made for testing. Read [how it works and its limits](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/gnome/README.md#limits).
 - There is no browser. Ubuntu offers Firefox and Chromium only as snap packages, and those do not run in a container.
-- Zsh, Fish and Docker are not prepared for Ubuntu 26.04 yet.
+- Fish and Docker are not prepared for Ubuntu 26.04 yet.

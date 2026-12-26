@@ -4,7 +4,7 @@
 1.19 with Zsh, Oh My Zsh and the Git plugin.
 
 It inherits XFCE Terminal, Git, SSH and curl. In the registry it appears as **Ubuntu 24 OMZ** and as
-**Ubuntu 24 Tools**, whose form adds tools to a session.
+**Ubuntu 24 Tools**. Both have the same launch form.
 
 ## Try the published image
 
@@ -47,7 +47,7 @@ On the first interactive launch, the session user gets a writable copy of `/opt/
 the Git plugin. It loads the shared installation from `/opt/oh-my-zsh`, defaults to `robbyrussell`, honors
 `CODEUP_OMZ_THEME` and disables in-session updates.
 
-To move a plain Zsh profile to Oh My Zsh, review and merge `/opt/codeup-kasm/share/zsh/zshrc` into `~/.zshrc`.
+A profile with the unchanged defaults of plain Zsh moves to these on its own. To move one with your own changes, review and merge `/opt/codeup-kasm/share/zsh/zshrc` into `~/.zshrc`.
 Do the same for older profiles whose first line contains an early `return` when the framework is missing. Keep your
 personal settings below the new `fi`.
 
@@ -56,7 +56,7 @@ personal settings below the new `fi`.
 For development and daily builds, CI resolves `master` once per workflow and passes the commit and checksum to the build.
 Weekly reuses the tested daily image. The checksum shows that the two downloads match. CI trusts the current upstream commit.
 
-Stable builds use the [checked-in commit and digest](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/oh-my-zsh/feature.json)
+Stable builds and sessions of [other images that install Oh My Zsh](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#zsh-and-oh-my-zsh) use the [checked-in commit and digest](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/oh-my-zsh/feature.json)
 of the released revision. Local builds use the copy in the checkout. To match a daily build, copy the revision and checksum
 from the job summary, with one space between them.
 

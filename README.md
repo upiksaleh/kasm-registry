@@ -16,15 +16,21 @@ https://upiksaleh.github.io/kasm-registry/
 | [Ubuntu 24 Minimal](images/kasm-core-ubuntu-noble/README.md) | Kasm's 24.04 core | Small XFCE desktop with Bash and Git |
 | [Ubuntu 24 Zsh](images/kasm-core-ubuntu-noble-zsh/README.md) | Ubuntu 24 Minimal | + Zsh |
 | [Ubuntu 24 OMZ](images/kasm-core-ubuntu-noble-zsh-omz/README.md) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and themes |
-| [Ubuntu 24 Tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and a form to add tools, such as kubectl or [Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels) |
+| [Ubuntu 24 Tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) | Ubuntu 24 Minimal | The same as Ubuntu 24 OMZ |
 | [Ubuntu 24 Docker](images/kasm-core-ubuntu-noble-docker/README.md) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and [rootless Docker](features/docker/README.md) ⚠️ |
 | [Ubuntu 24 Desktop](images/kasm-ubuntu-noble-desktop/README.md) | Kasm's full 24.04 desktop | Browsers, office, chat and developer apps |
 | [Ubuntu 26 XFCE](images/ubuntu-resolute-xfce/README.md) | Kasm's 26.04 core | Light XFCE desktop 🧪 |
 | [Ubuntu 26 KDE](images/ubuntu-resolute-kde/README.md) | Kasm's 26.04 core | KDE Plasma desktop 🧪 |
 | [Ubuntu 26 GNOME](images/ubuntu-resolute-gnome/README.md) | Kasm's 26.04 core | [Ubuntu's own GNOME desktop](features/gnome/README.md), needs Docker 28 or later 🧪 |
-| [KasmOS Minimal](images/kasm-core-kasmos/README.md) | Kasm's KasmOS core | KDE Plasma desktop with a terminal, files and text editor, and a form to add tools |
-| [KasmOS Desktop](images/kasm-kasmos-desktop/README.md) | Kasm's full KasmOS desktop | KDE Plasma with browser, office, mail, chat and developer apps, and a form to add tools |
+| [KasmOS Minimal](images/kasm-core-kasmos/README.md) | Kasm's KasmOS core | KDE Plasma desktop with a terminal, files and text editor |
+| [KasmOS Desktop](images/kasm-kasmos-desktop/README.md) | Kasm's full KasmOS desktop | KDE Plasma with browser, office, mail, chat and developer apps |
 | Firefox | Kasm's Firefox | Only the Firefox browser |
+
+**The table says what is already in the image.** Every workspace except Firefox also has a
+[form](images/kasm-core-ubuntu-noble/README.md#launch-form) to choose Zsh, Oh My Zsh, sudo, dotfiles and
+[tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) such as kubectl, Terraform or
+[Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels) for a session. Administrators
+[decide what it offers](docs/registry.md#session-settings). Ubuntu 24 Docker has no sudo.
 
 - ⚠️ Needs more container permissions on the server. Offer it only to people you trust.
 - 🧪 Experimental, built on a development image from Kasm.

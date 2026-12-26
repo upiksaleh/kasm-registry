@@ -27,12 +27,13 @@ Open [KasmVNC](https://127.0.0.1:6901/) and sign in as `kasm_user` with that pas
 ## Configure Kasm
 
 [Kasm needs `"user": "root"`](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#configure-a-session) in **Docker Run Config Override**. The CodeUP registry entry includes it.
-The settings, the [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#launch-form) and [dotfiles](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#dotfiles) work as in the
-[Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md). The shell is Bash.
+The settings, the [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#launch-form), [dotfiles](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#dotfiles) and
+[tools for a session](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) work as in the
+[Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md). The shell is Bash, unless the user picks Zsh or Oh My Zsh.
 
 ## Limits
 
 - It is Plasma's X11 session, because KasmVNC is an X11 server. Window effects are off, since they need a graphics card.
 - There is no software center. Install packages with `apt` when sudo is on.
 - There is no browser. Ubuntu offers Firefox and Chromium only as snap packages, and those do not run in a container.
-- Zsh, Fish and Docker are not prepared for Ubuntu 26.04 yet.
+- Fish and Docker are not prepared for Ubuntu 26.04 yet.

@@ -28,6 +28,7 @@ Open [KasmVNC](https://127.0.0.1:6901/) and sign in as `kasm_user` with that pas
 
 [Kasm needs `"user": "root"`](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#configure-a-session) in **Docker Run Config Override**. The CodeUP registry entry includes it.
 The settings, the [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#launch-form), [dotfiles](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#dotfiles) and
-[tools for a session](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) work as in the core image. The shell is Bash.
+[tools for a session](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) work as in the core image. The shell is Bash, unless
+the user picks Zsh or Oh My Zsh.
 
-To add Zsh or another feature, [build an image on this one](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/images.md#add-an-image).
+To have a feature in the image from the start, [build an image on this one](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/images.md#add-an-image).

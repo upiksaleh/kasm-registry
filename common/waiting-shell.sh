@@ -8,9 +8,10 @@ name=${0##*/}
 if [[ -e $waiting && -t 0 && ! "$*" =~ [^-il\ ] ]]; then
     echo "Installing ${name^} for this session. Press Ctrl+C to use Bash now."
     trap 'stop=true' INT
-    while [[ -e $waiting && -z ${stop:-} ]]; do sleep 0.2; done
+    # The installer holds this lock while it runs, so nobody waits for one that is gone.
+    while [[ -e $waiting && -z ${stop:-} ]] && ! flock -ns "${waiting%/*}/lock" true; do sleep 0.2; done
     trap - INT
-    if [[ ! -e $waiting && ! -x /usr/bin/$name ]]; then
+    if [[ -z ${stop:-} && ! -x /usr/bin/$name ]]; then
         echo "${name^} could not be installed, so this is Bash. See the logs in ${waiting%/*}."
     fi
 fi

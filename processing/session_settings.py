@@ -55,7 +55,7 @@ def pick_form(feature):
     label, help = f"Install {feature['name']}", feature["description"]
     if feature["shell"]:
         # Users pick it as their shell, so the form has no field of its own.
-        help += " Users pick it as their shell. For everyone, it is the default unless you choose another shell above."
+        help += " Users pick it under Shell. If everyone gets it, it becomes the default shell."
     return {
         "form": {"label": label, "value": "false", "input_type": "select", "help": f"{help} Ready shortly after the desktop opens.",
                  "options": [{"value": "false", "label": "No"}, {"value": "true", "label": "Yes"}]},

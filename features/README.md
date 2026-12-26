@@ -4,14 +4,15 @@ A feature adds one thing to a desktop image, such as a shell, a command-line too
 in the launch form. Everything about it lives in `features/<name>/`. Each image names its features in
 [`features.txt`](../images/kasm-core-ubuntu-noble/features.txt). An [image built on another one](../docs/images.md#add-an-image)
 of this repository also has the features of that image.
-A session can also [add some features](#let-users-pick-a-feature) that its image does not have.
+A session can also [add features](#let-users-pick-a-feature) that its image does not have. So images differ only in what is
+ready from the start.
 
 | Feature | Category | Adds |
 | --- | --- | --- |
 | [`git`](git/) | personal | Name and email for Git commits |
 | [`dotfiles`](dotfiles/) | personal | A user's dotfiles repository |
 | [`sudo`](sudo/) | access | Root commands without a password, when turned on |
-| [`zsh`](zsh/) | shell | Zsh with Ubuntu's recommended defaults |
+| [`zsh`](zsh/) | shell | Zsh with the recommended defaults of Ubuntu and Debian |
 | [`fish`](fish/) | shell | Fish |
 | [`oh-my-zsh`](oh-my-zsh/) | prompt | Oh My Zsh with the Git plugin and selectable themes |
 | [`kubectl`](kubectl/) | tool | Kubernetes command-line client |
@@ -26,7 +27,7 @@ A session can also [add some features](#let-users-pick-a-feature) that its image
 | [`gnome`](gnome/) | desktop | [Ubuntu's GNOME](gnome/README.md) in place of XFCE, with systemd. Ubuntu 26.04 only. Needs more container permissions |
 
 Every image has `git`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
-every `tool` and `network` feature for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
+`zsh`, `oh-my-zsh` and every `tool` and `network` feature for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
 [the images themselves](../common/settings.json), because every session needs them.
 
 ## Files
@@ -131,16 +132,15 @@ selected features are mounted during the build. Of their scripts, only `start.sh
 
 ## Let users pick a feature
 
-A tool that is a single download does not need an image of its own. [`kubectl`](kubectl/) shows the two steps.
+A tool that installs in a few seconds does not need an image of its own. Add `"on_demand": true` to its `feature.json`, as in
+[`kubectl`](kubectl/). Every CodeUP workspace whose image lacks the feature then offers it, unless its
+[catalog entry](../docs/registry.md#session-settings) limits the list.
 
-1. Add `"on_demand": true` to its `feature.json`. The feature needs `install.sh`, `version` and `sha256`. It
-   cannot have `depends`, `without`, `settings`, `shell`, `source` or `start.sh`. Its `session.sh` runs once it is installed.
-2. Name it in the `workspace.json` of each [catalog entry](../docs/registry.md#session-settings) whose launch form
-   should offer it.
-
-   ```json
-   "codeup_settings": { "features": ["helm", "kubectl", "terraform"] }
-   ```
+- It needs `install.sh`. A download needs `version` and `sha256`. APT checks packages of the distribution itself.
+- It cannot have `without` or `start.sh`. Its `session.sh` runs once it is installed.
+- Every feature in `depends` needs `on_demand` too. It is installed first if the image lacks it.
+- `install.sh` must work a second time after it failed, and while the user works. Use APT as [`zsh`](zsh/install.sh) does, with its
+  own package lists.
 
 Every image gets the `install.sh` and two variables, named after the feature.
 
@@ -152,8 +152,21 @@ Every image gets the `install.sh` and two variables, named after the feature.
 Administrators set both on the **New** page. The label and help in the form come from `name` and `description`.
 
 [`install-features.sh`](../common/install-features.sh) runs the same `install.sh` as root once the desktop is
-open. Picks install side by side and stop after 5 minutes. The `session.sh` scripts wait for them, so `dotfiles` can use
+open. Picks install side by side and stop after 5 minutes. Shells follow one after another. The `session.sh` scripts wait for them, so `dotfiles` can use
 the tools. A notification says what is ready and what failed. The logs are in `/var/lib/codeup-features`.
+
+### Offer a shell
+
+A feature with `shell`, such as [`zsh`](zsh/), or one that depends on it, such as [`oh-my-zsh`](oh-my-zsh/), becomes a choice in the
+**Shell** field instead of a field of its own. The feature with `shell` needs the name of its shell.
+
+- **Settings** of the feature, such as the theme, appear only for people who pick it. A setting with `file` also needs a `pattern`,
+  because the file does not exist yet when the session checks the answer.
+- **Terminals wait for the shell.** Until it is installed, the account has
+  [`waiting-shell.sh`](../common/waiting-shell.sh) as its login shell. If the installation fails, the account gets Bash.
+- **`CODEUP_INSTALL_ZSH=true`** installs Zsh in every session and makes it the default, unless `CODEUP_SHELL` names another one.
+- **The files of the user** need care, because a persistent profile can come from a session with another shell. Prepare them when the
+  shell starts, as `zsh` does in `/etc/zsh/zshenv`. `session.sh` may run too late for the first terminal.
 
 ### Run a service
 
@@ -169,7 +182,7 @@ the tools. A notification says what is ready and what failed. The logs are in `/
 ### Build it into an image
 
 An image that lists the feature has it built in. It has neither variable and never installs it again. Prefer that
-for shells, APT packages and servers without internet access.
+for large packages and servers without internet access.
 
 ## Add a setting
 
@@ -247,6 +260,6 @@ and the session uses the workspace value. An answer has at most 256 printable ch
 
 - **`start.sh` runs as root.** The desktop waits for it, and a failure stops the session. Quote every value, because users
   choose them. The desktop user is always UID 1000, under any name. Changes to the environment are not kept.
-- **`session.sh` runs as the desktop user.** Scripts run one after another, so [`oh-my-zsh`](oh-my-zsh/session.sh) can
-  rely on finished `dotfiles`. A slow script delays only the ones after it, and a failure stops nothing.
+- **`session.sh` runs as the desktop user.** Scripts run one after another, so each can
+  rely on the ones before it. A slow script delays only the ones after it, and a failure stops nothing.
   It can run again when the desktop restarts.

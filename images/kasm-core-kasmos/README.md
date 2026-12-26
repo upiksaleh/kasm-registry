@@ -27,11 +27,11 @@ profile to open a terminal.
 [Kasm needs `"user": "root"`](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#configure-a-session) in **Docker Run Config Override**. The CodeUP registry entry includes it.
 The settings, the [launch form](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#launch-form) and [dotfiles](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#dotfiles) work as in the
 [Ubuntu Noble Core](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/kasm-core-ubuntu-noble). The registry entry also offers
-[tools for a session](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#tools-for-a-session): cloudflared, Helm, kubectl, NetBird, Tailscale and Terraform.
-The shell is Bash.
+[tools for a session](https://github.com/upiksaleh/kasm-registry/blob/1.1/images/kasm-core-ubuntu-noble/README.md#tools-for-a-session).
+The shell is Bash, unless the user picks Zsh or Oh My Zsh.
 
 ## Limits
 
 - It is Plasma 5.27 in its X11 session, because KasmVNC is an X11 server. [Ubuntu 26 KDE](https://github.com/upiksaleh/kasm-registry/tree/1.1/images/ubuntu-resolute-kde) has a newer Plasma.
 - Notifications appear in the top left corner. Two at the same moment cover each other.
-- Zsh, Fish and Docker are not prepared for Debian 12 yet.
+- Fish and Docker are not prepared for Debian 12 yet.

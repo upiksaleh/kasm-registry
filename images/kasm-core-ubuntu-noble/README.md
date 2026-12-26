@@ -46,14 +46,15 @@ Start a new session after changing the settings.
 | Variable | Default | Behavior |
 | --- | --- | --- |
 | `CODEUP_USERNAME` | `kasm-user` | Renames the Linux user and primary group. Start with `a-z` or `_`, then use ASCII lowercase letters, digits, underscores or hyphens. Maximum 32 characters. |
-| `CODEUP_SHELL` | `auto` | Sets the login shell and session `SHELL`. `auto` picks the first shell that the image's [features](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md) add, or Bash if there is none, as in this image. Explicitly requesting an unavailable shell stops startup. |
+| `CODEUP_SHELL` | `auto` | Sets the login shell and session `SHELL`. `auto` picks the first shell that the image's [features](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md) add, or Bash if there is none, as in this image. `zsh` or `oh-my-zsh` also needs `CODEUP_INSTALL_ZSH` or `CODEUP_INSTALL_OH_MY_ZSH`. Explicitly requesting an unavailable shell stops startup. |
+| `CODEUP_OMZ_THEME` | `robbyrussell` | Theme of Oh My Zsh, in sessions that have it. |
 | `CODEUP_SUDO` | `false` | Set to `true` only for trusted users. It grants passwordless root access inside the container. |
 | `CODEUP_FORM_SUDO` | `false` | Set to `true` to let users turn on sudo in the [launch form](#launch-form). |
 | `CODEUP_GIT_NAME`, `CODEUP_GIT_EMAIL` | Unset | Container-wide Git defaults. Existing user and repository settings take precedence. |
 | `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
 | `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
-| `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is `CLOUDFLARED`, `HELM`, `KUBECTL`, `NETBIRD`, `TAILSCALE` or `TERRAFORM`. |
-| `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). |
+| `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is `CLOUDFLARED`, `HELM`, `KUBECTL`, `NETBIRD`, `TAILSCALE`, `TERRAFORM`, `ZSH` or `OH_MY_ZSH`. A shell for everyone is the default of `CODEUP_SHELL=auto`. |
+| `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form), and Zsh or Oh My Zsh as their shell. |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
 
@@ -66,17 +67,18 @@ startup. Use a fixed name for staged sessions where assignment happens later.
 ## Launch form
 
 The CodeUP registry entries include a [Kasm launch form](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form).
-Users can choose a Linux username, Git identity, dotfiles and sudo access before a session starts.
-The Zsh desktops add the shell, and the Oh My Zsh desktop adds the theme. **Ubuntu 24 Tools** and both KasmOS
-desktops also offer [tools for the session](#tools-for-a-session).
+Users can choose a Linux username, shell, Git identity, dotfiles, sudo access and
+[tools for the session](#tools-for-a-session) before a session starts. Every CodeUP desktop has the same choices,
+whatever its image has built in. Only Ubuntu 24 Docker leaves out sudo. Administrators
+[decide which ones appear](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
 Blank fields and **Workspace default** keep the values from Docker Run Config Override.
 
 Kasm saves the answers in `/dockerstartup/codeup_launch_form.json`. The initializer
 reads only the settings of the image's features and checks them like the variables above.
 
 - `CODEUP_USERNAME`
-- `CODEUP_SHELL`
-- `CODEUP_OMZ_THEME`, on the Oh My Zsh desktop
+- `CODEUP_SHELL`, with `zsh` and `oh-my-zsh` only when the image has them or the administrator lets the session install them
+- `CODEUP_OMZ_THEME`
 - `CODEUP_GIT_NAME`
 - `CODEUP_GIT_EMAIL`
 - `CODEUP_DOTFILES`, only when the administrator sets `CODEUP_FORM_DOTFILES=true`
@@ -137,25 +139,36 @@ another repository, nothing changes until you rename it.
 **Limits.** The download stops after 5 minutes or when a file exceeds 1 GB, and the script stops after
 10 minutes. The desktop stays usable in each case.
 
-On the Oh My Zsh desktop, a `.zshrc` that loads `~/.oh-my-zsh` gets a link to the bundled copy
+In a session with Oh My Zsh, a `.zshrc` that loads `~/.oh-my-zsh` gets a link to the session's copy
 unless your script installs its own. Your `.zshrc` then sets the theme, not the launch form.
 
 ## Tools for a session
 
-Users can add Helm, kubectl, Terraform, cloudflared, NetBird and Tailscale when they start a session, without a separate
-image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
+Users can add Zsh, Oh My Zsh, Helm, kubectl, Terraform, cloudflared, NetBird and Tailscale when they start a session, without a
+separate image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
 fails, the desktop and the other tools still work, and `/var/lib/codeup-features` holds its log.
 
 - **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
-- **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`
-  and `pkgs.tailscale.com`, whichever the picked tools need. Each tool has 5 minutes.
-- **Versions are fixed** by the image and checked against a checksum. Users can pick only the tools listed here and need no sudo.
+- **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`,
+  `codeload.github.com`, `pkgs.tailscale.com` and the package servers of Ubuntu or Debian, whichever the picked tools need. Each
+  tool has 5 minutes.
+- **Versions are fixed** by the image and checked against a checksum. Zsh comes from Ubuntu or Debian, whose signature APT checks.
+  Users can pick only the tools listed here and need no sudo.
 - **Dotfiles wait for the tools**, so an install script can use them.
 
-In the registry, **Ubuntu 24 Tools** and both KasmOS desktops offer all of them in their form. To offer them in another workspace, choose
-**Let users choose** on the entry's [New page](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
+In the registry, every CodeUP desktop offers all of them. To take one away or give it to everyone, use the entry's
+[New page](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
 A tool that is [built into an image](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md#let-users-pick-a-feature)
 is not offered.
+
+### Zsh and Oh My Zsh
+
+Users pick these as their **Shell**, and with Oh My Zsh also a theme. Zsh is a download of 10 to 15 MB, and Oh My Zsh adds 4 MB.
+A terminal that opens before the shell is ready says so and continues with it. Press Ctrl+C to use Bash instead. If the
+installation fails, terminals open with Bash and a notification says so.
+
+A persistent profile keeps its `~/.zshrc`. It works with both shells: without Oh My Zsh, it falls back to the defaults of plain Zsh.
+A `~/.zshrc` that still has those defaults changes to the ones of Oh My Zsh in a session that has it. Any other file stays as it is.
 
 ## Private networks and tunnels
 
