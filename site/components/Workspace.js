@@ -46,18 +46,22 @@ export default function Workspace({ workspace, version }) {
         <span className="absolute right-0 top-0 rounded-bl-lg bg-raised px-2.5 py-0.5 text-xs text-muted">{(uncompressed_size_mb / 1000).toFixed(1)} GB</span>
       </button>
 
-      <div inert={open ? undefined : ''} className={side + 'flex flex-col gap-1 px-3 pb-3 pt-2 ' + (open ? '' : 'translate-y-full')}>
+      <div inert={open ? undefined : ''} className={side + 'flex flex-col gap-1 px-2.5 pb-3 pt-2 ' + (open ? '' : 'translate-y-full')}>
         <h2 className="break-words pr-7 text-[15px] font-semibold leading-6 text-slate-100">{friendly_name}</h2>
         <button type="button" ref={close} aria-label="Close" onClick={() => turn(false)}
           className={focusRing + 'absolute right-0 top-0 flex h-9 w-9 items-center justify-center rounded text-xl leading-none text-muted -outline-offset-2 hover:text-white'}>×</button>
         <p className="min-h-0 grow overflow-y-auto text-xs leading-[1.4] text-slate-300">{description}</p>
-        <div className="flex gap-2">
-          <select aria-label="Channel" value={channel} onChange={(event) => setChannel(event.target.value)}
-            className={focusRing + 'h-9 min-w-0 grow rounded border border-line bg-page px-2 text-[13px] text-slate-200'}>
-            {channels.map((tag) => <option key={tag}>{tag}</option>)}
-          </select>
+        <div className="flex gap-1.5">
+          {/* The native arrow is wide enough to cut off "-rolling-weekly" on the narrowest card. */}
+          <span className="relative min-w-0 grow">
+            <select aria-label="Channel" value={channel} onChange={(event) => setChannel(event.target.value)}
+              className={focusRing + 'h-9 w-full appearance-none rounded border border-line bg-page pl-1.5 pr-4 text-xs text-slate-200'}>
+              {channels.map((tag) => <option key={tag}>{tag}</option>)}
+            </select>
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1 flex items-center text-[10px] text-muted">▾</span>
+          </span>
           <Link href={`/new/${encodeURIComponent(btoa(friendly_name))}/${channel === defaultChannel ? '' : `?channel=${channel}`}`}
-            className={focusRing + 'flex h-9 items-center rounded bg-brand px-3.5 text-sm font-semibold text-white outline-offset-2 hover:bg-teal-700'}>Configure</Link>
+            className={focusRing + 'flex h-9 items-center rounded bg-brand px-2.5 text-[13px] font-semibold text-white outline-offset-2 hover:bg-teal-700'}>Configure</Link>
         </div>
       </div>
     </article>
