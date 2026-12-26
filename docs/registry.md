@@ -56,6 +56,8 @@ description. See [frontend development](../site/README.md) for live reload.
 3. Choose a [shared icon](../assets/icons/README.md). Set `image_src` to the folder
    name plus the source extension. For a local icon, omit `icon` and put the file
    named by `image_src` beside `workspace.json`.
+4. Add the workspace to [`site/built-on.json`](../site/built-on.json) with a few words on what it is built on. The catalog
+   shows them on its card. They are not part of the published `list.json`.
 
 The [Zsh desktop](../workspaces/kasm-core-ubuntu-noble-zsh/workspace.json) shares
 its Ubuntu icon with the other desktops.

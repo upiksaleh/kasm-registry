@@ -13,8 +13,11 @@ identifies the registry in the header and catalog metadata.
 The [Ubuntu](distros/ubuntu.png) and [Firefox](applications/firefox.png) files
 are unmodified copies of the Kasm registry's [Ubuntu icon](https://registry.kasmweb.com/1.1/icons/ubuntu.png)
 and [Firefox icon](https://registry.kasmweb.com/1.1/icons/firefox.png).
+The [KasmOS](distros/kasmos.svg) file is an unmodified copy of `/usr/share/icons/Papirus/22x22/apps/kasmos.svg`
+in Kasm's own image, `kasmweb/core-kasmos:1.19.0-rolling-weekly`.
 
-Ubuntu is a registered trademark of Canonical Ltd. This independent registry
+Ubuntu is a registered trademark of Canonical Ltd. The KasmOS logo belongs to Kasm Technologies, and
+the image states no separate license for it. This independent registry
 does not imply endorsement by the owners of these marks. Check the applicable
 terms before publishing, including [Canonical's policy on modified images](https://canonical.com/legal/intellectual-property-policy)
 and [Mozilla's trademark guidelines](https://www.mozilla.org/en-US/foundation/trademarks/policy/).
