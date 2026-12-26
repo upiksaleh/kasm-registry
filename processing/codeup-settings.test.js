@@ -127,19 +127,29 @@ test('lets administrators choose the shells that users can pick', () => {
   const form = change => {
     const { run_config, launch_config } = applySettings(published, { ...settings, ...change }, core)
     const find = key => launch_config.launch_form.find(field => field.key === key)
-    return [find('CODEUP_SHELL')?.options.map(({ value }) => value), find('CODEUP_OMZ_THEME')?.display_if,
+    return [find('CODEUP_SHELL')?.options.map(({ value }) => value),
+      ['CODEUP_INSTALL_OH_MY_ZSH', 'CODEUP_OMZ_THEME'].filter(find).join(),
       Object.entries(run_config.environment).filter(([key]) => key.endsWith('ZSH')).map(([key, value]) => `${key}=${value}`)]
   }
-  const theme = [{ key: 'CODEUP_SHELL', value_regex: '^oh-my-zsh$' }]
-  assert.deepEqual(form({}), [['default', 'zsh', 'oh-my-zsh', 'bash'], theme,
+  const both = 'CODEUP_INSTALL_OH_MY_ZSH,CODEUP_OMZ_THEME'
+  assert.deepEqual(form({}), [['default', 'zsh', 'bash'], both,
     ['CODEUP_FORM_INSTALL_ZSH=true', 'CODEUP_FORM_INSTALL_OH_MY_ZSH=true']])
-  assert.deepEqual(form({ CODEUP_INSTALL_ZSH: 'false' }), [['default', 'oh-my-zsh', 'bash'], theme,
+  assert.deepEqual(form({ CODEUP_INSTALL_OH_MY_ZSH: 'false' }), [['default', 'zsh', 'bash'], '',
+    ['CODEUP_FORM_INSTALL_ZSH=true', 'CODEUP_INSTALL_OH_MY_ZSH=false']])
+  // Oh My Zsh brings Zsh, so people can still take Bash.
+  assert.deepEqual(form({ CODEUP_INSTALL_ZSH: 'false' }), [['default', 'bash'], both,
     ['CODEUP_INSTALL_ZSH=false', 'CODEUP_FORM_INSTALL_OH_MY_ZSH=true']])
-  // A shell for everyone is the default, and people can still take Bash. The theme then always matters.
+  // If everyone gets Oh My Zsh, only its theme is left to choose.
   assert.deepEqual(form({ CODEUP_INSTALL_ZSH: '', CODEUP_INSTALL_OH_MY_ZSH: 'true' }),
-    [['default', 'oh-my-zsh', 'bash'], null, ['CODEUP_INSTALL_OH_MY_ZSH=true']])
+    [['default', 'bash'], 'CODEUP_OMZ_THEME', ['CODEUP_INSTALL_OH_MY_ZSH=true']])
+  // The form starts with the theme of the administrator, also one that it does not list.
+  for (const theme of ['ys', 'agnoster']) {
+    const { value, options } = applySettings(published, { ...settings, CODEUP_OMZ_THEME: theme }, core).launch_config.launch_form
+      .find(({ key }) => key === 'CODEUP_OMZ_THEME')
+    assert.deepEqual([value, options.filter(option => option.value === theme).length], [theme, 1])
+  }
   // Bash alone is not a choice.
-  assert.deepEqual(form({ CODEUP_INSTALL_ZSH: '', CODEUP_INSTALL_OH_MY_ZSH: '' }), [undefined, undefined, []])
+  assert.deepEqual(form({ CODEUP_INSTALL_ZSH: '', CODEUP_INSTALL_OH_MY_ZSH: '' }), [undefined, '', []])
   // Turning everything off and on again gives the same form.
   const off = applySettings(published, {}, core)
   assert.deepEqual(off.launch_config.launch_form.map(({ key }) => key), ['CODEUP_USERNAME', 'CODEUP_GIT_NAME', 'CODEUP_GIT_EMAIL'])
@@ -157,7 +167,8 @@ test('tells what an image does on its own', () => {
   assert.deepEqual(installed('kasmweb/firefox:1.19.0'), [])
   // A shell that every session installs takes the place of the one in the image.
   assert.equal(shellForAll({ CODEUP_INSTALL_ZSH: 'form' }, core), undefined)
-  assert.equal(shellForAll({ CODEUP_INSTALL_ZSH: 'true', CODEUP_INSTALL_OH_MY_ZSH: 'true' }, core), 'oh-my-zsh')
+  assert.equal(shellForAll({ CODEUP_INSTALL_ZSH: 'true', CODEUP_INSTALL_OH_MY_ZSH: 'true' }, core), 'zsh')
+  assert.equal(shellForAll({ CODEUP_INSTALL_OH_MY_ZSH: 'true' }, zsh), 'zsh')
 })
 
 test('reports names the image would reject', () => {

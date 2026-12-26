@@ -56,7 +56,7 @@ Start a new session after changing the settings.
 | `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
 | `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
 | `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is `CLOUDFLARED`, `HELM`, `KUBECTL`, `NETBIRD`, `TAILSCALE`, `TERRAFORM`, `ZSH` or `OH_MY_ZSH`. A shell for everyone is the default of `CODEUP_SHELL=auto`. |
-| `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form), and Zsh or Oh My Zsh as their shell. |
+| `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). They pick Zsh as their shell. |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
 
@@ -73,13 +73,15 @@ Users can choose a Linux username, shell, Git identity, SSH key, dotfiles, sudo 
 [tools for the session](#tools-for-a-session) before a session starts. Every CodeUP desktop has the same choices,
 whatever its image has built in. Only Ubuntu 24 Docker leaves out sudo. Administrators
 [decide which ones appear](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
-Blank fields and **Workspace default** keep the values from Docker Run Config Override.
+Blank fields and **Workspace default** keep the values from Docker Run Config Override. The theme of a session that installs Oh My Zsh
+has no such choice, so set its default on the **New** page, which also puts it in the form.
 
 Kasm saves the answers in `/dockerstartup/codeup_launch_form.json`. The initializer
 reads only the settings of the image's features and checks them like the variables above.
 
 - `CODEUP_USERNAME`
-- `CODEUP_SHELL`, with `zsh` and `oh-my-zsh` only when the image has them or the administrator lets the session install them
+- `CODEUP_SHELL`, with `zsh` only when the image has it or the administrator lets the session install it. Older forms can still
+  send `oh-my-zsh`, which installs Oh My Zsh and uses Zsh
 - `CODEUP_OMZ_THEME`
 - `CODEUP_GIT_NAME`
 - `CODEUP_GIT_EMAIL`
@@ -176,11 +178,12 @@ is not offered.
 
 ### Zsh and Oh My Zsh
 
-Users pick these as their **Shell**, and with Oh My Zsh also a theme. Zsh is a download of 10 to 15 MB, and Oh My Zsh adds 4 MB.
+Users pick Zsh as their **Shell**. Oh My Zsh has a field of its own, followed by its theme. It includes Zsh and uses it for new
+terminals, unless the user chooses Bash. Zsh is a download of 10 to 15 MB, and Oh My Zsh adds 4 MB.
 A terminal that opens before the shell is ready says so and continues with it. Press Ctrl+C to use Bash instead. If the
 installation fails, terminals open with Bash and a notification says so.
 
-A persistent profile keeps its `~/.zshrc`. It works with both shells: without Oh My Zsh, it falls back to the defaults of plain Zsh.
+A persistent profile keeps its `~/.zshrc`. In a session without Oh My Zsh, it falls back to the defaults of plain Zsh.
 A `~/.zshrc` that still has those defaults changes to the ones of Oh My Zsh in a session that has it. Any other file stays as it is.
 
 ## Private networks and tunnels

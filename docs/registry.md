@@ -92,7 +92,7 @@ it with the `run_config` and `launch_config` of the image. It builds them from t
 For an entry with its own values, remove that line and add both objects.
 
 The form offers [every feature that a session can install](../features/README.md#let-users-pick-a-feature) and that the image
-does not have already. Zsh and Oh My Zsh are choices in its **Shell** field, and the theme appears for people who pick Oh My Zsh.
+does not have already. Zsh is a choice in its **Shell** field. Oh My Zsh and its theme have fields of their own.
 To offer fewer in the published catalog, list the ones to keep. An empty list offers none.
 
 ```json

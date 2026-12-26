@@ -107,21 +107,32 @@ with TemporaryDirectory() as tmp:
     assert (staged / "desktop/on_demand.txt").read_text() == "" and not (staged / "desktop/on_demand").exists()
     assert "INSTALL" not in (staged / "desktop/settings.json").read_text()
 
-    # A session can install a shell and what depends on it. Users pick them in the shell field, and only their settings
-    # get a field of their own. The image cannot check a file that is not there yet.
+    # A session can install a shell, which users pick in the shell field, and what depends on it, which has a field of its
+    # own next to that. The image cannot check a file that is not there yet.
     write(shells, "zsh\n")
     for name in ("zsh", "prompt"):
         write(f"features/{name}/install.sh", "")
-    color["file"] = "/opt/colors/{value}"
+    color.update(file="/opt/colors/{value}", default="red")
+    prompt["form"] = {**text, "input_type": "select", "value": "default", "options": [choice("default"), choice("red"), choice("blue")]}
     feature("zsh", shell="zsh", on_demand=True)
     feature("prompt", {"CODEUP_COLOR": color}, {"CODEUP_COLOR": prompt}, depends=["zsh"], on_demand=True)
     core, desktop = all_settings(root).values()
     options = {field["key"]: [option["value"] for option in field["options"]] for field in core["form"]}
-    assert options["CODEUP_SHELL"] == ["default", "zsh", "prompt", "bash"]
-    assert list(options) == ["CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_COLOR", "CODEUP_ACCESS", "CODEUP_INSTALL_KUBE_TOOL"]
+    # Until the feature is there, "default" would be the name of a file. An image that has it knows better.
+    write(shells, "prompt\n")
+    built_in = all_settings(root)["kasm-core-shells"]
+    write(shells, "zsh\n")
+    assert [next((field["value"], [option["value"] for option in field["options"]]) for field in image["form"] if field["key"] == "CODEUP_COLOR")
+            for image in (core, built_in)] == [("red", ["red", "blue"]), ("default", ["default", "red", "blue"])]
+    assert options["CODEUP_SHELL"] == ["default", "zsh", "bash"]
+    assert list(options) == ["CODEUP_USERNAME", "CODEUP_SHELL", "CODEUP_INSTALL_PROMPT", "CODEUP_COLOR", "CODEUP_ACCESS",
+                             "CODEUP_INSTALL_KUBE_TOOL"]
+    for image in (core, desktop):
+        assert "Uses Zsh for new terminals" in next(field["help"] for field in image["form"] if field["key"] == "CODEUP_INSTALL_PROMPT")
     assert [field["key"] for field in core["page"]][1:5] == [
         "CODEUP_SHELL", "CODEUP_INSTALL_ZSH", "CODEUP_INSTALL_PROMPT", "CODEUP_COLOR"]
-    assert core["picks"]["prompt"] == {"key": "CODEUP_INSTALL_PROMPT", "fields": ["CODEUP_COLOR"], "shell": "prompt"}
+    assert core["picks"]["zsh"] == {"key": "CODEUP_INSTALL_ZSH", "fields": [], "shell": "zsh"}
+    assert core["picks"]["prompt"] == {"key": "CODEUP_INSTALL_PROMPT", "fields": ["CODEUP_COLOR"], "shell": "zsh"}
     assert list(desktop["picks"]) == ["kube-tool", "prompt"]
     for name, features, line in (("early", ["access"], "zsh zsh . Zsh\nprompt zsh zsh Prompt\n"),
                                  ("late", ["access", "zsh"], "prompt zsh . Prompt\n")):

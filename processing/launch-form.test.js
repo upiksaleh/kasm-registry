@@ -59,14 +59,20 @@ test('every entry offers what its image does not have', () => {
     const image = definition.compatibility[0].image
     const zsh = image.includes('-zsh') || image.includes('-docker')
     const framework = image.includes('-omz') || image.includes('-docker')
-    assert.deepEqual(launch_form.map(({ key }) => key).filter(key => key.startsWith('CODEUP_INSTALL_')), tools.map(name => 'CODEUP_INSTALL_' + name))
+    const keys = launch_form.map(({ key }) => key.replace('CODEUP_', ''))
+    assert.deepEqual(keys.filter(key => key.startsWith('INSTALL_')), [...framework ? [] : ['OH_MY_ZSH'], ...tools].map(name => 'INSTALL_' + name))
+    // Oh My Zsh is not a shell. Its field and the theme follow the shell.
     const shell = launch_form.find(({ key }) => key === 'CODEUP_SHELL')
-    assert.deepEqual(shell.options.map(({ value }) => value), ['default', 'zsh', ...framework ? [] : ['oh-my-zsh'], 'bash'], image)
+    assert.deepEqual(shell.options.map(({ value }) => value), ['default', 'zsh', 'bash'], image)
+    assert.deepEqual(keys.slice(1, framework ? 3 : 4), ['SHELL', ...framework ? [] : ['INSTALL_OH_MY_ZSH'], 'OMZ_THEME'])
     assert.equal(environment.CODEUP_FORM_INSTALL_ZSH, zsh ? undefined : 'true')
     assert.equal(environment.CODEUP_FORM_INSTALL_OH_MY_ZSH, framework ? undefined : 'true')
-    // The theme has no meaning for the other shells.
-    assert.deepEqual(launch_form.find(({ key }) => key === 'CODEUP_OMZ_THEME').display_if,
-      framework ? null : [{ key: 'CODEUP_SHELL', value_regex: '^oh-my-zsh$' }])
+    // An image without Oh My Zsh would take "default" for the name of a theme.
+    const theme = launch_form.find(({ key }) => key === 'CODEUP_OMZ_THEME')
+    assert.equal(theme.value, framework ? 'default' : 'robbyrussell')
+    assert.equal(theme.options.some(({ value }) => value === 'default'), framework)
+    // Kasm 1.17 to 1.19 compares value_regex with the answer as plain text. A pattern there hides the field from everyone.
+    assert.ok(launch_form.every(({ display_if }) => display_if === null))
   }
 })
 
@@ -139,13 +145,15 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     assert.ok(Object.entries(environment).every(([key, value]) => key.startsWith('CODEUP_FORM_') && value === 'true'))
     assert.equal(environment.CODEUP_FORM_SUDO, container.cap_add ? undefined : 'true')
 
+    const installsTheme = Object.hasOwn(environment, 'CODEUP_FORM_INSTALL_OH_MY_ZSH')
     // A blank form must be valid, keep the administrator's defaults, leave sudo off and pick nothing.
     for (const field of launch_config.launch_form) {
       assert.deepEqual(Object.keys(field).sort(), ['allow_saving', 'display_if', 'help', 'input_type', 'key', 'label', 'options',
         'placeholder', 'required', 'validator_regex', 'validator_regex_description', 'value'])
       assert.ok(field.label && field.help)
       assert.equal(field.required, false)
-      assert.equal(field.value, /^CODEUP_(SUDO|INSTALL_)/.test(field.key) ? 'false' : field.input_type === 'select' ? 'default' : null)
+      assert.equal(field.value, /^CODEUP_(SUDO|INSTALL_)/.test(field.key) ? 'false'
+        : field.key === 'CODEUP_OMZ_THEME' && installsTheme ? 'robbyrussell' : field.input_type === 'select' ? 'default' : null)
       if (field.input_type === 'select') assert.ok(field.options.some(option => option.value === field.value))
       for (const option of field.options) assert.deepEqual(Object.keys(option), ['label', 'value'])
       if (field.validator_regex) assert.match('', new RegExp(field.validator_regex))

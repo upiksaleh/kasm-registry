@@ -5,7 +5,7 @@
       "label": "Oh My Zsh theme",
       "value": "default",
       "input_type": "select",
-      "help": "Applies to profiles that use the bundled Zsh configuration.",
+      "help": "Used only with Oh My Zsh. Your own ~/.zshrc can set another one.",
       "options": [
         { "value": "default", "label": "Workspace default" },
         { "value": "af-magic", "label": "af-magic" },

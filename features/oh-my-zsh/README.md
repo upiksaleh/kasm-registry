@@ -4,8 +4,10 @@
 
 ## Use it
 
-Choose **Oh My Zsh** under **Shell** in the launch form, then a theme. If the image does not have it, the session installs it once the
-desktop is open. It adds 4 MB to the download of Zsh. Terminals wait for it as they do for Zsh.
+Set **Install Oh My Zsh** to **Yes** in the launch form and choose a theme below it. The session installs it once the desktop is open. It
+adds 4 MB to the download of Zsh. Terminals wait for it as they do for Zsh. An image that has it built in asks only for the theme.
+
+New terminals then use Zsh. If you choose **Bash** under **Shell**, they stay with Bash, and `zsh` starts Zsh with Oh My Zsh.
 
 The form lists some of the bundled themes, and `robbyrussell` is the default. Administrators can enter
 [any bundled theme](https://github.com/ohmyzsh/ohmyzsh/wiki/Themes) on the **New** page.
