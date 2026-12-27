@@ -2,13 +2,11 @@ import { Field, inputStyle } from './SettingFields'
 
 const filters = [
   { value: '', label: 'Blocked' },
-  { value: 'apps', label: 'Allowed' },
-  { value: 'off', label: 'Allowed, without any filter' }
+  { value: 'off', label: 'Allowed' }
 ]
 const about = {
   '': 'Docker blocks the sandbox of Chromium and Electron apps. Those that users install, such as Claude Desktop, close at once.',
-  apps: 'Apps can start their own sandbox. Docker still blocks the other dangerous system calls.',
-  off: 'Turns off Docker’s whole filter for system calls. A flaw in the Linux kernel of the server is then easier to use. Choose it only if an app needs more than its sandbox.',
+  off: 'Apps that users install can open. This turns off Docker’s filter for system calls, so a flaw in the Linux kernel of the server is easier to use from a session.',
   custom: 'This entry brings its own filter.'
 }
 const sizes = ['512m', '1g', '2g', '4g']

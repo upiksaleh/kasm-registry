@@ -112,19 +112,17 @@ An entry can also ask for more container permissions than Kasm gives by default.
 
 Every CodeUP entry with session settings gets `"shm_size": "1g"`, because Electron apps crash when Docker's 64 MB of shared memory are full.
 
-Docker's filter for system calls also blocks the sandbox that Chromium and Electron apps start for themselves. The apps in Kasm's
-images run with `--no-sandbox`, but one that a user installs closes at once. The **Container** tab of the **New** page
-changes that for any image, and the catalog entries leave it off.
+Docker's filter for system calls also blocks the sandbox that Chromium and Electron apps start for themselves. Kasm's images
+start their own apps with `--no-sandbox`, but one that a user installs closes at once. To let those open, choose **Allowed** under
+**Sandbox of desktop apps** in the **Container** tab of the **New** page. It works for any image and adds the option from
+[Kasm's guide](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspaces).
 
-| Sandbox of desktop apps | In `security_opt` | Effect |
-| --- | --- | --- |
-| **Blocked** | Nothing | Docker's default |
-| **Allowed** | [Docker's filter](../site/lib/app-sandbox-seccomp.json) as text, with `clone` and `unshare` allowed | Apps start with their sandbox. The rest of the filter stays on |
-| **Allowed, without any filter** | `seccomp=unconfined` | Every system call is open, so a flaw in the kernel of the server is easier to use |
+```json
+{ "security_opt": ["seccomp=unconfined"], "shm_size": "1g" }
+```
 
-Docker reads the filter from the workspace, not from its own version. Copy
-[the current one](https://github.com/moby/profiles/blob/main/seccomp/default.json) now and then and add the first rule again.
-Neither choice lets Codex run its commands in its own sandbox on a server with AppArmor, which still blocks mounts.
+This turns the whole filter off, so a flaw in the kernel of the server is easier to use from a session. The catalog entries leave it on.
+On a server with AppArmor, Codex still cannot run its commands in its own sandbox, because AppArmor blocks mounts.
 
 On the **New** page, administrators set each of these features to **Off**, **Users choose** or **Everyone**,
 for any CodeUP entry with a launch form. The catalog entries start with **Users choose**. The page changes the form to match.

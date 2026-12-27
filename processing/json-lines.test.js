@@ -31,11 +31,3 @@ test('marks what changed, also when a field joins the form', () => {
   const changed = jsonLines(next, value, new Set(['launch_config'])).filter(line => line.changed).map(({ path }) => path)
   assert.deepEqual(changed, ['cores', 'launch_config/launch_form/New', 'launch_config/launch_form/B'])
 })
-
-test('folds a very long text and shows all of it when unfolded', () => {
-  const long = { security_opt: ['seccomp=' + 'x'.repeat(2000)] }
-  const [, , line] = jsonLines(long, {}, new Set())
-  assert.deepEqual([line.path, line.folded, line.changed], ['security_opt/0', true, true])
-  assert.ok(text([line]).endsWith('… 2008 characters'))
-  assert.deepEqual(JSON.parse(text(jsonLines(long, long, new Set(['security_opt/0'])))), long)
-})
