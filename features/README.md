@@ -20,6 +20,7 @@ ready from the start.
 | [`kubectl`](kubectl/) | tool | Kubernetes command-line client |
 | [`helm`](helm/) | tool | Kubernetes package manager |
 | [`k9s`](k9s/) | tool | Kubernetes clusters in the terminal |
+| [`opentofu`](opentofu/) | tool | [OpenTofu](opentofu/README.md), also next to Terraform |
 | [`terraform`](terraform/) | tool | Terraform |
 | [`claude-code`](claude-code/) | tool | [Claude Code](claude-code/README.md), signed in by the user |
 | [`codex-cli`](codex-cli/) | tool | [Codex CLI](codex-cli/README.md), signed in by the user |
