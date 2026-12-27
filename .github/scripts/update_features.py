@@ -38,6 +38,10 @@ class Update(NamedTuple):
     link: str = ""
 
 
+class Missing(RuntimeError):
+    """The server has no such file."""
+
+
 def request(url, method="GET"):
     headers = {"User-Agent": "kasm-registry"}
     if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
@@ -47,7 +51,8 @@ def request(url, method="GET"):
             return urlopen(Request(url, headers=headers, method=method), timeout=60)
         except (URLError, TimeoutError) as error:
             if wait is None or (isinstance(error, HTTPError) and error.code < 500 and error.code != 429):
-                raise RuntimeError(f"Cannot read {url}: {error}") from error
+                missing = isinstance(error, HTTPError) and error.code == 404
+                raise (Missing if missing else RuntimeError)(f"Cannot read {url}: {error}") from error
         time.sleep(wait)
 
 
@@ -68,8 +73,8 @@ def number(version):
     return tuple(int(part) for part in version.split("."))
 
 
-def find_release(repository, current, limit, check=False):
-    """Return the highest version on GitHub that is not a preview and old enough, or the current one to check it."""
+def find_releases(repository, current, limit, check=False):
+    """List newer versions on GitHub that are no preview and old enough, highest first, or the current one to check it."""
     found = {}
     for release in json.loads(read(f"https://api.github.com/repos/{repository}/releases?per_page=100")):
         # Tags look like v1.2.3, 1.2.3 or rust-v1.2.3. Anything after the numbers marks a preview.
@@ -80,11 +85,10 @@ def find_release(repository, current, limit, check=False):
     if check:
         if current not in found:
             raise ValueError(f"{repository} has no release {current} among its newest 100")
-        return current, found[current]
+        return [(current, found[current])]
     if not found:
         raise ValueError(f"No release of {repository} is old enough")
-    version = max(found, key=number)
-    return version, found[version]
+    return [(version, found[version]) for version in sorted(found, key=number, reverse=True) if number(version) > number(current)]
 
 
 def published_checksum(text, file):
@@ -131,12 +135,19 @@ def update_release(folder, feature, limit, check):
     unknown = rule.keys() - {"repository", "download", "checksum"}
     if unknown:
         raise ValueError(f"Unknown field {', '.join(sorted(unknown))} in releases")
-    version, release = find_release(rule["repository"], old, limit, check)
-    if not check and number(version) <= number(old):
-        return [], {}
     single = isinstance(feature["sha256"], str)
     pinned = {"": feature["sha256"]} if single else feature["sha256"]
-    checksums = {arch: release_checksum(rule, version, release, arch) for arch in pinned}
+    for version, release in find_releases(rule["repository"], old, limit, check):
+        try:
+            checksums = {arch: release_checksum(rule, version, release, arch) for arch in pinned}
+            break
+        except Missing as error:
+            # Some releases are only for other systems. The one before may still be newer than ours.
+            if check:
+                raise
+            print(f"::warning::{folder.name}: skipped {version}. {error}")
+    else:
+        return [], {}
     if check:
         if checksums != pinned:
             raise ValueError(f"The checksums of {version} differ from feature.json")

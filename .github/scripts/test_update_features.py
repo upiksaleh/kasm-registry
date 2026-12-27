@@ -33,7 +33,7 @@ class Response(io.BytesIO):
 
 def request(url, method="GET"):
     if url not in pages:
-        raise RuntimeError(f"Cannot read {url}")
+        raise updater.Missing(f"Cannot read {url}")
     response = Response(pages[url])
     response.headers = {"Last-Modified": format_datetime(dates.get(url, now - timedelta(days=9)), usegmt=True)}
     return response
@@ -120,6 +120,17 @@ with patch.object(updater, "request", request):
         after = (root / "features/tool/feature.json").read_text()
         assert sum(a != b for a, b in zip(before.splitlines(), after.splitlines(), strict=True)) == 3
         assert run(root)[:2] == ([], {})
+
+    # A release without files for Linux gives way to the one before it, or to none.
+    with TemporaryDirectory() as tmp, patch.dict(pages, {api: json.dumps([
+            release("v3.0.0"), release("v1.10.0"), release("v1.9.0")]).encode()}):
+        root = Path(tmp)
+        write(root, "tool", **tool)
+        updates, failed, log = run(root)
+        assert [item.new for item in updates] == ["1.10.0"] and not failed and "skipped 3.0.0" in log
+        assert run(root)[:2] == ([], {})
+        write(root, "wrong", **dict(tool, releases={**tool["releases"], "checksum": "{download}.sum"}))
+        assert "Cannot read" in run(root, only=["wrong"], check=True)[1]["wrong"]
 
     # A download that differs from its published checksum changes nothing, and the others go on.
     with TemporaryDirectory() as tmp:
