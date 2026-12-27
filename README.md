@@ -25,6 +25,7 @@ https://upiksaleh.github.io/kasm-registry/
 | [KasmOS Minimal](images/kasm-core-kasmos/README.md) | Kasm's KasmOS core | KDE Plasma desktop with a terminal, files and text editor |
 | [KasmOS Desktop](images/kasm-kasmos-desktop/README.md) | Kasm's full KasmOS desktop | KDE Plasma with browser, office, mail, chat and developer apps |
 | Firefox | Kasm's Firefox | Only the Firefox browser |
+| [Codex Desktop](images/codex-desktop/README.md) | Kasm's 24.04 core | Only OpenAI's [Codex app](features/codex-desktop/README.md), downloaded by each session 🧪 |
 
 **The table says what is already in the image.** Every workspace except Firefox also has a
 [form](images/kasm-core-ubuntu-noble/README.md#launch-form) to choose Zsh, Oh My Zsh, sudo, dotfiles, [SSH login](features/ssh/README.md) and
@@ -33,7 +34,7 @@ https://upiksaleh.github.io/kasm-registry/
 [decide what it offers](docs/registry.md#session-settings). Ubuntu 24 Docker has no sudo.
 
 - ⚠️ Needs more container permissions on the server. Offer it only to people you trust.
-- 🧪 Experimental, built on a development image from Kasm.
+- 🧪 Experimental. The Ubuntu 26 desktops are built on a development image from Kasm.
 - All workspaces run on amd64 and arm64 with Kasm 1.19.x. Firefox also supports 1.16.x, 1.17.0 and 1.18.x.
 
 The number in a name is the Ubuntu release, 24.04 (Noble) or 26.04 (Resolute). KasmOS is Kasm's own KDE Plasma desktop on

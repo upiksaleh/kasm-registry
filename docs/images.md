@@ -15,6 +15,7 @@ All images target Kasm 1.19 on Linux amd64 and arm64, are built the same way and
 | [`ubuntu-resolute-xfce`](../images/ubuntu-resolute-xfce/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
 | [`ubuntu-resolute-kde`](../images/ubuntu-resolute-kde/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
 | [`ubuntu-resolute-gnome`](../images/ubuntu-resolute-gnome/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
+| [`codex-desktop`](../images/codex-desktop/README.md) | `kasmweb/core-ubuntu-noble` | Bash |
 
 Kasm has only a development image for Ubuntu 26.04, so every channel of the `ubuntu-resolute-*` images is built on
 [that one tag](#choose-the-base).

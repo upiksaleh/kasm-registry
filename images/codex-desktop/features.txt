@@ -1,0 +1,5 @@
+git
+ssh
+dotfiles
+sudo
+codex-desktop

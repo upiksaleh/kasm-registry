@@ -16,6 +16,8 @@ and [Firefox icon](https://registry.kasmweb.com/1.1/icons/firefox.png).
 The [KasmOS](distros/kasmos.svg) file is an unmodified copy of `/usr/share/icons/Papirus/22x22/apps/kasmos.svg`
 in Kasm's own image, `kasmweb/core-kasmos:1.19.0-rolling-weekly`.
 
+The [Codex Desktop](applications/codex-desktop.svg) icon is our own drawing and not OpenAI's logo.
+
 Ubuntu is a registered trademark of Canonical Ltd. The KasmOS logo belongs to Kasm Technologies, and
 the image states no separate license for it. This independent registry
 does not imply endorsement by the owners of these marks. Check the applicable

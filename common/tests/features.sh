@@ -19,8 +19,8 @@ done <<< "$features"
 offered=$(docker run --rm --entrypoint cat "$image" /opt/codeup-kasm/session/on_demand.txt)
 grep -q '"from": "kasmweb/' "$root/images/$name/image.json" || offered=$(awk '$2 != "."' <<< "$offered")
 session_profile() {
-    docker run --rm -i --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init -e "$pick=true" "$@" "$image" \
-        /dockerstartup/kasm_default_profile.sh bash -euc '
+    docker run --rm -i --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init -e DISABLE_CUSTOM_STARTUP=1 \
+        -e "$pick=true" "$@" "$image" /dockerstartup/kasm_default_profile.sh bash -euc '
             SECONDS=0
             /opt/codeup-kasm/bin/session.sh </dev/null
             echo "$(< /var/lib/codeup-features/message) Took $SECONDS seconds."

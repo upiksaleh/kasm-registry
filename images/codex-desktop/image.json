@@ -1,0 +1,5 @@
+{
+  "title": "Codex Desktop",
+  "description": "Only the Codex app on Ubuntu 24.04. Downloads it from OpenAI. Unofficial, experimental.",
+  "from": "kasmweb/core-ubuntu-noble"
+}

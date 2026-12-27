@@ -1,0 +1,8 @@
+#!/bin/bash
+# Start Codex Desktop, or pass a codex:// link to the one that runs. It comes before the app's own command in PATH.
+args=()
+# The app isolates web content with user namespaces, which Docker blocks by default. Without them it would not start.
+unshare --map-root-user --pid --fork true 2>/dev/null || args+=(--no-sandbox)
+# Chromium looks at this variable to find the keyring. Kasm sets it only for the desktop itself.
+export XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-XFCE}
+exec /usr/bin/chatgpt "${args[@]}" "$@"
