@@ -19,8 +19,8 @@ apt-mark hold firefox
 rm -rf /var/lib/apt/lists/* "$source" "$pin" "$key"
 install -Dm 0644 "$folder/files/policies.json" /etc/firefox/policies/policies.json
 
-# The app opens the sign-in page in the browser, which hands the result back with a codex:// link. The app's package
-# also registers it for web pages, so without these defaults the sign-in page would open in the app again.
+# The app opens the sign-in page in the default browser. Its package also registers the app for web pages, so without
+# these defaults that page would open in the app again. codex:// links go to the app.
 install -Dm 0644 "$folder/files/mimeapps.list" /etc/xdg/mimeapps.list
 sed -i 's/^WebBrowser=.*/WebBrowser=firefox/' /etc/xdg/xfce4/helpers.rc
 grep -Fxq WebBrowser=firefox /etc/xdg/xfce4/helpers.rc

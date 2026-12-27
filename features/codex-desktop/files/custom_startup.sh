@@ -35,16 +35,20 @@ windows() {
     done < <(wmctrl -lp 2>/dev/null)
 }
 
-declare -A seen=()
 wait=0
 while true; do
     app=$(windows ChatGPT)
-    # The browser covers the screen too, as there is no panel to find a window behind another one.
+    # Every window fills the screen, as there is no panel to find one behind another. The app sets a size of its own again
+    # when it changes to another view, such as the one for signing in, so look each time.
     for window in $app $(windows firefox); do
-        [[ -z ${seen[$window]:-} ]] || continue
-        seen[$window]=true
-        wmctrl -i -r "$window" -b add,maximized_vert,maximized_horz
+        [[ $(xprop -id "$window" _NET_WM_STATE 2>/dev/null) == *MAXIMIZED_VERT* ]] ||
+            wmctrl -i -r "$window" -b add,maximized_vert,maximized_horz
     done
+    # Only the keyboard would bring a minimized app back, so do it when nothing but the desktop is left on the screen.
+    active=$(xprop -root _NET_ACTIVE_WINDOW 2>/dev/null | grep -o '0x[0-9a-f]*' | head -n 1)
+    if [[ -n $app ]] && [[ ${active:-0x0} == 0x0 || $(xprop -id "$active" _NET_WM_WINDOW_TYPE 2>/dev/null) == *TYPE_DESKTOP* ]]; then
+        wmctrl -i -a "${app%%$'\n'*}"
+    fi
     # Open the app again when the user has closed it. It can also keep running without a window. Starting it then only
     # brings the window back.
     if [[ -n $app ]]; then
