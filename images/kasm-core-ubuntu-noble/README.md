@@ -55,7 +55,7 @@ Start a new session after changing the settings.
 | `CODEUP_FORM_SSH` | `false` | Set to `true` to let users enter their own key in the [launch form](#launch-form). |
 | `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
 | `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
-| `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is `CLOUDFLARED`, `HELM`, `KUBECTL`, `NETBIRD`, `TAILSCALE`, `TERRAFORM`, `ZSH` or `OH_MY_ZSH`. A shell for everyone is the default of `CODEUP_SHELL=auto`. |
+| `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is `ANSIBLE`, `CLOUDFLARED`, `HELM`, `K9S`, `KUBECTL`, `NETBIRD`, `TAILSCALE`, `TERRAFORM`, `ZSH` or `OH_MY_ZSH`. A shell for everyone is the default of `CODEUP_SHELL=auto`. |
 | `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). They pick Zsh as their shell. |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
@@ -159,13 +159,13 @@ unless your script installs its own. Your `.zshrc` then sets the theme, not the 
 
 ## Tools for a session
 
-Users can add Zsh, Oh My Zsh, Helm, kubectl, Terraform, cloudflared, NetBird and Tailscale when they start a session, without a
+Users can add Zsh, Oh My Zsh, Ansible, Helm, k9s, kubectl, Terraform, cloudflared, NetBird and Tailscale when they start a session, without a
 separate image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
 fails, the desktop and the other tools still work, and `/var/lib/codeup-features` holds its log.
 
 - **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
 - **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`,
-  `codeload.github.com`, `pkgs.tailscale.com` and the package servers of Ubuntu or Debian, whichever the picked tools need. Each
+  `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `pkgs.tailscale.com` and the package servers of Ubuntu or Debian, whichever the picked tools need. Each
   tool has 5 minutes.
 - **Versions are fixed** by the image and checked against a checksum. Zsh comes from Ubuntu or Debian, whose signature APT checks.
   Users can pick only the tools listed here and need no sudo.

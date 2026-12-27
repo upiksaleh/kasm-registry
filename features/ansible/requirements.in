@@ -1,0 +1,6 @@
+# requirements.txt pins these packages, those they need and their checksums. pip picks the versions for the Python of the
+# image. To update them, run this in this folder:
+# uv pip compile --universal --python-version 3.11 --generate-hashes --upgrade requirements.in -o requirements.txt
+ansible
+# Ansible 12 to 15 print a warning on every command with 51.0 and later.
+cryptography<51
