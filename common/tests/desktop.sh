@@ -20,8 +20,9 @@ fi
 # Sessions of an image without Zsh install it. SSH opens for a key that only exists for this test.
 key=$(docker run --rm --entrypoint bash "$image" -ec 'ssh-keygen -q -t ed25519 -N "" -C test -f /tmp/key; cat /tmp/key')
 public_key=$(docker run --rm -i --entrypoint bash "$image" -ec 'umask 077; cat > /tmp/key; ssh-keygen -y -f /tmp/key' <<< "$key")
-container=$(docker run -d --shm-size=512m -e VNC_PW -e CODEUP_SSH_KEY="$public_key" -e CODEUP_DOTFILES=https://localhost:9/dotfiles \
-    -e CODEUP_INSTALL_ZSH=true -e CODEUP_SHELL=zsh ${options[@]+"${options[@]}"} "$image")
+# An image with one app would download and open it. This variable of Kasm leaves the app out.
+container=$(docker run -d --shm-size=512m -e DISABLE_CUSTOM_STARTUP=1 -e VNC_PW -e CODEUP_SSH_KEY="$public_key" \
+    -e CODEUP_DOTFILES=https://localhost:9/dotfiles -e CODEUP_INSTALL_ZSH=true -e CODEUP_SHELL=zsh ${options[@]+"${options[@]}"} "$image")
 trap 'docker rm -f "$container" >/dev/null' EXIT
 
 docker exec -i --user 1000 -e desktop=$desktop -e terminal=$terminal -e unprivileged=$unprivileged "$container" timeout 90 bash -eu <<'CHECK'
