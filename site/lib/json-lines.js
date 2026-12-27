@@ -19,9 +19,17 @@ const isShort = value => Object.values(value).every(isPlain) && JSON.stringify(v
 // The questions of the launch form start folded, and so does the whole form next to the rest of the entry.
 const startsFolded = path => /launch_form\/[^/]+$/.test(path) || path === 'launch_config'
 
+// So does a very long text, such as a filter for system calls.
+const isLong = value => typeof value === 'string' && value.length > 1200
+
 // "toggled" holds the paths that someone folded or unfolded. "changed" compares with the value before.
 function jsonLines(value, before, toggled, path = '', depth = 0, head = [], tail = '') {
   const line = { path, depth, changed: !same(value, before) }
+  if (isLong(value)) {
+    const folded = !toggled.has(path)
+    const text = folded ? [[JSON.stringify(value.slice(0, 40)).slice(0, -1), 'string'], mark(`… ${value.length} characters`)] : flat(value)
+    return [{ ...line, folded, parts: [...head, ...text, mark(tail)] }]
+  }
   if (isPlain(value) || isShort(value)) return [{ ...line, parts: [...head, ...flat(value), mark(tail)] }]
   const list = Array.isArray(value)
   const [open, close] = list ? '[]' : '{}'

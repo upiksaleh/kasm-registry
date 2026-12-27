@@ -5,6 +5,7 @@ import CreatableSelect from 'react-select/creatable';
 import { NotificationManager } from 'react-notifications'
 import { useRouter } from 'next/router'
 import allworkspaces from '../../../public/list.json'
+import ContainerFields from '../../components/ContainerFields'
 import FeatureTable, { isFeature } from '../../components/FeatureTable'
 import JsonView from '../../components/JsonView'
 import SettingFields, { Field, inputStyle } from '../../components/SettingFields'
@@ -12,6 +13,7 @@ import Tabs, { focusRing } from '../../components/Tabs'
 import features from '../../features.json'
 import images from '../../session-settings.json'
 import codeupSettings from '../../lib/codeup-settings'
+import { applyContainer, readContainer } from '../../lib/container-options'
 import copyText from '../../lib/copy'
 import { majorMinor } from '../../lib/versions'
 
@@ -84,7 +86,7 @@ function friendlyUrl(url) {
 
 // What the page shows for a catalog entry, before any change. It depends on what the visitor chose in the catalog.
 function openEntry(workspace) {
-  if (!workspace) return { entry: defaultEntry, selected: -1, settings: {}, tab: 'entry', part: 'all' }
+  if (!workspace) return { entry: defaultEntry, selected: -1, settings: {}, container: readContainer(), tab: 'entry', part: 'all' }
   const { sha, ...details } = allworkspaces.workspaces.find(el => el.friendly_name === atob(workspace[0]))
   const entries = details.compatibility || []
   const version = localStorage.getItem("version")
@@ -99,7 +101,7 @@ function openEntry(workspace) {
   const entry = { ...defaultEntry, ...details }
   const image = imageOf(entry, selected)
   return {
-    entry, selected, settings: readSettings(entry, image),
+    entry, selected, settings: readSettings(entry, image), container: readContainer(entry),
     ...(pageFields(image) ? { tab: 'features', part: 'run' } : { tab: 'entry', part: 'all' })
   }
 }
@@ -139,6 +141,7 @@ export default function New({ workspace }) {
   const [opened, setOpened] = useState(null)
   const [entry, setEntry] = useState(defaultEntry)
   const [settings, setSettings] = useState({})
+  const [container, setContainer] = useState(readContainer())
   const [icon, setIcon] = useState(null)
   const [resets, setResets] = useState(0)
   const [tab, setTab] = useState('entry')
@@ -150,6 +153,7 @@ export default function New({ workspace }) {
     setOpened(next)
     setEntry(next.entry)
     setSettings(next.settings)
+    setContainer(next.container)
     setIcon(null)
     setResets(count => count + 1)
   }
@@ -169,10 +173,10 @@ export default function New({ workspace }) {
   const fields = pageFields(image)?.filter(({ asks }) => !asks || canAsk(entry, asks, image))
   const errors = settingErrors(settings, image)
   const hasErrors = Object.keys(errors).length > 0
-  const output = applySettings(entry, settings, image)
-  const before = opened ? applySettings(opened.entry, opened.settings, imageOf(opened.entry, selected)) : output
+  const output = applyContainer(applySettings(entry, settings, image), container)
+  const before = opened ? applyContainer(applySettings(opened.entry, opened.settings, imageOf(opened.entry, selected)), opened.container) : output
 
-  const tabs = [...(fields ? [{ id: 'features', label: 'Features' }, { id: 'defaults', label: 'Defaults', bad: hasErrors }] : []), { id: 'entry', label: 'Catalog entry' }]
+  const tabs = [...(fields ? [{ id: 'features', label: 'Features' }, { id: 'defaults', label: 'Defaults', bad: hasErrors }] : []), { id: 'container', label: 'Container' }, { id: 'entry', label: 'Catalog entry' }]
   // Another image can take tabs away.
   const openTab = tabs.some(({ id }) => id === tab) ? tab : 'entry'
   const shownParts = parts.filter(({ pick }) => pick(output))
@@ -270,6 +274,7 @@ export default function New({ workspace }) {
                   </p>
                 </>
               )}
+              {openTab === 'container' && <ContainerFields options={container} onChange={setContainer} />}
               {openTab === 'entry' && (
                 <div className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
                   <Field id="friendly_name" label="Friendly Name" help="The name users see in the catalog.">

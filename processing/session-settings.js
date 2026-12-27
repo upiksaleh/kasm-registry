@@ -28,6 +28,7 @@ const permissions = ['cap_add', 'devices', 'security_opt', 'tmpfs']
 const allowed = ([key, value]) => permissions.includes(key) && (key === 'tmpfs'
   ? value?.constructor === Object && Object.values(value).every(options => typeof options === 'string') : Array.isArray(value))
 
+// Electron apps crash when the shared memory is full, and Docker gives only 64 MB.
 function sessionConfig(image, features, container, friendlyName) {
   const [, name] = /^(?:docker\.io\/)?codeupid\/([a-z0-9._-]+)/.exec(image || '') || []
   if (!Object.hasOwn(images, name)) return null
@@ -37,7 +38,7 @@ function sessionConfig(image, features, container, friendlyName) {
   // The entries in this registry let users answer every field of their form. The offered shells are choices in one field.
   const open = new Set([...launch_form.map(({ key }) => key), ...offered.map(feature => picks[feature].key)])
   const environment = Object.fromEntries([...open].filter(key => key in switches).map(key => [switches[key], 'true']))
-  return { run_config: { user: 'root', ...container, environment }, launch_config: { file_mapping, launch_form } }
+  return { run_config: { user: 'root', shm_size: '1g', ...container, environment }, launch_config: { file_mapping, launch_form } }
 }
 
 // "codeup_settings": true stands for the run_config and launch_config of the image. It is not published.
