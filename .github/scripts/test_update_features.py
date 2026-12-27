@@ -1,5 +1,6 @@
 """Exercise the update rules with made-up releases and no network."""
 
+import base64
 import gzip
 import hashlib
 import io
@@ -67,6 +68,10 @@ for path in Path("features").glob("*/feature.json"):
         continue
     if "apt" in rule:
         assert set(rule) == {"apt", "suite"}, path
+        continue
+    if "npm" in rule:
+        assert set(rule) == {"npm"} and set(rule["npm"]) == set(feature["sha256"]), path
+        assert all("@" in spec[1:] and spec.count("{version}") == 1 for spec in rule["npm"].values()), path
         continue
     assert {"repository", "download"} <= set(rule) <= {"repository", "download", "checksum"}, path
     downloads = rule["download"] if isinstance(rule["download"], dict) else {"": rule["download"]}
@@ -172,6 +177,31 @@ with patch.object(updater, "request", request):
         pages[f"{base}/compare/{first}...{last}?per_page=1"] = b'{"status": "ahead"}'
         assert [item.new for item in run(root)[0]] == [last[:10]]
         assert load_feature(root, "theme")["sha256"] == digest(b"last")
+
+    # npm has one package per architecture, or one version of the same package. Both checksums come from one download.
+    def npm(name, latest, *versions, **fields):
+        for version, days in versions:
+            pages[f"https://npm/{name}/{version}"] = f"{name} {version}".encode()
+        pages["https://registry.npmjs.org/" + name.replace("/", "%2f")] = json.dumps({
+            "dist-tags": {"latest": latest}, "time": {version: release("", days)["published_at"] for version, days in versions},
+            "versions": {version: {"dist": {"tarball": f"https://npm/{name}/{version}", "integrity": "sha512-" + base64.b64encode(
+                hashlib.sha512(f"{name} {version}".encode()).digest()).decode(), **fields}} for version, _ in versions}}).encode()
+
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for cpu in ("x64", "arm64"):
+            npm(f"@example/agent-{cpu}", "1.2.0", ("1.0.0", 30), ("1.1.0", 9), ("1.2.0", 1), ("1.3.0", 9), ("1.2.0-beta.1", 9))
+        npm("@example/cli", "2.1.0", *((f"{number}-{cpu}", 9) for number in ("2.0.0", "2.1.0") for cpu in ("x64", "arm64")), ("2.1.0", 9))
+        for name, spec, old in (("agent", "@example/agent-{}@{{version}}", "1.0.0"), ("cli", "@example/cli@{{version}}-{}", "2.0.0")):
+            specs = {"amd64": spec.format("x64"), "arm64": spec.format("arm64")}
+            write(root, name, version=old, releases={"npm": specs}, sha256={
+                arch: digest(value.format(version=old).rpartition("@")[0].encode() + b" " + value.format(version=old).rpartition("@")[2].encode())
+                for arch, value in specs.items()})
+        assert run(root, check=True)[:2] == ([], {})
+        assert [(item.label, item.new) for item in run(root)[0]] == [("Agent", "1.1.0"), ("Cli", "2.1.0")]
+        assert load_feature(root, "cli")["sha256"]["arm64"] == digest(b"@example/cli 2.1.0-arm64")
+        npm("@example/agent-x64", "1.1.0", ("1.1.0", 9), integrity="sha512-wrong")
+        assert "does not match" in run(root, only=["agent"], check=True)[1]["agent"]
 
     # Packages of one APT repository. The ones that share $FEATURE_VERSION need every package in every architecture.
     with TemporaryDirectory() as tmp:

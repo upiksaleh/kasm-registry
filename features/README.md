@@ -118,6 +118,8 @@ images. The next run refreshes a pull request that is still open. A feature with
 - **Every download is compared** with the published checksum. If one differs, that tool keeps its version, the others are updated
   and the run fails with the reason.
 - **A version without a download** for Linux is skipped with a warning, because some releases are only for other systems.
+- **Programs from npm** have only `npm`, with one package per architecture, such as
+  `"npm": {"amd64": "@openai/codex@{version}-linux-x64", "arm64": "@openai/codex@{version}-linux-arm64"}`.
 - **Docker** has `apt` and `suite` instead, for the maker's package repository. The packages in its
   [`install.sh`](docker/install.sh) are updated too. A new signing key stops the update until someone checks it.
 - **To hold a tool back**, remove its `releases`.

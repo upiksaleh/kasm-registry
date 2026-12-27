@@ -5,6 +5,7 @@ field of each tool leads to the version and checksums that are checked in.
 """
 
 import argparse
+import base64
 import gzip
 import hashlib
 import json
@@ -61,12 +62,17 @@ def read(url):
         return response.read()
 
 
-def sha256(url):
-    value = hashlib.sha256()
+def digests(url, *algorithms):
+    values = [hashlib.new(algorithm) for algorithm in algorithms]
     with request(url) as response:
         while chunk := response.read(1 << 20):
-            value.update(chunk)
-    return value.hexdigest()
+            for value in values:
+                value.update(chunk)
+    return [value.digest() for value in values]
+
+
+def sha256(url):
+    return digests(url, "sha256")[0].hex()
 
 
 def number(version):
@@ -114,10 +120,10 @@ def release_checksum(rule, version, release, arch):
     if "checksum" in rule:
         expected = published_checksum(read(rule["checksum"].format(download=url, **names)).decode(), file)
     else:
-        digests = [asset.get("digest") or "" for asset in release["assets"] if asset["browser_download_url"] == url]
-        if len(digests) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", digests[0]):
+        listed = [asset.get("digest") or "" for asset in release["assets"] if asset["browser_download_url"] == url]
+        if len(listed) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", listed[0]):
             raise ValueError(f"GitHub has no checksum for {file}")
-        expected = digests[0].removeprefix("sha256:")
+        expected = listed[0].removeprefix("sha256:")
     actual = sha256(url)
     if actual != expected:
         raise ValueError(f"The published checksum of {file} is {expected}, but the download has {actual}")
@@ -152,11 +158,65 @@ def update_release(folder, feature, limit, check):
         if checksums != pinned:
             raise ValueError(f"The checksums of {version} differ from feature.json")
         return [], {}
-    text = replace((folder / "feature.json").read_text(), f'"version": "{old}"', f'"version": "{version}"')
-    for arch, value in pinned.items():
-        text = replace(text, value, checksums[arch])
     link = f"https://github.com/{rule['repository']}/releases/tag/{release['tag_name']}"
-    return [Update(feature["name"], old, version, link)], {folder / "feature.json": text}
+    return [Update(feature["name"], old, version, link)], write_version(folder, feature, version, checksums)
+
+
+def write_version(folder, feature, version, checksums):
+    file = folder / "feature.json"
+    text = replace(file.read_text(), f'"version": "{feature["version"]}"', f'"version": "{version}"')
+    pinned = feature["sha256"]
+    for arch, value in ({"": pinned} if isinstance(pinned, str) else pinned).items():
+        text = replace(text, value, checksums[arch])
+    return {file: text}
+
+
+def update_npm(folder, feature, limit, check):
+    """Follow programs on npm, which publishes a SHA-512 of each package. The SHA-256 comes from the same download."""
+    specs, old = feature["releases"]["npm"], feature["version"]
+    if set(specs) != set(feature["sha256"]):
+        raise ValueError("npm needs one package for each checksum")
+    packages = {}
+    for arch, spec in specs.items():
+        name, _, form = spec.rpartition("@")
+        packages[arch] = json.loads(read(f"https://registry.npmjs.org/{name.replace('/', '%2f')}")), form
+
+    def ready(version):
+        """Tell whether every architecture has this version, for long enough and without a warning from its maker."""
+        for package, form in packages.values():
+            full, latest = form.format(version=version), package["dist-tags"].get("latest", "")
+            if full not in package["versions"] or package["versions"][full].get("deprecated"):
+                return False
+            # Makers try higher versions under other names, such as next, before they become the latest.
+            if re.fullmatch(NUMBERS, latest) and number(version) > number(latest):
+                return False
+            if datetime.fromisoformat(package["time"][full].replace("Z", "+00:00")) > limit:
+                return False
+        return True
+
+    if check:
+        version = old
+    else:
+        package, form = next(iter(packages.values()))
+        pattern = re.escape(form).replace(re.escape("{version}"), f"({NUMBERS})")
+        known = [match[1] for full in package["versions"] if (match := re.fullmatch(pattern, full))]
+        version = max((item for item in known if number(item) > number(old) and ready(item)), key=number, default=None)
+        if version is None:
+            return [], {}
+    checksums = {}
+    for arch, (package, form) in packages.items():
+        dist = package["versions"][form.format(version=version)]["dist"]
+        published, value = digests(dist["tarball"], "sha512", "sha256")
+        if dist["integrity"] != "sha512-" + base64.b64encode(published).decode():
+            raise ValueError(f"The checksum on npm does not match {dist['tarball']}")
+        checksums[arch] = value.hex()
+    if check:
+        if checksums != feature["sha256"]:
+            raise ValueError(f"The checksums of {version} differ from feature.json")
+        return [], {}
+    name, _, full = next(iter(specs.values())).rpartition("@")
+    link = f"https://www.npmjs.com/package/{name}/v/{full.format(version=version)}"
+    return [Update(feature["name"], old, version, link)], write_version(folder, feature, version, checksums)
 
 
 def update_branch(folder, feature, limit, check):
@@ -242,7 +302,8 @@ def update_features(root, limit, check=False, only=()):
             if "source" in feature:
                 follow = update_branch
             elif "releases" in feature:
-                follow = update_packages if "apt" in feature["releases"] else update_release
+                follow = next((rule for field, rule in (("apt", update_packages), ("npm", update_npm))
+                               if field in feature["releases"]), update_release)
             else:
                 if "version" in feature:
                     manual.append(name)
@@ -271,8 +332,8 @@ def describe(updates, failed):
         major = re.fullmatch(NUMBERS, old) and number(new)[0] > number(old)[0]
         rows.append(f"| {label} | {old} | {f'[{new}]({link})' if link else new}{' (new major version)' if major else ''} |")
     lines = ["| Tool | From | To |", "| --- | --- | --- |", *rows, "",
-             f"Each version has been out for at least {MINIMUM_AGE.days} days. Every download matches the checksum that its maker "
-             "or GitHub publishes. APT checks the packages of Docker. Oh My Zsh has no releases, so it is pinned to a commit.", "",
+             f"Each version has been out for at least {MINIMUM_AGE.days} days. Every download matches the checksum that its maker, "
+             "GitHub or npm publishes. APT checks the packages of Docker. Oh My Zsh has no releases, so it is pinned to a commit.", "",
              "Merging rebuilds the images. The next run replaces this branch, so do not add commits to it."]
     if failed:
         lines += ["", "Not updated because of a problem:", "", *(f"- `{name}`: {reason}" for name, reason in failed.items())]
