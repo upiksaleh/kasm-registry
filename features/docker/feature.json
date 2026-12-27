@@ -4,5 +4,9 @@
   "category": "container",
   "without": ["sudo"],
   "version": "29.10.2",
-  "sha256": "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
+  "sha256": "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570",
+  "releases": {
+    "apt": "https://download.docker.com/linux/ubuntu",
+    "suite": "noble"
+  }
 }

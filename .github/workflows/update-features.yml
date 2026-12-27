@@ -1,0 +1,110 @@
+name: Update features
+
+on:
+  schedule:
+    # Thursday 08:23 Asia/Makassar, so that a merge by Saturday evening reaches Sunday's weekly images.
+    - cron: '23 0 * * 4'
+  # On the default branch this opens the pull request. On another one it only shows what it would update.
+  workflow_dispatch:
+  # Pushes check the rules in feature.json and never write anything.
+  push:
+    branches-ignore:
+      - gh-pages
+    paths:
+      - 'features/*/feature.json'
+      - '.github/workflows/update-features.yml'
+      - '.github/scripts/*update_features.py'
+
+permissions: {}
+
+concurrency:
+  group: update-features-${{ github.ref }}
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      title: ${{ steps.update.outputs.title }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -B .github/scripts/test_update_features.py
+      - name: Compare the checked-in versions with their makers
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/update_features.py --check
+      - name: Find new versions and check their downloads
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/update_features.py --body "$RUNNER_TEMP/body.md"
+      - name: Show the changes
+        if: ${{ !cancelled() && steps.update.outputs.title != '' }}
+        run: |
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+          git diff | tee "$RUNNER_TEMP/features.patch"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.update.outputs.title != '' }}
+        with:
+          name: update
+          path: |
+            ${{ runner.temp }}/body.md
+            ${{ runner.temp }}/features.patch
+          if-no-files-found: error
+
+  # A tool with a problem fails the job above. The others still get their pull request.
+  pull-request:
+    needs: find
+    if: >-
+      !cancelled() && needs.find.outputs.title != '' && github.event_name != 'push' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      # A push with this token starts no workflow, so the last step starts the tests.
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: updates/features
+      BASE: ${{ github.event.repository.default_branch }}
+      TITLE: ${{ needs.find.outputs.title }}
+      EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: update
+          path: ${{ runner.temp }}
+      - name: Push the branch
+        run: |
+          if git rev-parse --verify --quiet "origin/$BRANCH"; then
+            if git log --format=%ae "origin/$BASE..origin/$BRANCH" | grep -vFx "$EMAIL"; then
+              echo "::error::Someone added commits to $BRANCH. Merge or delete that branch first."
+              exit 1
+            fi
+          fi
+          git switch --no-track -C "$BRANCH"
+          git apply --index "$RUNNER_TEMP/features.patch"
+          git -c user.name='github-actions[bot]' -c user.email="$EMAIL" commit -m "$TITLE"
+          git push --force origin "$BRANCH"
+      - name: Open or refresh the pull request
+        run: |
+          printf '\nTests of this branch: %s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions?query=branch%3A$BRANCH" >> "$RUNNER_TEMP/body.md"
+          number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          if [[ -n $number ]]; then
+            gh pr edit "$number" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          elif ! gh pr create --head "$BRANCH" --base "$BASE" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "::error::The pull request was not opened. If GitHub refused it above, turn on Settings > Actions > General > Allow GitHub Actions to create and approve pull requests, then run this workflow again."
+            exit 1
+          fi
+      - name: Test the branch
+        run: |
+          gh workflow run build-images.yml --ref "$BRANCH" -f mode=check
+          gh workflow run build-and-deploy.yml --ref "$BRANCH"

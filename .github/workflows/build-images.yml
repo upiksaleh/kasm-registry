@@ -49,7 +49,7 @@ env:
 
 jobs:
   plan:
-    if: ${{ !github.event.deleted && (github.event_name == 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+    if: ${{ !github.event.deleted && (github.event_name == 'push' || inputs.mode == 'check' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     outputs:
       bases: ${{ steps.detect.outputs.bases }}
@@ -76,7 +76,8 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: detect
         env:
-          BEFORE: ${{ github.event.before }}
+          # A manual run on another branch compares it with the default branch.
+          BEFORE: ${{ github.event.before || '0000000000000000000000000000000000000000' }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           SCHEDULE: ${{ github.event.schedule }}
           MODE: ${{ inputs.mode }}

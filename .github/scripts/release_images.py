@@ -314,15 +314,17 @@ def plan():
     promote = ""
     new = []
     jobs = []
-    if event == "push" or mode == "rebuild":
-        if event == "push":
+    # Another branch only tests what it changes. A workflow's own push starts no run, so it asks for this one.
+    pushed = event == "push" or (event == "workflow_dispatch" and mode == "check" and os.environ["PUBLISH"] != "true")
+    if pushed or mode == "rebuild":
+        if pushed:
             selected = {r["image"] for r in push_images()}
         else:
             selected = {r["image"] for r in rows if not name or r["image"] == name}
             if not selected or (version and version != DEFAULT):
                 raise ValueError("Choose a known image and the default Kasm version for develop")
         if os.environ["PUBLISH"] == "true":
-            if event == "push":
+            if pushed:
                 new = new_images(rows)
             jobs = plan_channel(rows, DEFAULT, "develop", selected | set(new), force=mode == "rebuild")
             if new:

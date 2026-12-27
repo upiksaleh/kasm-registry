@@ -1,0 +1,17 @@
+#!/bin/bash
+# Install the newest Claude Desktop from Anthropic. start.sh runs it for each session. A private image can run it once.
+# These are the steps of https://code.claude.com/docs/en/desktop-linux
+set -eu
+umask 022
+# With the home folder of the desktop user, root would leave files there that the user cannot change.
+export HOME=/root DEBIAN_FRONTEND=noninteractive
+site=https://downloads.claude.ai/claude-desktop
+fingerprint=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
+key=/usr/share/keyrings/claude-desktop-archive-keyring.asc
+curl -fsSL --proto '=https' --retry 5 --retry-connrefused --connect-timeout 10 "$site/key.asc" -o "$key"
+[[ $(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "pub" { keys++ } $1 == "fpr" && !found++ { print $10 } END { if (keys != 1) print "wrong" }') == "$fingerprint" ]]
+echo "deb [arch=amd64,arm64 signed-by=$key] $site/apt/stable stable main" > /etc/apt/sources.list.d/claude-desktop.list
+apt-get update
+apt-get install -y claude-desktop
+apt-get clean
+rm -rf /var/lib/apt/lists/*

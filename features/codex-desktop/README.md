@@ -43,7 +43,7 @@ The app brings its own editor view and terminal, so there is no other editor.
 The app takes about 1.7 GB in each session. It is not in the image, because
 [OpenAI's terms](https://openai.com/policies/service-terms/) do not allow redistributing its software. The session needs access to
 `persistent.oaistatic.com`, OpenAI's sign-in and API, and Ubuntu's package servers. If the download fails, a window offers another try.
-The log is in `/run/codeup-codex/install.log`.
+The log is in `/run/codeup-app/install.log`.
 
 To start faster, build an image for your own server and keep it private.
 
