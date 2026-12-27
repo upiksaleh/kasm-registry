@@ -54,7 +54,7 @@ This image keeps its version until you build it again.
 ## Isolation
 
 - **The app** isolates web content with user namespaces, which Docker blocks by default. Then it starts with `--no-sandbox`, as Kasm's own
-  images do, and the container is the only border. If the workspace allows namespaces, the app uses its isolation by itself.
+  images do, and the container is the only border. With [**Sandbox of desktop apps**](../../docs/registry.md) set to **Allowed** on the
+  **New** page, the app uses its isolation by itself, but Docker's own filter is off.
 - **Commands that Codex runs** have a sandbox of their own, which needs the same permission and often more on an Ubuntu server.
   Where it does not work, Codex says so. You can approve its commands or give it full access to the session.
-- **Shared memory:** `"shm_size": "1g"` in **Docker Run Config Override** helps with many windows.
