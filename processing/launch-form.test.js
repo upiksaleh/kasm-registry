@@ -34,7 +34,7 @@ test('each desktop offers the settings its image supports', () => {
 
 test('only the Docker and GNOME entries give their container more permissions', () => {
   const extra = Object.fromEntries(definitions.map(definition => {
-    const { user, environment, ...rest } = addSessionSettings(definition).run_config || {}
+    const { user, shm_size, environment, ...rest } = addSessionSettings(definition).run_config || {}
     return [definition.friendly_name, rest]
   }).filter(([, rest]) => Object.keys(rest).length))
   // features/docker/test.sh and features/gnome/test.sh use exactly these.
@@ -141,7 +141,7 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     // Kasm starts containers as UID 1000 unless the entry asks for root.
     const { container = {} } = definition.codeup_settings
     const { environment, ...config } = run_config
-    assert.deepEqual(config, { user: 'root', ...container })
+    assert.deepEqual(config, { user: 'root', shm_size: '1g', ...container })
     assert.ok(Object.entries(environment).every(([key, value]) => key.startsWith('CODEUP_FORM_') && value === 'true'))
     assert.equal(environment.CODEUP_FORM_SUDO, container.cap_add ? undefined : 'true')
 

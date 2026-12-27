@@ -110,6 +110,20 @@ An entry can also ask for more container permissions than Kasm gives by default.
 "codeup_settings": { "container": { "cap_add": ["SYS_ADMIN"], "devices": ["/dev/net/tun"] } }
 ```
 
+Every CodeUP entry with session settings gets `"shm_size": "1g"`, because Electron apps crash when Docker's 64 MB of shared memory are full.
+
+Docker's filter for system calls also blocks the sandbox that Chromium and Electron apps start for themselves. Kasm's images
+start their own apps with `--no-sandbox`, but one that a user installs closes at once. To let those open, choose **Allowed** under
+**Sandbox of desktop apps** in the **Container** tab of the **New** page. It works for any image and adds the option from
+[Kasm's guide](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspaces).
+
+```json
+{ "security_opt": ["seccomp=unconfined"], "shm_size": "1g" }
+```
+
+This turns the whole filter off, so a flaw in the kernel of the server is easier to use from a session. The catalog entries leave it on.
+On a server with AppArmor, Codex still cannot run its commands in its own sandbox, because AppArmor blocks mounts.
+
 On the **New** page, administrators set each of these features to **Off**, **Users choose** or **Everyone**,
 for any CodeUP entry with a launch form. The catalog entries start with **Users choose**. The page changes the form to match.
 **Image default** shows what the image does on its own, and choosing the same leaves the variable out of `run_config`.
