@@ -13,6 +13,8 @@ on:
       - '!.github/scripts/*images*.py'
       - '!.github/workflows/sync-dockerhub-*.yml'
       - '!.github/scripts/*dockerhub_readmes.py'
+      - '!.github/workflows/update-features.yml'
+      - '!.github/scripts/*update_features.py'
       # The launch forms and the New page follow the feature lists of the images.
       - 'images/*/features.txt'
       - 'images/*/image.json'
