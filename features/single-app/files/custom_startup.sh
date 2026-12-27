@@ -1,21 +1,22 @@
 #!/bin/bash
-# Kasm runs this in the session as the desktop user. Keep one Codex Desktop open, like Kasm's images with one app.
-state=/run/codeup-codex
+# Kasm runs this in the session as the desktop user. Keep the app of this image open, like Kasm's images with one app.
+. /opt/codeup-kasm/app.conf
+state=/run/codeup-app
 # Kasm also calls this script with arguments to open a link, which this app has no use for.
 (($# == 0)) || exit 0
 if [[ -n ${DISABLE_CUSTOM_STARTUP:-} ]]; then exec sleep infinity; fi
 /usr/bin/filter_ready
 /usr/bin/desktop_ready
 
-installed() { [[ -e $state/ready || ! -e $state ]] && [[ -x /usr/bin/chatgpt ]]; }
+installed() { [[ -e $state/ready || ! -e $state ]] && [[ -x /usr/bin/$command ]]; }
 until installed; do
     while [[ -e $state/retry/now ]]; do sleep 0.2; done
     until installed || [[ -e $state/failed ]]; do sleep 1; done |
-        zenity --progress --pulsate --auto-close --no-cancel --title "Codex Desktop" --width 420 \
-            --text "Downloading Codex Desktop from OpenAI. It opens by itself in a few minutes." 2>/dev/null
+        zenity --progress --pulsate --auto-close --no-cancel --title "$name" --width 420 \
+            --text "Downloading $name from $maker. It opens by itself in a few minutes." 2>/dev/null
     if [[ -e $state/failed ]]; then
-        zenity --error --title "Codex Desktop" --width 420 --ok-label "Try again" \
-            --text "Codex Desktop could not be installed. Check the internet connection of this session. The log is in $state/install.log." 2>/dev/null
+        zenity --error --title "$name" --width 420 --ok-label "Try again" \
+            --text "$name could not be installed. Check the internet connection of this session. The log is in $state/install.log." 2>/dev/null
         touch "$state/retry/now"
     fi
     sleep 1
@@ -37,7 +38,7 @@ windows() {
 
 wait=0
 while true; do
-    app=$(windows ChatGPT)
+    app=$(windows "$process")
     # Every window fills the screen, as there is no panel to find one behind another. The app sets a size of its own again
     # when it changes to another view, such as the one for signing in, so look each time.
     for window in $app $(windows firefox); do
@@ -53,9 +54,14 @@ while true; do
     # brings the window back.
     if [[ -n $app ]]; then
         wait=2
-    elif ((wait-- <= 0)); then
-        setsid /usr/local/bin/chatgpt &> /tmp/codex-desktop.log &
-        wait=60
+    else
+        # A start that met the app while it was closing ends without a window, so do not wait the whole minute.
+        if ((wait > 3)) && ! kill -0 "$started" 2>/dev/null; then wait=3; fi
+        if ((wait-- <= 0)); then
+            setsid "/usr/local/bin/$command" &> "/tmp/$command.log" &
+            started=$!
+            wait=60
+        fi
     fi
     sleep 1
 done

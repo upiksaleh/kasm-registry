@@ -26,6 +26,7 @@ https://upiksaleh.github.io/kasm-registry/
 | [KasmOS Desktop](images/kasm-kasmos-desktop/README.md) | Kasm's full KasmOS desktop | KDE Plasma with browser, office, mail, chat and developer apps |
 | Firefox | Kasm's Firefox | Only the Firefox browser |
 | [Codex Desktop](images/codex-desktop/README.md) | Kasm's 24.04 core | Only OpenAI's [Codex app](features/codex-desktop/README.md), downloaded by each session 🧪 |
+| [Claude Desktop](images/claude-desktop/README.md) | Kasm's 24.04 core | Only Anthropic's [Claude app](features/claude-desktop/README.md), downloaded by each session 🧪 |
 
 **The table says what is already in the image.** Every workspace except Firefox also has a
 [form](images/kasm-core-ubuntu-noble/README.md#launch-form) to choose Zsh, Oh My Zsh, sudo, dotfiles, [SSH login](features/ssh/README.md) and
