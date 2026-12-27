@@ -1,0 +1,5 @@
+{
+  "title": "Claude Desktop",
+  "description": "Only the Claude app on Ubuntu 24.04. Downloads it from Anthropic. Unofficial, experimental.",
+  "from": "kasmweb/core-ubuntu-noble"
+}

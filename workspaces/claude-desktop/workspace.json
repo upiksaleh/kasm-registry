@@ -1,0 +1,30 @@
+{
+  "friendly_name": "Claude Desktop",
+  "description": "Only Anthropic's Claude app, with Firefox for signing in. Each session downloads the app from Anthropic. Unofficial and experimental.",
+  "image_src": "claude-desktop.svg",
+  "icon": {
+    "source": "applications/claude-desktop.svg"
+  },
+  "categories": [
+    "Development"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/claude-desktop:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0",
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
+      "uncompressed_size_mb": 4000
+    }
+  ],
+  "codeup_settings": true
+}

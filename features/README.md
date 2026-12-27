@@ -28,7 +28,9 @@ ready from the start.
 | [`plasma`](plasma/) | desktop | KDE Plasma in place of XFCE. Ubuntu 26.04 only |
 | [`kasmos`](kasmos/) | desktop | The terminal shortcut for Kasm's KasmOS, which has KDE Plasma already. KasmOS only |
 | [`gnome`](gnome/) | desktop | [Ubuntu's GNOME](gnome/README.md) in place of XFCE, with systemd. Ubuntu 26.04 only. Needs more container permissions |
+| [`single-app`](single-app/) | desktop | [One app that fills the screen](single-app/README.md), with Firefox. The next two need it. Ubuntu 24.04 only |
 | [`codex-desktop`](codex-desktop/) | desktop | [OpenAI's Codex app](codex-desktop/README.md) as the only app on the screen. Ubuntu 24.04 only |
+| [`claude-desktop`](claude-desktop/) | desktop | [Anthropic's Claude app](claude-desktop/README.md) as the only app on the screen. Ubuntu 24.04 only |
 
 Every image has `git`, `ssh`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
 `zsh`, `oh-my-zsh` and every `tool` and `network` feature for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
