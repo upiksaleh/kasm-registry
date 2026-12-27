@@ -51,7 +51,7 @@ a `files/` folder, are available to `install.sh` next to it, in `$(dirname "$0")
 
 ## feature.json
 
-This is [`kubectl/feature.json`](kubectl/feature.json).
+[`kubectl/feature.json`](kubectl/feature.json) looks like this.
 
 ```json
 {
@@ -63,6 +63,11 @@ This is [`kubectl/feature.json`](kubectl/feature.json).
   "sha256": {
     "amd64": "1926169e7cc6b4db41157ea544fb523ef2bf610602d2685839e5628fea9c6cdd",
     "arm64": "221b7e17e75568a6b65f8c73e8c2db5392784c0083328b83e9c80e603817eee0"
+  },
+  "releases": {
+    "repository": "kubernetes/kubernetes",
+    "download": "https://dl.k8s.io/release/v{version}/bin/linux/{arch}/kubectl",
+    "checksum": "{download}.sha256"
   }
 }
 ```
@@ -76,6 +81,7 @@ This is [`kubectl/feature.json`](kubectl/feature.json).
 | `without` | No | Features to turn off in images with this one, such as `["sudo"]`. Their settings and session scripts are not used. Only for features without an `install.sh` |
 | `version` | No | Version to download. Omit it for APT packages |
 | `sha256` | No | Checksum of the download, or one checksum per architecture. Needs `version` |
+| `releases` | No | Where CI finds [new versions](#get-new-versions) and their checksums. Needs `version` and `sha256` |
 | `source` | No | GitHub branch to follow. Needs a commit as `version` and one `sha256` |
 | `shell` | No | Login shell in `/usr/bin` that the feature installs, such as `zsh`. The launch form offers it, and `CODEUP_SHELL=auto` picks the first one in the image |
 | `on_demand` | No | `true` if a session can [install the feature](#let-users-pick-a-feature) when its image does not have it |
@@ -97,6 +103,38 @@ An unknown or misspelled field stops the build.
 
 Development and daily builds install the newest commit of that branch. Stable and local
 builds install the commit in `version`. Stable releases keep the version they were released with.
+
+### Get new versions
+
+[Update features](../.github/workflows/update-features.yml) looks for new versions every Thursday at 08:23 Asia/Makassar and puts
+all of them in one pull request, on the branch `updates/features`. Merge it by Saturday evening to have them in Sunday's weekly
+images. The next run refreshes a pull request that is still open. A feature with `releases` or `source` takes part.
+
+| Field in `releases` | Purpose |
+| --- | --- |
+| `repository` | GitHub repository with the releases. Previews and drafts are left out |
+| `download` | Address that `install.sh` downloads. `{version}` has the numbers without a `v`, `{arch}` is `amd64` or `arm64`. For other names, use an object with one address per architecture |
+| `checksum` | Address of the maker's checksum file, for one download or a list of them. `{download}` is the address above. Omit it for a file on GitHub's release page, because GitHub publishes its checksum |
+
+- **A version waits 3 days**, because makers withdraw most broken releases by then.
+- **Every download is compared** with the published checksum. If one differs, that tool keeps its version, the others are updated
+  and the run fails with the reason.
+- **A version without a download** for Linux is skipped with a warning, because some releases are only for other systems.
+- **Programs from npm** have only `npm`, with one package per architecture, such as
+  `"npm": {"amd64": "@openai/codex@{version}-linux-x64", "arm64": "@openai/codex@{version}-linux-arm64"}`.
+- **Docker** has `apt` and `suite` instead, for the maker's package repository. The packages in its
+  [`install.sh`](docker/install.sh) are updated too. A new signing key stops the update until someone checks it.
+- **To hold a tool back**, remove its `releases`.
+
+The workflow needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**. It starts the image
+tests of the branch itself, because GitHub does not start them for the push of a workflow. Run it on another branch
+than the default one to see the updates without a pull request. To check new `releases` locally, compare them with the version you checked in.
+
+```sh
+python3 -B .github/scripts/update_features.py --check kubectl
+```
+
+GitHub answers 60 requests an hour without a token. Set `GH_TOKEN` for more. Without `--check`, the command writes the new version.
 
 ## Add a feature
 
@@ -130,7 +168,7 @@ builds install the commit in `version`. Stable releases keep the version they we
 4. Add the name to the `features.txt` of an [image](../docs/images.md#add-an-image), then
    [build and test](../docs/images.md#build-and-test) that image.
 
-To update a tool, change `version` and `sha256` in its `feature.json`.
+Add [`releases`](#get-new-versions) to get new versions as a pull request. To update a tool by hand, change `version` and `sha256` in its `feature.json`.
 
 Dependencies run before the features that need them, and each feature runs once. Only the
 selected features are mounted during the build. Of their scripts, only `start.sh` and `session.sh` stay in the image.

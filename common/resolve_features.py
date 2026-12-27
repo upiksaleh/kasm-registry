@@ -21,7 +21,7 @@ REFERENCE = r"[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9._-]+)*:[A-Za-z0-9_][A-Za-z0-9_.
 # These repositories hold images on Kasm's small core from before the rename. Installed workspaces can still use them.
 RETIRED = ("kasm-ubuntu-noble-desktop-zsh", "kasm-ubuntu-noble-desktop-zsh-omz")
 REQUIRED = {"name", "description", "category"}
-FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "shell", "settings", "on_demand"}
+FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "releases", "shell", "settings", "on_demand"}
 SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
 # The username and shell belong to every image. common/entrypoint.sh applies them.
 BASE = "common"
@@ -129,6 +129,9 @@ def load_feature(root, name):
               and matches(r"\w[\w./-]*", source["ref"]) and ".." not in source["ref"], "Invalid source")
         check(matches(r"[0-9a-f]{40}", version) and matches(checksum, sha256),
               "A source needs a commit as version and one sha256")
+    # Only .github/scripts/update_features.py reads the rest of it. Builds use the version and checksum above.
+    check("releases" not in data or (isinstance(data["releases"], dict) and version and sha256 and "source" not in data),
+          "releases needs version and sha256, and no source")
     if "on_demand" in data:
         check(data["on_demand"] is True, "Invalid on_demand")
         # Root runs this installer while the desktop user is active. It only gets a pinned download, or packages of the

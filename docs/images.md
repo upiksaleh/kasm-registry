@@ -236,7 +236,8 @@ until the next `release`. The [legacy reader](../.github/scripts/legacy_images.p
 
 ### Manual runs
 
-Choose **Actions → Build Kasm images → Run workflow** on the default branch.
+Choose **Actions → Build Kasm images → Run workflow** on the default branch. On another branch, only `check` works. It builds and
+tests the images that the branch changes, as a push does, and publishes nothing.
 
 | Mode | When to use it |
 | --- | --- |
@@ -276,4 +277,5 @@ so use a full clone and commit changes to `common/`, `images/` and `features/` f
 python3 -B .github/scripts/test_changed_images.py
 python3 -B .github/scripts/test_release_images.py
 python3 -B .github/scripts/test_dockerhub_readmes.py
+python3 -B .github/scripts/test_update_features.py
 ```

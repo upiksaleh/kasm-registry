@@ -527,6 +527,9 @@ with patch.dict(state, {**known, ref(own, "1.0.0"): (index, {}), ref(own, "lates
     assert results["targets"].keys() == {"develop", daily}
     assert plan(MODE="release", VERSION=version)["targets"] == {version: {row["image"]: both for row in rows}}
     assert plan(["own"], GITHUB_EVENT_NAME="push", PUBLISH="false")["targets"] == {}
+    # The branch of an update asks for its own run, which builds the same as a push.
+    branch = plan(["own"], PUBLISH="false")
+    assert branch == plan(["own"], GITHUB_EVENT_NAME="push", PUBLISH="false") and branch["bases"] and not branch["targets"]
     assert plan(MODE="rebuild", IMAGE_NAME="own")["targets"] == {"develop": {"own": both, "own-tools": both}}
     for mode in ("check", "release"):
         with check.assertRaisesRegex(ValueError, "only applies to rebuild"):
