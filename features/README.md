@@ -19,6 +19,8 @@ ready from the start.
 | [`kubectl`](kubectl/) | tool | Kubernetes command-line client |
 | [`helm`](helm/) | tool | Kubernetes package manager |
 | [`terraform`](terraform/) | tool | Terraform |
+| [`claude-code`](claude-code/) | tool | [Claude Code](claude-code/README.md), signed in by the user |
+| [`codex-cli`](codex-cli/) | tool | [Codex CLI](codex-cli/README.md), signed in by the user |
 | [`cloudflared`](cloudflared/) | network | Cloudflare Tunnel client |
 | [`netbird`](netbird/) | network | NetBird, signed in by the user |
 | [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |

@@ -159,13 +159,13 @@ unless your script installs its own. Your `.zshrc` then sets the theme, not the 
 
 ## Tools for a session
 
-Users can add Zsh, Oh My Zsh, Helm, kubectl, Terraform, cloudflared, NetBird and Tailscale when they start a session, without a
-separate image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
+Users can add Zsh, Oh My Zsh, Helm, kubectl, Terraform, Claude Code, Codex CLI, cloudflared, NetBird and Tailscale when they start a
+session, without a separate image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
 fails, the desktop and the other tools still work, and `/var/lib/codeup-features` holds its log.
 
 - **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
 - **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`,
-  `codeload.github.com`, `pkgs.tailscale.com` and the package servers of Ubuntu or Debian, whichever the picked tools need. Each
+  `codeload.github.com`, `registry.npmjs.org`, `pkgs.tailscale.com` and the package servers of Ubuntu or Debian, whichever the picked tools need. Each
   tool has 5 minutes.
 - **Versions are fixed** by the image and checked against a checksum. Zsh comes from Ubuntu or Debian, whose signature APT checks.
   Users can pick only the tools listed here and need no sudo.

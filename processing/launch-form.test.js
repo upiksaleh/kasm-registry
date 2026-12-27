@@ -53,7 +53,7 @@ test('only the Docker and GNOME entries give their container more permissions', 
 })
 
 test('every entry offers what its image does not have', () => {
-  const tools = ['CLOUDFLARED', 'HELM', 'KUBECTL', 'NETBIRD', 'TAILSCALE', 'TERRAFORM']
+  const tools = ['CLAUDE_CODE', 'CLOUDFLARED', 'CODEX_CLI', 'HELM', 'KUBECTL', 'NETBIRD', 'TAILSCALE', 'TERRAFORM']
   for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     const { launch_config: { launch_form }, run_config: { environment } } = addSessionSettings(definition)
     const image = definition.compatibility[0].image

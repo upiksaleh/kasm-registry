@@ -1,0 +1,11 @@
+{
+  "name": "Claude Code",
+  "description": "Anthropic's coding agent for the terminal. Needs your own Claude account or API key.",
+  "category": "tool",
+  "on_demand": true,
+  "version": "2.1.358",
+  "sha256": {
+    "amd64": "2da49c7c61ec87f27789f9f2e0cbd40b39a1dffa156f10df74c3e674cd83368a",
+    "arm64": "481284aeba50821b2ba3dbd10a9e94e348f85ccc3133b9b8b50ac80123693844"
+  }
+}
