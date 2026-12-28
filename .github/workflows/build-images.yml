@@ -149,6 +149,8 @@ jobs:
           NEW: ${{ needs.plan.outputs.new }}
           MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || 'codeupid' }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           git -c credential.helper='!gh auth git-credential' fetch --no-tags origin "$GITHUB_REF"
           python3 -B .github/scripts/release_images.py publish

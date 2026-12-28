@@ -86,7 +86,8 @@ jobs:
           if [[ "$PUBLISH" == true ]]; then
             [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
             IMAGE="$IMAGE@$DIGEST"
-            docker pull --platform "linux/$ARCH" "$IMAGE"
+            # Docker Hub counts what the account reads. Only a private repository needs it.
+            DOCKER_CONFIG=$(mktemp -d) docker pull --platform "linux/$ARCH" "$IMAGE" || docker pull --platform "linux/$ARCH" "$IMAGE"
           fi
           [[ "$(dpkg --print-architecture)" == "$ARCH" ]]
           [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" == "linux/$ARCH" ]]

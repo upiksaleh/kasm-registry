@@ -1,5 +1,6 @@
 """Plan CodeUP Kasm builds and promote tested Docker Hub manifests by digest."""
 
+import base64
 import hashlib
 import json
 import os
@@ -13,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 import legacy_images
 from changed_images import INPUTS, VERSIONS as VERSIONS_FILE, batches, can_promote, git, push_images, repository_exists, select_images
@@ -26,6 +29,7 @@ SIZE_MB = "io.codeup.kasm.uncompressed-size-mb"
 SOURCE = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.environ.get(
     "GITHUB_REPOSITORY", "upiksaleh/kasm-registry")
 IMAGETOOLS = ["docker", "buildx", "imagetools"]
+REGISTRY = "https://registry-1.docker.io"
 VERSIONS = json.loads(Path(VERSIONS_FILE).read_text())
 DEFAULT = VERSIONS["default"]
 ARCHES = tuple(VERSIONS["architectures"])
@@ -53,18 +57,36 @@ def summary(message):
             print("- " + message, file=stream)
 
 
+@lru_cache(maxsize=None)
+def signed_out():
+    return TemporaryDirectory(prefix="docker-")
+
+
+def not_found(error):
+    return error.rstrip().endswith(": not found") or "manifest unknown" in error.lower()
+
+
+def read_registry(*args):
+    """Read without signing in. Docker Hub does not limit that on GitHub's runners, but counts every read of an account."""
+    command = [*IMAGETOOLS, *args]
+    result = subprocess.run(command, capture_output=True, timeout=90, env=dict(os.environ, DOCKER_CONFIG=signed_out().name))
+    if result.returncode and not not_found(result.stderr.decode()):
+        # Only the account can read a private repository.
+        result = subprocess.run(command, capture_output=True, timeout=90)
+    return result.returncode, result.stdout, result.stderr.decode()
+
+
 def inspect(ref, fmt, optional=False):
-    result = subprocess.run([*IMAGETOOLS, "inspect", ref, "--format", fmt],
-                            capture_output=True, text=True, timeout=90)
-    if result.returncode:
+    code, content, error = read_registry("inspect", ref, "--format", fmt)
+    if code:
         # Only an absent tag is a cache miss. Do not hide auth or network failures.
-        if optional and (result.stderr.rstrip().endswith(": not found") or "manifest unknown" in result.stderr.lower()):
+        if optional and not_found(error):
             return None
         # The registry can also refuse access to a repository that does not exist. Hub tells the two apart.
-        if optional and "insufficient_scope" in result.stderr and not repository_exists(re.split("[:@]", ref)[0].split("/")[-1]):
+        if optional and "insufficient_scope" in error and not repository_exists(re.split("[:@]", ref)[0].split("/")[-1]):
             return None
-        raise RuntimeError(f"Cannot inspect {ref}: {result.stderr.strip()}")
-    return result.stdout.strip()
+        raise RuntimeError(f"Cannot inspect {ref}: {error.strip()}")
+    return content.decode().strip()
 
 
 def digest(value):
@@ -478,6 +500,30 @@ def legacy_size(repository, member, arch):
     return size_mb(subprocess.check_output(["node", "processing/get_image_sizes.js", ref], text=True).strip())
 
 
+def request(url, **options):
+    for wait in (2, 10, None):
+        try:
+            with urlopen(Request(url, **options), timeout=60) as response:
+                return response.headers, response.read()
+        except URLError as error:
+            if wait is None or (isinstance(error, HTTPError) and error.code < 500 and error.code != 429):
+                raise RuntimeError(f"{options.get('method', 'GET')} {url.split('?')[0]}: {error}") from error
+        time.sleep(wait)
+
+
+def push_index(repository, tag, content):
+    """Give a tag to an index whose platforms are already in the repository. Imagetools would read all of them again."""
+    login = base64.b64encode(f"{os.environ['DOCKERHUB_USERNAME']}:{os.environ['DOCKERHUB_TOKEN']}".encode()).decode()
+    _, answer = request(f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repository}:pull,push",
+                        headers={"Authorization": "Basic " + login})
+    headers, _ = request(f"{REGISTRY}/v2/{repository}/manifests/{tag}", method="PUT", data=content, headers={
+        "Authorization": "Bearer " + json.loads(answer)["token"], "Content-Type": json.loads(content)["mediaType"]})
+    value = "sha256:" + hashlib.sha256(content).hexdigest()
+    if headers["Docker-Content-Digest"] != value:
+        raise RuntimeError(f"Digest mismatch after publishing {repository}:{tag}")
+    return value
+
+
 def join(family, selected, tag, version, stable):
     """Join the tested digests of a family with verified, unchanged platforms."""
     needed = {row["from"] for row in family if row["image"] in selected}
@@ -529,24 +575,26 @@ def publish(rows, targets, approve=False):
                     refresh |= changed
 
     for _, ref, repository, values in pending:
-        command = [*IMAGETOOLS, "create", "-t", ref]
+        command = ["create", "--dry-run", "-t", ref]
         for arch, (value, size) in values.items():
             command.extend(["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"])
-        subprocess.run(command, check=True)
-        manifest = json.loads(inspect(ref, "{{json .Manifest}}"))
-        if platforms(manifest) != values:
-            raise RuntimeError(f"Platform digest or size mismatch after publishing {ref}")
-        summary(f"Published `{ref}` at `{digest(manifest['digest'])}`")
+        code, content, error = read_registry(*command)
+        if code:
+            raise RuntimeError(f"Cannot join the platforms of {ref}: {error.strip()}")
+        if platforms(json.loads(content)) != values:
+            raise RuntimeError(f"Platform digest or size mismatch for {ref}")
+        summary(f"Published `{ref}` at `{push_index(repository, ref.rsplit(':', 1)[1], content.strip())}`")
     return {name for name, *_ in pending}, refresh
 
 
 def alias(repository, tag, value):
-    ref = f"{repository}:{tag}"
-    subprocess.run([*IMAGETOOLS, "create", "--prefer-index=false", "-t", ref,
-                    f"{repository}@{value}"], check=True)
-    if inspect(ref, "{{.Manifest.Digest}}") != value:
-        raise RuntimeError(f"Digest mismatch after promoting {ref}")
-    summary(f"Promoted `{ref}` to `{value}`")
+    code, content, error = read_registry("inspect", "--raw", f"{repository}@{value}")
+    if code:
+        raise RuntimeError(f"Cannot read {repository}@{value}: {error.strip()}")
+    if "sha256:" + hashlib.sha256(content).hexdigest() != value:
+        raise RuntimeError(f"Unexpected content for {repository}@{value}")
+    push_index(repository, tag, content)
+    summary(f"Promoted `{repository}:{tag}` to `{value}`")
 
 
 def promotion(family, version, new):

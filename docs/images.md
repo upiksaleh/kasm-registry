@@ -136,6 +136,13 @@ requires a personal token with Read, Write and Delete permissions and a Docker I
 with Admin access to the target repositories. Set the README overrides to use
 a separate account or keep the publishing token limited to pull and push.
 
+### Pull limit
+
+Docker Hub counts what an account reads, 200 images in 6 hours for a free account. It does not count
+[reads without an account](https://docs.github.com/en/actions/reference/limits) on GitHub's own runners. So CI reads public images
+without signing in and uses the account to push. Only the builds themselves still read their base with the account, and private
+repositories always need it. A self-hosted runner has a limit in both cases.
+
 ### New repositories
 
 You do not have to create a repository. Docker Hub does that at the first push of an image, with the default visibility of
