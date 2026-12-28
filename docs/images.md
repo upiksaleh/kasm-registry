@@ -44,7 +44,7 @@ This is [`kasm-core-ubuntu-noble/image.json`](../images/kasm-core-ubuntu-noble/i
 | Field | Purpose |
 | --- | --- |
 | `title`, `description` | Image labels. The description is also the short description on Docker Hub, with at most 100 bytes |
-| `from` | The [base](#choose-the-base) |
+| `from` | The [base](#choose-the-base), on Docker Hub |
 
 ### Choose the base
 
@@ -138,10 +138,10 @@ a separate account or keep the publishing token limited to pull and push.
 
 ### Pull limit
 
-Docker Hub counts what an account reads, 200 images in 6 hours for a free account. It does not count
-[reads without an account](https://docs.github.com/en/actions/reference/limits) on GitHub's own runners. So CI reads public images
-without signing in and uses the account to push. Only the builds themselves still read their base with the account, and private
-repositories always need it. A self-hosted runner has a limit in both cases.
+A free account can download 200 manifests in 6 hours, and every runner has a smaller limit without an account. So
+[`hub_images.py`](../.github/scripts/hub_images.py) downloads each one once, asks only for the digest of a tag where that is enough,
+and reads without the account first. It uses the account to publish, to read a private repository and when the runner has no
+downloads left. The builds still read their base with the account.
 
 ### New repositories
 
@@ -283,6 +283,7 @@ so use a full clone and commit changes to `common/`, `images/` and `features/` f
 
 ```sh
 python3 -B .github/scripts/test_changed_images.py
+python3 -B .github/scripts/test_hub_images.py
 python3 -B .github/scripts/test_release_images.py
 python3 -B .github/scripts/test_dockerhub_readmes.py
 python3 -B .github/scripts/test_update_features.py

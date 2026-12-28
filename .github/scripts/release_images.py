@@ -1,6 +1,5 @@
 """Plan CodeUP Kasm builds and promote tested Docker Hub manifests by digest."""
 
-import base64
 import hashlib
 import json
 import os
@@ -14,11 +13,11 @@ from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple, Optional
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
+import hub_images as hub
 import legacy_images
 from changed_images import INPUTS, VERSIONS as VERSIONS_FILE, batches, can_promote, git, push_images, repository_exists, select_images
+from hub_images import digest
 from resolve_features import archive_pin, archive_source, has_tag, is_base
 
 
@@ -28,8 +27,6 @@ CHANNEL = "io.codeup.kasm.channel"
 SIZE_MB = "io.codeup.kasm.uncompressed-size-mb"
 SOURCE = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.environ.get(
     "GITHUB_REPOSITORY", "upiksaleh/kasm-registry")
-IMAGETOOLS = ["docker", "buildx", "imagetools"]
-REGISTRY = "https://registry-1.docker.io"
 VERSIONS = json.loads(Path(VERSIONS_FILE).read_text())
 DEFAULT = VERSIONS["default"]
 ARCHES = tuple(VERSIONS["architectures"])
@@ -55,44 +52,6 @@ def summary(message):
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
             print("- " + message, file=stream)
-
-
-@lru_cache(maxsize=None)
-def signed_out():
-    return TemporaryDirectory(prefix="docker-")
-
-
-def not_found(error):
-    return error.rstrip().endswith(": not found") or "manifest unknown" in error.lower()
-
-
-def read_registry(*args):
-    """Read without signing in. Docker Hub does not limit that on GitHub's runners, but counts every read of an account."""
-    command = [*IMAGETOOLS, *args]
-    result = subprocess.run(command, capture_output=True, timeout=90, env=dict(os.environ, DOCKER_CONFIG=signed_out().name))
-    if result.returncode and not not_found(result.stderr.decode()):
-        # Only the account can read a private repository.
-        result = subprocess.run(command, capture_output=True, timeout=90)
-    return result.returncode, result.stdout, result.stderr.decode()
-
-
-def inspect(ref, fmt, optional=False):
-    code, content, error = read_registry("inspect", ref, "--format", fmt)
-    if code:
-        # Only an absent tag is a cache miss. Do not hide auth or network failures.
-        if optional and not_found(error):
-            return None
-        # The registry can also refuse access to a repository that does not exist. Hub tells the two apart.
-        if optional and "insufficient_scope" in error and not repository_exists(re.split("[:@]", ref)[0].split("/")[-1]):
-            return None
-        raise RuntimeError(f"Cannot inspect {ref}: {error.strip()}")
-    return content.decode().strip()
-
-
-def digest(value):
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
-        raise ValueError(f"Invalid registry digest: {value!r}")
-    return value
 
 
 class Member(NamedTuple):
@@ -122,7 +81,7 @@ def platforms(manifest):
 
 
 def upstream(ref):
-    manifest = json.loads(inspect(ref, "{{json .Manifest}}"))
+    manifest = json.loads(hub.manifest(ref)[1])
     values = platforms(manifest) if "manifests" in manifest else {}
     for arch in ARCHES:
         if arch not in values:
@@ -130,22 +89,20 @@ def upstream(ref):
     return {arch: value for arch, (value, _) in values.items()}
 
 
-def published(ref, optional=False):
-    """Read an index and its platform labels together, including legacy single-image tags."""
-    info = inspect(ref, "[{{json .Manifest}},{{json .Image}}]", optional=optional)
-    if info is None:
+def published(ref, optional=False, labels=True):
+    """Read an index and its platform labels together, including legacy single-image tags. Labels take more downloads."""
+    value, content = hub.manifest(ref, optional)
+    if value is None:
         return None, {}
-    manifest, configs = json.loads(info)
-    value = digest(manifest["digest"])
+    repository = ref.split("@")[0] if "@" in ref else ref.rpartition(":")[0]
+    manifest = json.loads(content)
     if "manifests" in manifest:
         members = platforms(manifest)
     else:
-        arch = configs["architecture"]
-        members = {arch: (value, None)}
-        configs = {f"linux/{arch}": configs}
+        members = {hub.config(repository, value)["architecture"]: (value, None)}
     result = {}
     for arch, (member, size) in members.items():
-        config = configs.get(f"linux/{arch}", {})
+        config = hub.config(repository, member) if labels else {"os": "linux", "architecture": arch, "config": {}}
         if arch not in ARCHES or config.get("os") != "linux" or config.get("architecture") != arch:
             raise ValueError(f"Unexpected platform for {ref}: {arch}")
         result[arch] = Member(member, config["config"].get("Labels") or {}, size)
@@ -317,7 +274,7 @@ def plan_channel(rows, version, channel, selected=None, force=False, approve=Fal
 def new_images(rows):
     """Find the images without a weekly tag. Their first tested daily build gets it, so the catalog has them at once."""
     tag = DEFAULT + "-rolling-weekly"
-    return sorted(row["image"] for row in rows if published(f"{repo(row)}:{tag}", optional=True)[0] is None)
+    return sorted(row["image"] for row in rows if hub.tag_digest(f"{repo(row)}:{tag}", optional=True) is None)
 
 
 def plan():
@@ -500,30 +457,6 @@ def legacy_size(repository, member, arch):
     return size_mb(subprocess.check_output(["node", "processing/get_image_sizes.js", ref], text=True).strip())
 
 
-def request(url, **options):
-    for wait in (2, 10, None):
-        try:
-            with urlopen(Request(url, **options), timeout=60) as response:
-                return response.headers, response.read()
-        except URLError as error:
-            if wait is None or (isinstance(error, HTTPError) and error.code < 500 and error.code != 429):
-                raise RuntimeError(f"{options.get('method', 'GET')} {url.split('?')[0]}: {error}") from error
-        time.sleep(wait)
-
-
-def push_index(repository, tag, content):
-    """Give a tag to an index whose platforms are already in the repository. Imagetools would read all of them again."""
-    login = base64.b64encode(f"{os.environ['DOCKERHUB_USERNAME']}:{os.environ['DOCKERHUB_TOKEN']}".encode()).decode()
-    _, answer = request(f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repository}:pull,push",
-                        headers={"Authorization": "Basic " + login})
-    headers, _ = request(f"{REGISTRY}/v2/{repository}/manifests/{tag}", method="PUT", data=content, headers={
-        "Authorization": "Bearer " + json.loads(answer)["token"], "Content-Type": json.loads(content)["mediaType"]})
-    value = "sha256:" + hashlib.sha256(content).hexdigest()
-    if headers["Docker-Content-Digest"] != value:
-        raise RuntimeError(f"Digest mismatch after publishing {repository}:{tag}")
-    return value
-
-
 def join(family, selected, tag, version, stable):
     """Join the tested digests of a family with verified, unchanged platforms."""
     needed = {row["from"] for row in family if row["image"] in selected}
@@ -536,7 +469,9 @@ def join(family, selected, tag, version, stable):
             continue
         repository = repo(row)
         ref = f"{repository}:{tag}"
-        members = dict(stable[name] if tag == version else published(ref, optional=set(arches) == set(ARCHES))[1])
+        # Only a platform that stays needs its labels checked.
+        whole = set(arches) == set(ARCHES)
+        members = dict(stable[name] if tag == version else published(ref, optional=whole, labels=not whole)[1])
         previous = catalog_sizes(members)
         for arch in arches:
             value, size = tested_image(name, tag, arch)
@@ -554,7 +489,7 @@ def join(family, selected, tag, version, stable):
                 if sizes[arch] is None:
                     sizes[arch] = legacy_size(repository, members[arch], arch)
             refresh |= previous != sizes
-            pending.append((name, ref, repository, {arch: (members[arch].digest, sizes[arch]) for arch in ARCHES}))
+            pending.append((name, ref, repository, tag, {arch: (members[arch].digest, sizes[arch]) for arch in ARCHES}))
     return pending, refresh
 
 
@@ -574,26 +509,20 @@ def publish(rows, targets, approve=False):
                     pending += joined
                     refresh |= changed
 
-    for _, ref, repository, values in pending:
-        command = ["create", "--dry-run", "-t", ref]
+    for _, ref, repository, tag, values in pending:
+        manifests = []
         for arch, (value, size) in values.items():
-            command.extend(["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"])
-        code, content, error = read_registry(*command)
-        if code:
-            raise RuntimeError(f"Cannot join the platforms of {ref}: {error.strip()}")
-        if platforms(json.loads(content)) != values:
-            raise RuntimeError(f"Platform digest or size mismatch for {ref}")
-        summary(f"Published `{ref}` at `{push_index(repository, ref.rsplit(':', 1)[1], content.strip())}`")
+            _, content = hub.manifest(f"{repository}@{value}")
+            manifests.append({"mediaType": json.loads(content)["mediaType"], "digest": value, "size": len(content),
+                              "annotations": {SIZE_MB: str(size)}, "platform": {"architecture": arch, "os": "linux"}})
+        index = {"schemaVersion": 2, "mediaType": hub.INDEX, "manifests": manifests}
+        summary(f"Published `{ref}` at `{hub.tag(repository, tag, json.dumps(index, indent=2).encode())}`")
     return {name for name, *_ in pending}, refresh
 
 
 def alias(repository, tag, value):
-    code, content, error = read_registry("inspect", "--raw", f"{repository}@{value}")
-    if code:
-        raise RuntimeError(f"Cannot read {repository}@{value}: {error.strip()}")
-    if "sha256:" + hashlib.sha256(content).hexdigest() != value:
-        raise RuntimeError(f"Unexpected content for {repository}@{value}")
-    push_index(repository, tag, content)
+    _, content = hub.manifest(f"{repository}@{value}")
+    hub.tag(repository, tag, content)
     summary(f"Promoted `{repository}:{tag}` to `{value}`")
 
 
@@ -614,13 +543,13 @@ def promotion(family, version, new):
         parents = parents or {arch: item.digest for arch, item in members.items()}
         if row not in wanted:
             continue
-        old, old_members = published(f"{repository}:{target}", optional=True)
+        old, old_members = published(f"{repository}:{target}", optional=True, labels=False)
         refresh |= catalog_sizes(old_members) != catalog_sizes(members)
         if old != value:
             if old:
                 previous.append((repository, version + "-previous", digest(old)))
             updates.append((repository, target, value))
-        if version == DEFAULT and inspect(repository + ":latest", "{{.Manifest.Digest}}", optional=True) != value:
+        if version == DEFAULT and hub.tag_digest(repository + ":latest", optional=True) != value:
             updates.append((repository, "latest", value))
     return previous, updates, refresh
 

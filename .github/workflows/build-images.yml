@@ -66,6 +66,7 @@ jobs:
         run: |
           node --test processing/get_image_sizes.test.js
           python3 -B .github/scripts/test_changed_images.py
+          python3 -B .github/scripts/test_hub_images.py
           python3 -B .github/scripts/test_release_images.py
       - &login
         name: Log in to Docker Hub
@@ -82,6 +83,8 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           MODE: ${{ inputs.mode }}
           IMAGE_NAME: ${{ inputs.image }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || 'codeupid' }}
+          DOCKERHUB_TOKEN: ${{ env.PUBLISH == 'true' && secrets.DOCKERHUB_TOKEN || '' }}
         run: python3 -B .github/scripts/release_images.py plan
 
   # The images on an outside base come first, then the ones built on those. One that fails does not hold up the others.

@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+import hub_images as hub
 import release_images as release
 from resolve_features import MACHINES
 
@@ -50,24 +51,33 @@ def descriptor(arch, value):
             "annotations": {release.SIZE_MB: str(sizes.get(arch, 1))}}
 
 
-def config(arch):
+def config(arch, *_):
     return {"os": "linux", "architecture": arch, "config": {"Labels": labels(core, sources[arch])}}
 
 
-manifest = {"digest": index, "manifests": [descriptor(arm, child), descriptor(amd, parent),
+def reads(value, content):
+    """Answer every manifest read with the same content."""
+    return patch.object(hub, "manifest", return_value=(value, json.dumps(content).encode()))
+
+
+manifest = {"manifests": [descriptor(arm, child), descriptor(amd, parent),
                                             descriptor("unknown", other)]}
-configs = {"linux/arm64": config(arm), "linux/amd64": config(amd)}
-with patch.object(release, "inspect", return_value=json.dumps(manifest)):
+of = {parents[a]: config(a) for a in release.ARCHES}
+with reads(index, manifest):
     assert release.upstream("core") == parents
-with patch.object(release, "inspect", return_value=json.dumps([manifest, configs])):
-    value, members = release.published("core")
+with reads(index, manifest), patch.object(hub, "config", side_effect=lambda _, value: of[value]) as asked:
+    value, members = release.published("core:tag")
     assert value == index and members[arm] == Member(child, labels(core, other), sizes[arm])
-with patch.object(release, "inspect", return_value=json.dumps([{"digest": parent}, config(amd)])):
-    assert release.published("legacy") == (parent, {amd: Member(parent, labels(core, base))})
-with patch.object(release, "inspect", return_value=json.dumps([manifest, {"linux/amd64": config(arm)}])):
+    asked.assert_any_call("core", child)
+    asked.reset_mock()
+    assert release.published("core:tag", labels=False)[1][arm] == Member(child, {}, sizes[arm])
+    asked.assert_not_called()
+with reads(parent, {}), patch.object(hub, "config", return_value=config(amd)):
+    assert release.published("legacy:tag") == (parent, {amd: Member(parent, labels(core, base))})
+with reads(index, manifest), patch.object(hub, "config", return_value=config(arm)):
     with check.assertRaisesRegex(ValueError, "Unexpected platform"):
-        release.published("wrong")
-with patch.object(release, "inspect", return_value=json.dumps({"manifests": [descriptor(amd, base)]})):
+        release.published("wrong:tag")
+with reads(index, {"manifests": [descriptor(amd, base)]}):
     with check.assertRaisesRegex(ValueError, "linux/arm64"):
         release.upstream("core")
 with check.assertRaisesRegex(ValueError, "Duplicate"):
@@ -95,7 +105,7 @@ state = {
 }
 
 
-def read(tag, optional=False):
+def read(tag, optional=False, labels=True):
     if optional:
         return state.get(tag, (None, {}))
     return state[tag]
@@ -147,81 +157,31 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
         bake = json.loads(Path(tmp, "bake.json").read_text())["target"]
         assert {target["contexts"]["base"] for target in bake.values()} == {f"docker-image://{ref(core)}@{new}"}
         targets = {daily: {core["image"]: [arm], plain["image"]: [arm]}}
-        with patch.object(release, "read_registry") as create, patch.object(release, "push_index", return_value=index) as push:
+        platform = {"mediaType": "manifest"}
+        with reads("", platform), patch.object(hub, "tag", return_value=index) as push:
             with held_back("a build or its tests failed", family):
                 assert release.publish(rows, targets) == (set(), False)
-            create.assert_not_called()
+            push.assert_not_called()
             targets = {daily: {core["image"]: [arm]}}
-            joined = json.dumps({"manifests": [descriptor(amd, parent), descriptor(arm, new)]}).encode()
-            create.return_value = (0, joined + b"\n", "")
             assert release.publish(rows, targets) == ({core["image"]}, False)
-            create.assert_called_once_with("create", "--dry-run", "-t", ref(core),
-                "--annotation", f"manifest-descriptor[linux/{amd}]:{release.SIZE_MB}={sizes[amd]}",
-                f"{release.repo(core)}@{parent}",
-                "--annotation", f"manifest-descriptor[linux/{arm}]:{release.SIZE_MB}={sizes[arm]}", candidate)
-            push.assert_called_once_with(release.repo(core), daily, joined)
-            push.reset_mock()
+            push.assert_called_once()
+            assert push.call_args.args[:2] == (release.repo(core), daily)
+            joined = json.loads(push.call_args.args[2])
+            assert joined["mediaType"] == hub.INDEX
+            assert release.platforms(joined) == {amd: (parent, sizes[amd]), arm: (new, sizes[arm])}
+            assert all(item["mediaType"] == "manifest" and item["size"] == len(json.dumps(platform)) for item in joined["manifests"])
             with patch.dict(state[ref(core)][1], {amd: Member(parent, labels(core, base))}), \
                     patch.object(release, "legacy_size", return_value=sizes[amd]) as measure:
                 assert release.publish(rows, targets)[1]
                 measure.assert_called_once_with(release.repo(core), state[ref(core)][1][amd], amd)
-            push.reset_mock()
-            wrong_size = descriptor(arm, new)
-            wrong_size["annotations"][release.SIZE_MB] = "1"
-            for bad in (descriptor(arm, child), wrong_size):
-                create.return_value = (0, json.dumps({"manifests": [descriptor(amd, parent), bad]}).encode(), "")
-                with check.assertRaisesRegex(RuntimeError, "digest or size mismatch"):
-                    release.publish(rows, targets)
-            create.return_value = (1, b"", "toomanyrequests")
-            with check.assertRaisesRegex(RuntimeError, "Cannot join.*toomanyrequests"):
-                release.publish(rows, targets)
-            push.assert_not_called()
         del state[candidate]
-
-
-# Read without the account, which has a limit, unless the repository is private.
-def answer(code, error=""):
-    return Mock(returncode=code, stdout=b"content\n", stderr=error.encode())
-
-
-login = {"DOCKER_CONFIG": "login", "DOCKERHUB_USERNAME": "user", "DOCKERHUB_TOKEN": "token"}
-with patch.dict(os.environ, login), patch.object(release.subprocess, "run") as run:
-    for results, reads, expected in (([answer(0)], 1, "content"), ([answer(1, "insufficient_scope"), answer(0)], 2, "content"),
-                                     ([answer(1, "manifest unknown")], 1, None)):
-        run.reset_mock()
-        run.side_effect = results
-        assert release.inspect("private", "format", optional=True) == expected
-        assert run.call_count == reads
-        assert run.call_args_list[0].kwargs["env"]["DOCKER_CONFIG"] == release.signed_out().name != "login"
-    assert os.listdir(release.signed_out().name) == []
-    run.side_effect = [answer(1, "toomanyrequests")] * 2
-    with check.assertRaisesRegex(RuntimeError, "toomanyrequests"):
-        release.inspect("limited", "format", optional=True)
-
-content = json.dumps({"mediaType": "application/vnd.oci.image.index.v1+json"}).encode()
-value = "sha256:" + hashlib.sha256(content).hexdigest()
-with patch.dict(os.environ, login), patch.object(release, "read_registry", return_value=(0, content, "")), \
-        patch.object(release, "request") as request:
-    request.side_effect = [({}, b'{"token": "push"}'), ({"Docker-Content-Digest": value}, b"")]
-    release.alias("codeupid/test", weekly, value)
-    call = request.call_args
-    assert call.args == (f"{release.REGISTRY}/v2/codeupid/test/manifests/{weekly}",)
-    assert call.kwargs["method"] == "PUT" and call.kwargs["data"] == content
-    assert call.kwargs["headers"] == {"Authorization": "Bearer push", "Content-Type": "application/vnd.oci.image.index.v1+json"}
-    request.side_effect = [({}, b'{"token": "push"}'), ({"Docker-Content-Digest": index}, b"")]
-    with check.assertRaisesRegex(RuntimeError, "Digest mismatch"):
-        release.alias("codeupid/test", weekly, value)
-    request.reset_mock()
-    with check.assertRaisesRegex(RuntimeError, "Unexpected content"):
-        release.alias("codeupid/test", weekly, index)
-    request.assert_not_called()
 
 
 # Refresh the catalog for new tags and newly supported CPUs, but not for digest changes.
 with patch.dict(os.environ, GITHUB_SHA="current"), patch.object(release, "published", side_effect=read), \
-        patch.object(release, "upstream", return_value=sources), patch.object(release, "push_index"), \
+        patch.object(release, "upstream", return_value=sources), patch.object(hub, "tag"), \
         patch.object(release, "tested_image", side_effect=lambda _, tag, arch: (parents[arch], sizes[arch])), \
-        patch.object(release, "read_registry", return_value=(0, json.dumps(manifest).encode(), "")):
+        reads("", {"mediaType": "manifest"}):
     candidates = {f"{release.repo(core)}@{parents[a]}": (parents[a], {
         a: Member(parents[a], labels(core, sources[a], "current"))
     }) for a in release.ARCHES}
@@ -242,7 +202,7 @@ def move(repo, name, value):
 
 
 with patch.object(release, "published", side_effect=read), \
-        patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
+        patch.object(hub, "tag_digest", side_effect=lambda tag, optional: read(tag, True)[0]), \
         patch.object(release, "alias", side_effect=move) as alias:
     with patch.dict(state, {ref(omz): (child, {amd: Member(child, labels(omz, parent))})}):
         with held_back("Incomplete", family):
@@ -269,7 +229,7 @@ with patch.object(release, "published", side_effect=read), \
 
 # A new image gets its first weekly tag from its own daily build. The weekly tags of the others stay.
 with patch.object(release, "published", side_effect=read), \
-        patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
+        patch.object(hub, "tag_digest", side_effect=lambda tag, optional: read(tag, True)[0]), \
         patch.object(release, "alias", side_effect=move) as alias, \
         patch.dict(state, {ref(core, weekly): (new, {}), ref(plain, weekly): (new, {})}):
     for tag in (weekly, "latest"):
@@ -288,7 +248,7 @@ with patch.object(release, "published", side_effect=read), \
 with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLISH="false"), \
         patch.object(release, "push_images", return_value=[plain]), \
         patch.object(release, "select_images", return_value=rows), \
-        patch.object(release, "output") as output, patch.object(release, "inspect") as registry:
+        patch.object(release, "output") as output, patch.object(hub, "read") as registry:
     release.plan()
     registry.assert_not_called()
     output.assert_any_call("children", release.batches([
@@ -313,24 +273,6 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule", MODE="", SCHEDULE="15 
     output.assert_any_call("children", [])
     output.assert_any_call("promote", "weekly")
     omz_lookup.assert_not_called()
-
-with patch.object(release.subprocess, "run") as run:
-    run.return_value.stderr = b"ERROR: test: not found"
-    assert release.published("test", optional=True) == (None, {})
-    run.return_value.stderr = b"unauthorized"
-    with check.assertRaisesRegex(RuntimeError, "unauthorized"):
-        release.published("test", optional=True)
-    # The first push creates a repository. Until then Docker Hub can refuse to read it.
-    run.return_value.stderr = (b"ERROR: pull access denied, repository does not exist or may require authorization: "
-                               b"server message: insufficient_scope: authorization failed")
-    with patch.object(release, "repository_exists", return_value=False) as exists:
-        assert release.published("codeupid/kasm-test:develop", optional=True) == (None, {})
-        exists.assert_called_once_with("kasm-test")
-        with check.assertRaisesRegex(RuntimeError, "insufficient_scope"):
-            release.published("codeupid/kasm-test:develop")
-        exists.return_value = True
-        with check.assertRaisesRegex(RuntimeError, "insufficient_scope"):
-            release.published("codeupid/kasm-test:develop", optional=True)
 
 # Docker Hub lists a new repository after a moment. A private one is an error, because nobody could install it.
 with patch.object(release.time, "sleep") as sleep, patch.object(release, "print", create=True) as error:
@@ -372,12 +314,11 @@ with patch.dict(os.environ, GITHUB_SHA=current, PUBLISH="true"), \
     }) for a in release.ARCHES}
     targets = {version: {core["image"]: list(release.ARCHES)}}
     with patch.dict(state, candidates), patch.object(release, "tested_image", side_effect=lambda _, tag, a: (parents[a], sizes[a])), \
-            patch.object(release, "push_index"), \
-            patch.object(release, "read_registry", return_value=(0, json.dumps(manifest).encode(), "")) as create:
+            patch.object(hub, "tag") as create, reads("", {"mediaType": "manifest"}):
         assert release.publish([core], targets)[1]
         create.assert_called_once()
-        command = create.call_args.args
-        assert ref(core, version) in command and set(candidates).issubset(command)
+        assert create.call_args.args[:2] == (release.repo(core), version)
+        assert release.platforms(json.loads(create.call_args.args[2])) == {a: (parents[a], sizes[a]) for a in release.ARCHES}
         create.reset_mock()
         source.return_value = {amd: new, arm: other}
         with held_back("inconsistent", core["image"]):
@@ -457,6 +398,7 @@ with patch.dict(os.environ, GITHUB_EVENT_NAME="push", MODE="", VERSION="", PUBLI
         patch.dict(state, published_images, clear=True), patch.object(release, "published", side_effect=read), \
         patch.object(release, "upstream", return_value=sources), patch.object(release, "select_images", return_value=rows), \
         patch.object(release, "push_images", return_value=[]), patch.object(release, "resolve_sources"), \
+        patch.object(hub, "tag_digest", side_effect=lambda tag, optional: read(tag, True)[0]), \
         patch.object(release, "repository_exists", side_effect=lambda name: name != omz["image"]), \
         patch.object(release, "output") as output:
     release.plan()
@@ -532,16 +474,16 @@ for broken, others in ((own, rows), (tools, rows), (plain, [own, tools])):
     kept = family if broken is plain else "own, own-tools"
     with patch.dict(os.environ, GITHUB_SHA="current"), patch.dict(state, candidates, clear=True), \
             patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=sources), \
-            patch.object(release, "tested_image", side_effect=tested), patch.object(release, "push_index"), \
-            patch.object(release, "read_registry", return_value=(0, json.dumps(manifest).encode(), "")) as create:
+            patch.object(release, "tested_image", side_effect=tested), patch.object(hub, "tag") as create, \
+            reads("", {"mediaType": "manifest"}):
         with held_back("a build or its tests failed", kept):
             assert release.publish(mixed, everything) == ({row["image"] for row in others}, True)
-        assert [call.args[3] for call in create.call_args_list] == [ref(row) for row in others]
+        assert [call.args[:2] for call in create.call_args_list] == [(release.repo(row), daily) for row in others]
 old = {ref(row, tag): (new, {}) for row in mixed for tag in (weekly, "latest")}
 sets = {**built(core, sources), **built(plain, parents), **built(omz, parents), **built(own, sources), **built(tools, parents)}
 for missing, others in ((ref(tools), rows), (ref(omz), [own, tools])):
     with patch.dict(state, {**old, **sets, missing: (index, {})}, clear=True), patch.object(release, "published", side_effect=read), \
-            patch.object(release, "inspect", side_effect=lambda tag, *args, **kw: read(tag, True)[0]), \
+            patch.object(hub, "tag_digest", side_effect=lambda tag, optional: read(tag, True)[0]), \
             patch.object(release, "alias") as alias:
         with held_back("Incomplete", family if missing == ref(omz) else "own, own-tools"):
             assert release.promote_weekly(mixed, version)
