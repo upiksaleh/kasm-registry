@@ -47,6 +47,8 @@ jobs:
       - id: prepare
         env:
           JOB: ${{ toJSON(matrix) }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || 'codeupid' }}
+          DOCKERHUB_TOKEN: ${{ env.PUBLISH == 'true' && secrets.DOCKERHUB_TOKEN || '' }}
         run: python3 -B .github/scripts/release_images.py prepare
       - id: bake
         uses: docker/bake-action@v7
@@ -86,7 +88,8 @@ jobs:
           if [[ "$PUBLISH" == true ]]; then
             [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
             IMAGE="$IMAGE@$DIGEST"
-            docker pull --platform "linux/$ARCH" "$IMAGE"
+            # The account and this runner each have a pull limit. Use the runner's first.
+            DOCKER_CONFIG=$(mktemp -d) docker pull --platform "linux/$ARCH" "$IMAGE" || docker pull --platform "linux/$ARCH" "$IMAGE"
           fi
           [[ "$(dpkg --print-architecture)" == "$ARCH" ]]
           [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" == "linux/$ARCH" ]]

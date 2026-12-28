@@ -14,8 +14,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple, Optional
 
+import hub_images as hub
 import legacy_images
 from changed_images import INPUTS, VERSIONS as VERSIONS_FILE, batches, can_promote, git, push_images, repository_exists, select_images
+from hub_images import digest
 from resolve_features import archive_pin, archive_source, has_tag, is_base
 
 
@@ -25,7 +27,6 @@ CHANNEL = "io.codeup.kasm.channel"
 SIZE_MB = "io.codeup.kasm.uncompressed-size-mb"
 SOURCE = os.environ.get("GITHUB_SERVER_URL", "https://github.com") + "/" + os.environ.get(
     "GITHUB_REPOSITORY", "upiksaleh/kasm-registry")
-IMAGETOOLS = ["docker", "buildx", "imagetools"]
 VERSIONS = json.loads(Path(VERSIONS_FILE).read_text())
 DEFAULT = VERSIONS["default"]
 ARCHES = tuple(VERSIONS["architectures"])
@@ -51,26 +52,6 @@ def summary(message):
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
             print("- " + message, file=stream)
-
-
-def inspect(ref, fmt, optional=False):
-    result = subprocess.run([*IMAGETOOLS, "inspect", ref, "--format", fmt],
-                            capture_output=True, text=True, timeout=90)
-    if result.returncode:
-        # Only an absent tag is a cache miss. Do not hide auth or network failures.
-        if optional and (result.stderr.rstrip().endswith(": not found") or "manifest unknown" in result.stderr.lower()):
-            return None
-        # The registry can also refuse access to a repository that does not exist. Hub tells the two apart.
-        if optional and "insufficient_scope" in result.stderr and not repository_exists(re.split("[:@]", ref)[0].split("/")[-1]):
-            return None
-        raise RuntimeError(f"Cannot inspect {ref}: {result.stderr.strip()}")
-    return result.stdout.strip()
-
-
-def digest(value):
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
-        raise ValueError(f"Invalid registry digest: {value!r}")
-    return value
 
 
 class Member(NamedTuple):
@@ -100,7 +81,7 @@ def platforms(manifest):
 
 
 def upstream(ref):
-    manifest = json.loads(inspect(ref, "{{json .Manifest}}"))
+    manifest = json.loads(hub.manifest(ref)[1])
     values = platforms(manifest) if "manifests" in manifest else {}
     for arch in ARCHES:
         if arch not in values:
@@ -108,22 +89,20 @@ def upstream(ref):
     return {arch: value for arch, (value, _) in values.items()}
 
 
-def published(ref, optional=False):
-    """Read an index and its platform labels together, including legacy single-image tags."""
-    info = inspect(ref, "[{{json .Manifest}},{{json .Image}}]", optional=optional)
-    if info is None:
+def published(ref, optional=False, labels=True):
+    """Read an index and its platform labels together, including legacy single-image tags. Labels take more downloads."""
+    value, content = hub.manifest(ref, optional)
+    if value is None:
         return None, {}
-    manifest, configs = json.loads(info)
-    value = digest(manifest["digest"])
+    repository = ref.split("@")[0] if "@" in ref else ref.rpartition(":")[0]
+    manifest = json.loads(content)
     if "manifests" in manifest:
         members = platforms(manifest)
     else:
-        arch = configs["architecture"]
-        members = {arch: (value, None)}
-        configs = {f"linux/{arch}": configs}
+        members = {hub.config(repository, value)["architecture"]: (value, None)}
     result = {}
     for arch, (member, size) in members.items():
-        config = configs.get(f"linux/{arch}", {})
+        config = hub.config(repository, member) if labels else {"os": "linux", "architecture": arch, "config": {}}
         if arch not in ARCHES or config.get("os") != "linux" or config.get("architecture") != arch:
             raise ValueError(f"Unexpected platform for {ref}: {arch}")
         result[arch] = Member(member, config["config"].get("Labels") or {}, size)
@@ -295,7 +274,7 @@ def plan_channel(rows, version, channel, selected=None, force=False, approve=Fal
 def new_images(rows):
     """Find the images without a weekly tag. Their first tested daily build gets it, so the catalog has them at once."""
     tag = DEFAULT + "-rolling-weekly"
-    return sorted(row["image"] for row in rows if published(f"{repo(row)}:{tag}", optional=True)[0] is None)
+    return sorted(row["image"] for row in rows if hub.tag_digest(f"{repo(row)}:{tag}", optional=True) is None)
 
 
 def plan():
@@ -490,7 +469,9 @@ def join(family, selected, tag, version, stable):
             continue
         repository = repo(row)
         ref = f"{repository}:{tag}"
-        members = dict(stable[name] if tag == version else published(ref, optional=set(arches) == set(ARCHES))[1])
+        # Only a platform that stays needs its labels checked.
+        whole = set(arches) == set(ARCHES)
+        members = dict(stable[name] if tag == version else published(ref, optional=whole, labels=not whole)[1])
         previous = catalog_sizes(members)
         for arch in arches:
             value, size = tested_image(name, tag, arch)
@@ -508,7 +489,7 @@ def join(family, selected, tag, version, stable):
                 if sizes[arch] is None:
                     sizes[arch] = legacy_size(repository, members[arch], arch)
             refresh |= previous != sizes
-            pending.append((name, ref, repository, {arch: (members[arch].digest, sizes[arch]) for arch in ARCHES}))
+            pending.append((name, ref, repository, tag, {arch: (members[arch].digest, sizes[arch]) for arch in ARCHES}))
     return pending, refresh
 
 
@@ -528,25 +509,21 @@ def publish(rows, targets, approve=False):
                     pending += joined
                     refresh |= changed
 
-    for _, ref, repository, values in pending:
-        command = [*IMAGETOOLS, "create", "-t", ref]
+    for _, ref, repository, tag, values in pending:
+        manifests = []
         for arch, (value, size) in values.items():
-            command.extend(["--annotation", f"manifest-descriptor[linux/{arch}]:{SIZE_MB}={size}", f"{repository}@{value}"])
-        subprocess.run(command, check=True)
-        manifest = json.loads(inspect(ref, "{{json .Manifest}}"))
-        if platforms(manifest) != values:
-            raise RuntimeError(f"Platform digest or size mismatch after publishing {ref}")
-        summary(f"Published `{ref}` at `{digest(manifest['digest'])}`")
+            _, content = hub.manifest(f"{repository}@{value}")
+            manifests.append({"mediaType": json.loads(content)["mediaType"], "digest": value, "size": len(content),
+                              "annotations": {SIZE_MB: str(size)}, "platform": {"architecture": arch, "os": "linux"}})
+        index = {"schemaVersion": 2, "mediaType": hub.INDEX, "manifests": manifests}
+        summary(f"Published `{ref}` at `{hub.tag(repository, tag, json.dumps(index, indent=2).encode())}`")
     return {name for name, *_ in pending}, refresh
 
 
 def alias(repository, tag, value):
-    ref = f"{repository}:{tag}"
-    subprocess.run([*IMAGETOOLS, "create", "--prefer-index=false", "-t", ref,
-                    f"{repository}@{value}"], check=True)
-    if inspect(ref, "{{.Manifest.Digest}}") != value:
-        raise RuntimeError(f"Digest mismatch after promoting {ref}")
-    summary(f"Promoted `{ref}` to `{value}`")
+    _, content = hub.manifest(f"{repository}@{value}")
+    hub.tag(repository, tag, content)
+    summary(f"Promoted `{repository}:{tag}` to `{value}`")
 
 
 def promotion(family, version, new):
@@ -566,13 +543,13 @@ def promotion(family, version, new):
         parents = parents or {arch: item.digest for arch, item in members.items()}
         if row not in wanted:
             continue
-        old, old_members = published(f"{repository}:{target}", optional=True)
+        old, old_members = published(f"{repository}:{target}", optional=True, labels=False)
         refresh |= catalog_sizes(old_members) != catalog_sizes(members)
         if old != value:
             if old:
                 previous.append((repository, version + "-previous", digest(old)))
             updates.append((repository, target, value))
-        if version == DEFAULT and inspect(repository + ":latest", "{{.Manifest.Digest}}", optional=True) != value:
+        if version == DEFAULT and hub.tag_digest(repository + ":latest", optional=True) != value:
             updates.append((repository, "latest", value))
     return previous, updates, refresh
 
