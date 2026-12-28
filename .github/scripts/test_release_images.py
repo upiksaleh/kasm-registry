@@ -157,8 +157,8 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
         bake = json.loads(Path(tmp, "bake.json").read_text())["target"]
         assert {target["contexts"]["base"] for target in bake.values()} == {f"docker-image://{ref(core)}@{new}"}
         targets = {daily: {core["image"]: [arm], plain["image"]: [arm]}}
-        platform = {"mediaType": "manifest"}
-        with reads("", platform), patch.object(hub, "tag", return_value=index) as push:
+        single = {"mediaType": "manifest"}
+        with reads("", single), patch.object(hub, "tag", return_value=index) as push:
             with held_back("a build or its tests failed", family):
                 assert release.publish(rows, targets) == (set(), False)
             push.assert_not_called()
@@ -169,7 +169,7 @@ with patch.object(release, "published", side_effect=read), patch.object(release,
             joined = json.loads(push.call_args.args[2])
             assert joined["mediaType"] == hub.INDEX
             assert release.platforms(joined) == {amd: (parent, sizes[amd]), arm: (new, sizes[arm])}
-            assert all(item["mediaType"] == "manifest" and item["size"] == len(json.dumps(platform)) for item in joined["manifests"])
+            assert all(item["mediaType"] == "manifest" and item["size"] == len(json.dumps(single)) for item in joined["manifests"])
             with patch.dict(state[ref(core)][1], {amd: Member(parent, labels(core, base))}), \
                     patch.object(release, "legacy_size", return_value=sizes[amd]) as measure:
                 assert release.publish(rows, targets)[1]
@@ -498,6 +498,7 @@ def plan(selected=(), **env):
             patch.object(release, "select_images", return_value=mixed), \
             patch.object(release, "push_images", return_value=[{"image": name} for name in selected]), \
             patch.object(release, "repository_exists", return_value=True), patch.object(release, "resolve_sources"), \
+            patch.object(hub, "tag_digest", side_effect=lambda tag, optional: read(tag, True)[0]), \
             patch.object(release, "published", side_effect=read), patch.object(release, "upstream", return_value=sources):
         release.plan()
         return {call.args[0]: call.args[1] for call in output.call_args_list}
