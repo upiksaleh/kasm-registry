@@ -16,8 +16,11 @@ ready from the start.
 | [`zsh`](zsh/) | shell | Zsh with the recommended defaults of Ubuntu and Debian |
 | [`fish`](fish/) | shell | Fish |
 | [`oh-my-zsh`](oh-my-zsh/) | prompt | Oh My Zsh with the Git plugin and selectable themes |
+| [`ansible`](ansible/) | tool | [Ansible](ansible/README.md) with its community collections |
 | [`kubectl`](kubectl/) | tool | Kubernetes command-line client |
 | [`helm`](helm/) | tool | Kubernetes package manager |
+| [`k9s`](k9s/) | tool | Kubernetes clusters in the terminal |
+| [`opentofu`](opentofu/) | tool | [OpenTofu](opentofu/README.md), also next to Terraform |
 | [`terraform`](terraform/) | tool | Terraform |
 | [`claude-code`](claude-code/) | tool | [Claude Code](claude-code/README.md), signed in by the user |
 | [`codex-cli`](codex-cli/) | tool | [Codex CLI](codex-cli/README.md), signed in by the user |
@@ -181,7 +184,8 @@ A tool that installs in a few seconds does not need an image of its own. Add `"o
 [`kubectl`](kubectl/). Every CodeUP workspace whose image lacks the feature then offers it, unless its
 [catalog entry](../docs/registry.md#session-settings) limits the list.
 
-- It needs `install.sh`. A download needs `version` and `sha256`. APT checks packages of the distribution itself.
+- It needs `install.sh`. A download needs `version` and `sha256`. APT checks packages of the distribution itself. Python packages
+  need a `requirements.txt` with their checksums, as [`ansible`](ansible/install.sh) has.
 - It cannot have `without` or `start.sh`. Its `session.sh` runs once it is installed.
 - Every feature in `depends` needs `on_demand` too. It is installed first if the image lacks it.
 - `install.sh` must work a second time after it failed, and while the user works. Use APT as [`zsh`](zsh/install.sh) does, with its

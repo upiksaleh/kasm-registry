@@ -1,0 +1,16 @@
+{
+  "name": "k9s",
+  "description": "Shows and manages a Kubernetes cluster in the terminal.",
+  "category": "tool",
+  "on_demand": true,
+  "version": "0.60.0",
+  "sha256": {
+    "amd64": "5a85507b091a02d5891c90c2265d94f3ceb87b37bd9104f463fb919e7d71c53d",
+    "arm64": "02f77292730706f30448a7ed30024558505b889a8d04d0a33fbb89ee9a1d3acc"
+  },
+  "releases": {
+    "repository": "derailed/k9s",
+    "download": "https://github.com/derailed/k9s/releases/download/v{version}/k9s_Linux_{arch}.tar.gz",
+    "checksum": "https://github.com/derailed/k9s/releases/download/v{version}/checksums.sha256"
+  }
+}

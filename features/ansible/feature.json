@@ -1,0 +1,6 @@
+{
+  "name": "Ansible",
+  "description": "Configures servers over SSH. Comes with Ansible's community collections.",
+  "category": "tool",
+  "on_demand": true
+}
