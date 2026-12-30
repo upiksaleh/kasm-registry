@@ -1,0 +1,17 @@
+{
+  "name": "GitHub Copilot CLI",
+  "description": "GitHub's coding agent for the terminal. Needs your own GitHub account with Copilot.",
+  "category": "ai",
+  "on_demand": true,
+  "version": "1.0.129",
+  "sha256": {
+    "amd64": "5ba0ebcdd6c60e35137f17396b1dd7eaf9d1c00cd86e0b9b98295c2e1ddf903a",
+    "arm64": "1bc81a192e5f7088b878f95cd77d26c937cad449d034f970d8ee8a1ba36eb4a4"
+  },
+  "releases": {
+    "npm": {
+      "amd64": "@github/copilot-linux-x64@{version}",
+      "arm64": "@github/copilot-linux-arm64@{version}"
+    }
+  }
+}

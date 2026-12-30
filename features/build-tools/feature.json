@@ -1,0 +1,6 @@
+{
+  "name": "Build tools",
+  "description": "C and C++ compilers, make and CMake, for programs and packages with native code.",
+  "category": "language",
+  "on_demand": true
+}

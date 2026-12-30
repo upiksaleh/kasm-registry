@@ -1,0 +1,6 @@
+{
+  "name": "Java",
+  "description": "The Java Development Kit and Maven.",
+  "category": "language",
+  "on_demand": true
+}

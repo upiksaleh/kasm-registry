@@ -1,0 +1,18 @@
+{
+  "name": "OpenCode",
+  "description": "Open source coding agent for the terminal. Works with many AI providers and your own key.",
+  "category": "ai",
+  "on_demand": true,
+  "version": "2.7.0",
+  "sha256": {
+    "amd64": "da3079ad0a80fa2c4c751ac5a14e1d6f7877f2529cbc417a039fe563e7171c60",
+    "arm64": "15ed34ebf68256a86b808ccbd99d32e9ab654186487c06d8199acb662edb498a"
+  },
+  "releases": {
+    "repository": "anomalyco/opencode",
+    "download": {
+      "amd64": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-x64.tar.gz",
+      "arm64": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-arm64.tar.gz"
+    }
+  }
+}

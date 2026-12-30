@@ -54,11 +54,11 @@ test('only the Docker and GNOME entries give their container more permissions', 
 
 test('every entry offers what its image does not have', () => {
   const all = {
-    EVERYDAY: ['BASIC_TOOLS', 'DATABASE_CLIENTS', 'GITHUB_CLI', 'LAZYGIT', 'NETWORK_TOOLS'],
-    LANGUAGES: ['NODE', 'UV'],
+    EVERYDAY: ['BASIC_TOOLS', 'DATABASE_CLIENTS', 'GITHUB_CLI', 'LAZYGIT', 'NEOVIM', 'NETWORK_TOOLS', 'STARSHIP'],
+    LANGUAGES: ['BUILD_TOOLS', 'GO', 'JAVA', 'MISE', 'NODE', 'PHP', 'UV'],
     KUBERNETES: ['HELM', 'HELMFILE', 'K9S', 'KUBECTL', 'KUBECTX', 'STERN'],
     INFRASTRUCTURE: ['AGE', 'ANSIBLE', 'OPENTOFU', 'RCLONE', 'RESTIC', 'SOPS', 'TERRAFORM', 'TERRAGRUNT', 'TFLINT', 'TRIVY'],
-    AI: ['CLAUDE_CODE', 'CODEX_CLI'],
+    AI: ['CLAUDE_CODE', 'CODEX_CLI', 'COPILOT_CLI', 'OPENCODE'],
     NETWORKS: ['CLOUDFLARED', 'NETBIRD', 'TAILSCALE'],
     APPS: ['DBEAVER', 'FILEZILLA', 'FIREFOX', 'KEEPASSXC', 'LIBREOFFICE', 'REMMINA', 'VSCODIUM']
   }
