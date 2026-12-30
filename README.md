@@ -19,6 +19,7 @@ https://upiksaleh.github.io/kasm-registry/
 | [Ubuntu 24 Tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) | Ubuntu 24 Minimal | The same as Ubuntu 24 OMZ |
 | [Ubuntu 24 Docker](images/kasm-core-ubuntu-noble-docker/README.md) | Ubuntu 24 Minimal | + Zsh, Oh My Zsh and [rootless Docker](features/docker/README.md) ⚠️ |
 | [Ubuntu 24 Desktop](images/kasm-ubuntu-noble-desktop/README.md) | Kasm's full 24.04 desktop | Browsers, office, chat and developer apps |
+| [Ubuntu 24 Plain](images/ubuntu-noble-plain/README.md) | Plain Ubuntu 24.04, no Kasm image | Small XFCE desktop without sound, file transfer and form 🧪 |
 | [Ubuntu 26 XFCE](images/ubuntu-resolute-xfce/README.md) | Kasm's 26.04 core | Light XFCE desktop 🧪 |
 | [Ubuntu 26 KDE](images/ubuntu-resolute-kde/README.md) | Kasm's 26.04 core | KDE Plasma desktop 🧪 |
 | [Ubuntu 26 GNOME](images/ubuntu-resolute-gnome/README.md) | Kasm's 26.04 core | [Ubuntu's own GNOME desktop](features/gnome/README.md), needs Docker 28 or later 🧪 |
@@ -28,7 +29,7 @@ https://upiksaleh.github.io/kasm-registry/
 | [Codex Desktop](images/codex-desktop/README.md) | Kasm's 24.04 core | Only OpenAI's [Codex app](features/codex-desktop/README.md), downloaded by each session 🧪 |
 | [Claude Desktop](images/claude-desktop/README.md) | Kasm's 24.04 core | Only Anthropic's [Claude app](features/claude-desktop/README.md), downloaded by each session 🧪 |
 
-**The table says what is already in the image.** Every workspace except Firefox also has a
+**The table says what is already in the image.** Every workspace except Firefox and Ubuntu 24 Plain also has a
 [form](images/kasm-core-ubuntu-noble/README.md#launch-form) to choose Zsh, Oh My Zsh, sudo, dotfiles, [SSH login](features/ssh/README.md) and
 [tools](images/kasm-core-ubuntu-noble/README.md#tools-for-a-session) such as kubectl, Terraform or
 [Tailscale](images/kasm-core-ubuntu-noble/README.md#private-networks-and-tunnels) for a session. Administrators
