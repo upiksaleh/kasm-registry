@@ -4,7 +4,7 @@
 
 ## Use it
 
-Choose **Yes** for **Install OpenTofu** in the launch form. A notification says when it is ready.
+Choose **Infrastructure** in the launch form, then **Yes** for **Install OpenTofu**. A notification says when it is ready.
 
 ```sh
 tofu version

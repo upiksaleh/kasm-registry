@@ -135,6 +135,8 @@ done < "$session/features.txt"
 /opt/codeup-kasm/bin/install-features.sh </dev/null || echo "codeup-init: The picked features could not be installed." >&2
 
 export HOME=/home/kasm-user USER=$username LOGNAME=$username
+# Programs that users install for themselves, such as with npm or uv, go here. The ones of the system come first.
+[[ :$PATH: == *:$HOME/.local/bin:* ]] || export PATH=$PATH:$HOME/.local/bin
 cd "$HOME"
 # Without a readable .bashrc, Kasm copies its whole default profile again and stops at a dangling link.
 setpriv --reuid=1000 --regid=1000 --init-groups bash -c '

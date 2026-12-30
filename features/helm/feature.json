@@ -1,7 +1,7 @@
 {
   "name": "Helm",
   "description": "Kubernetes package manager.",
-  "category": "tool",
+  "category": "kubernetes",
   "on_demand": true,
   "version": "4.3.3",
   "sha256": {

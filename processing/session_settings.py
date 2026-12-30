@@ -16,6 +16,9 @@ from resolve_features import (BASE, FOLDER, check_settings, load_feature, load_i
 FIELD = {"label": None, "value": None, "input_type": "text", "required": False, "allow_saving": True,
          "placeholder": None, "help": None, "options": [], "validator_regex": None,
          "validator_regex_description": None, "display_if": None}
+# The form asks once for each of these groups and shows the tools of a group only to those who want one of them.
+GROUPS = {category: group for group in json.loads((ROOT / "site/feature-groups.json").read_text()) if "key" in group
+          for category in group["categories"]}
 PAGE = {"label", "help", "input_type", "options", "validator_regex_description", "switch"}
 
 
@@ -69,6 +72,12 @@ def pick_form(feature, shell):
     }
 
 
+def group_field(group):
+    """Ask whether the user wants tools of a group. site/lib/codeup-settings.js adds their names and hides them until then."""
+    return {"key": group["key"], **FIELD, "label": group["title"], "value": "none", "input_type": "select",
+            "options": [{"label": "None", "value": "none"}, {"label": "Choose tools", "value": "choose"}]}
+
+
 def with_shells(options, shells):
     # The shells of the image follow the first choice, which keeps the default.
     return [*options[:1], *shells, *options[1:]]
@@ -97,14 +106,17 @@ def image_settings(root, features):
         return keys
 
     shells, picks, installs, in_shell_field, without_default = [], {}, [], set(), set()
+    offered = [(feature, load_feature(root, feature.name)) for feature in on_demand_features(root, features)]
+    order = list(GROUPS)
+    # Tools follow the order of their groups. Those without a group come first.
+    offered.sort(key=lambda item: order.index(item[1]["category"]) if item[1]["category"] in GROUPS else -1)
     for name in features:
         feature = load_feature(root, name)
         if "shell" in feature:
             shells.append({"label": feature["name"], "value": feature["shell"]})
         add(name, feature)
-    for name, label, _, shell in on_demand_features(root, features):
+    for (name, label, _, shell), feature in offered:
         key, _ = on_demand_setting(name)
-        feature = load_feature(root, name)
         owners[key] = name
         picks[name] = {"key": key, "fields": add(name, feature)}
         without_default.update(field for field in picks[name]["fields"] if "file" in feature["settings"][field])
@@ -113,6 +125,8 @@ def image_settings(root, features):
             in_shell_field.add(key)
         if shell:
             picks[name]["shell"] = shell
+        elif feature["category"] in GROUPS:
+            picks[name]["group"] = GROUPS[feature["category"]]["key"]
         entry = key, pick_form(feature, next((item["label"] for item in shells if item["value"] == shell), None))
         (installs if shell else entries).append(entry)
     # What brings a shell belongs next to it.
@@ -124,8 +138,15 @@ def image_settings(root, features):
     if defaults_of["CODEUP_SHELL"] == "auto":
         defaults_of["CODEUP_SHELL"] = next((item["value"] for item in shells if item["value"] not in picks), "bash")
 
+    # The question of a group comes before its first tool.
+    first = {}
+    for pick in picks.values():
+        first.setdefault(pick.get("group"), pick["key"])
+    groups = {first[group["key"]]: group for group in GROUPS.values() if group["key"] in first}
     form, page, switches = [], [], {}
     for key, entry in entries:
+        if key in groups:
+            form.append(group_field(groups[key]))
         setting = settings[key]
         field = {"key": key, **FIELD, **entry["form"]}
         field["options"] = [{"label": option["label"], "value": option["value"]} for option in field["options"]]

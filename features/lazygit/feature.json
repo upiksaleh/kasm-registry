@@ -1,0 +1,19 @@
+{
+  "name": "lazygit",
+  "description": "Commits, branches and rebases of a Git repository on one screen in the terminal.",
+  "category": "everyday",
+  "on_demand": true,
+  "version": "0.69.0",
+  "sha256": {
+    "amd64": "d4455e225c3bf0647175fec5469ba0bd0e356f165d6606c0ea7691d7d1f08108",
+    "arm64": "ab0770a6fc15f30642f0840b7fa36c50f718b153c4c1d5f81516249b8b3f6f93"
+  },
+  "releases": {
+    "repository": "jesseduffield/lazygit",
+    "download": {
+      "amd64": "https://github.com/jesseduffield/lazygit/releases/download/v{version}/lazygit_{version}_linux_x86_64.tar.gz",
+      "arm64": "https://github.com/jesseduffield/lazygit/releases/download/v{version}/lazygit_{version}_linux_arm64.tar.gz"
+    },
+    "checksum": "https://github.com/jesseduffield/lazygit/releases/download/v{version}/checksums.txt"
+  }
+}

@@ -5,7 +5,7 @@ port of the session to others, or an app behind Cloudflare Access to you.
 
 ## Use it
 
-Choose **Yes** for **Install cloudflared** in the launch form. A notification says when it is ready.
+Choose **Networks and tunnels** in the launch form, then **Yes** for **Install cloudflared**. A notification says when it is ready.
 
 - **Share a port.** The command prints a temporary public address. Anyone with that address can open it until you press Ctrl+C.
 

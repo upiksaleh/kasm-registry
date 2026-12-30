@@ -4,7 +4,7 @@ The [Kubernetes command-line client](https://kubernetes.io/docs/reference/kubect
 
 ## Use it
 
-Choose **Yes** for **Install kubectl** in the launch form. A notification says when it is ready.
+Choose **Kubernetes** in the launch form, then **Yes** for **Install kubectl**. A notification says when it is ready.
 
 ```sh
 kubectl version --client

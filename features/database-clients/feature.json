@@ -1,0 +1,6 @@
+{
+  "name": "Database clients",
+  "description": "psql, mariadb, redis-cli and sqlite3, for databases on other servers.",
+  "category": "everyday",
+  "on_demand": true
+}

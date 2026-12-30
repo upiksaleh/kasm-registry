@@ -1,0 +1,16 @@
+{
+  "name": "GitHub CLI",
+  "description": "Pull requests, issues and workflows of GitHub in the terminal.",
+  "category": "everyday",
+  "on_demand": true,
+  "version": "2.108.0",
+  "sha256": {
+    "amd64": "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
+    "arm64": "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02"
+  },
+  "releases": {
+    "repository": "cli/cli",
+    "download": "https://github.com/cli/cli/releases/download/v{version}/gh_{version}_linux_{arch}.tar.gz",
+    "checksum": "https://github.com/cli/cli/releases/download/v{version}/gh_{version}_checksums.txt"
+  }
+}

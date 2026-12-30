@@ -79,13 +79,16 @@ def number(version):
     return tuple(int(part) for part in version.split("."))
 
 
-def find_releases(repository, current, limit, check=False):
-    """List newer versions on GitHub that are no preview and old enough, highest first, or the current one to check it."""
+def find_releases(repository, current, limit, check=False, major=None):
+    """List newer versions on GitHub that are no preview and old enough, highest first, or the current one to check it.
+
+    With major, only versions that start with that number count.
+    """
     found = {}
     for release in json.loads(read(f"https://api.github.com/repos/{repository}/releases?per_page=100")):
         # Tags look like v1.2.3, 1.2.3 or rust-v1.2.3. Anything after the numbers marks a preview.
         tag = re.fullmatch(rf"[A-Za-z-]*({NUMBERS})", release["tag_name"])
-        if tag and not release["draft"] and not release["prerelease"]:
+        if tag and not release["draft"] and not release["prerelease"] and major in (None, tag[1].split(".")[0]):
             if check or datetime.fromisoformat(release["published_at"].replace("Z", "+00:00")) <= limit:
                 found.setdefault(tag[1], release)
     if check:
@@ -138,12 +141,12 @@ def replace(text, old, new):
 
 def update_release(folder, feature, limit, check):
     rule, old = feature["releases"], feature["version"]
-    unknown = rule.keys() - {"repository", "download", "checksum"}
+    unknown = rule.keys() - {"repository", "download", "checksum", "major"}
     if unknown:
         raise ValueError(f"Unknown field {', '.join(sorted(unknown))} in releases")
     single = isinstance(feature["sha256"], str)
     pinned = {"": feature["sha256"]} if single else feature["sha256"]
-    for version, release in find_releases(rule["repository"], old, limit, check):
+    for version, release in find_releases(rule["repository"], old, limit, check, rule.get("major")):
         try:
             checksums = {arch: release_checksum(rule, version, release, arch) for arch in pinned}
             break

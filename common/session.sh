@@ -14,7 +14,7 @@ run_script() {
 
 # install-features.sh starts now, if the session has picks. Wait for it, so dotfiles can use the tools.
 picks=/var/lib/codeup-features
-if [[ -e $picks/lock ]] && flock -s -w 330 "$picks/lock" true; then
+if [[ -e $picks/lock ]] && flock -s -w 630 "$picks/lock" true; then
     for pick in "$picks"/*.done; do
         pick=${pick##*/}
         run_script "$session/on_demand/${pick%.done}"

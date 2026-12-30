@@ -1,5 +1,6 @@
 """Build the forms of invented features and check that mistakes in form.json are reported."""
 import json
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -106,6 +107,19 @@ with TemporaryDirectory() as tmp:
     stage_session(root, staged / "desktop", ["access", "kube-tool"])
     assert (staged / "desktop/on_demand.txt").read_text() == "" and not (staged / "desktop/on_demand").exists()
     assert "INSTALL" not in (staged / "desktop/settings.json").read_text()
+
+    # Tools of a known category follow the question of their group. Others come before that.
+    for name in ("alpha", "beta"):
+        write(f"features/{name}/install.sh", "")
+        feature(name, on_demand=True, category="kubernetes")
+    core = all_settings(root)["kasm-core"]
+    assert [field["key"] for field in core["form"]][-4:] == [
+        "CODEUP_INSTALL_KUBE_TOOL", "CODEUP_GROUP_KUBERNETES", "CODEUP_INSTALL_ALPHA", "CODEUP_INSTALL_BETA"]
+    assert core["picks"]["beta"]["group"] == "CODEUP_GROUP_KUBERNETES" and "group" not in core["picks"]["kube-tool"]
+    # The page has no question, and the image does not know it.
+    assert not [key for key in [*core["switches"], *(field["key"] for field in core["page"])] if "GROUP" in key]
+    for name in ("alpha", "beta"):
+        shutil.rmtree(root / "features" / name)
 
     # A session can install a shell, which users pick in the shell field, and what depends on it, which has a field of its
     # own next to that. The image cannot check a file that is not there yet.

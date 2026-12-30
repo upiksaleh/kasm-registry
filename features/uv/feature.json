@@ -1,0 +1,19 @@
+{
+  "name": "uv for Python",
+  "description": "Python versions, projects and packages, without sudo.",
+  "category": "language",
+  "on_demand": true,
+  "version": "0.14.0",
+  "sha256": {
+    "amd64": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9",
+    "arm64": "8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"
+  },
+  "releases": {
+    "repository": "astral-sh/uv",
+    "download": {
+      "amd64": "https://github.com/astral-sh/uv/releases/download/{version}/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "arm64": "https://github.com/astral-sh/uv/releases/download/{version}/uv-aarch64-unknown-linux-gnu.tar.gz"
+    },
+    "checksum": "{download}.sha256"
+  }
+}

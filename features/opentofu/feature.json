@@ -1,7 +1,7 @@
 {
   "name": "OpenTofu",
   "description": "Open source infrastructure as code. Works like Terraform and next to it.",
-  "category": "tool",
+  "category": "infrastructure",
   "on_demand": true,
   "version": "1.13.13",
   "sha256": {

@@ -5,7 +5,7 @@ app with windows, see [Codex Desktop](../codex-desktop/README.md).
 
 ## Use it
 
-1. Choose **Yes** for **Install Codex CLI** in the launch form and wait for the notification.
+1. Choose **AI coding tools** in the launch form, then **Yes** for **Install Codex CLI** and wait for the notification.
 2. Open a terminal in your project and run `codex`.
 3. Choose **Sign in with Device Code**. It shows a link and a code for any browser, such as the one on your own computer. OpenAI may ask
    you to allow device codes in the security settings of ChatGPT first.

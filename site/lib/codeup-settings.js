@@ -1,8 +1,12 @@
 // Session settings of the codeupid images on the New page. processing/session_settings.py describes
 // the fields of each image: { "<image>": { form: [...fields], page: [...fields], switches: { "<setting>": "<variable>" },
-// picks: { "<feature>": { key: "<setting>", fields: ["<setting>"], shell: "<shell>" } }, installed: ["<feature>"] } }.
-// A pick has a shell if it installs one. The shell itself has the name of its feature.
+// picks: { "<feature>": { key: "<setting>", fields: ["<setting>"], shell: "<shell>", group: "<question>" } }, installed: ["<feature>"] } }.
+// A pick has a shell if it installs one. The shell itself has the name of its feature. Tools have a group, whose question
+// is in the form as well.
 const SHELL = 'CODEUP_SHELL'
+
+// The questions that open the tools of a group.
+const groupKeys = picks => new Set(Object.values(picks).flatMap(({ group }) => group ?? []))
 
 // Build the launch form of an image with the features that a workspace offers for a session. offer(name) returns
 // 'users' if they can pick the feature, 'everyone' if each session installs it, or nothing.
@@ -11,7 +15,18 @@ function launchForm({ form, picks }, offer) {
   const hidden = new Set(features.flatMap(({ key, fields, offered }) =>
     [...(offered === 'users' ? [] : [key]), ...(offered ? [] : fields)]))
   const missing = Object.keys(picks).filter(name => !offer(name))
-  return form.filter(({ key }) => !hidden.has(key))
+  const groupOf = Object.fromEntries(features.filter(({ group }) => group).flatMap(({ key, fields, group }) => [key, ...fields].map(item => [item, group])))
+  const names = {}
+  for (const { key, label } of form.filter(({ key }) => key in groupOf && !hidden.has(key))) {
+    if (features.some(pick => pick.key === key)) (names[groupOf[key]] ??= []).push(label.replace(/^Install /, ''))
+  }
+  // A question for a single tool would only add a step.
+  const asks = group => names[group]?.length > 1
+  return form.filter(({ key }) => !hidden.has(key) && (!groupKeys(picks).has(key) || asks(key)))
+    // Kasm 1.17 to 1.19 compares value_regex with the answer as plain text, so a pattern would hide the field from everyone.
+    // It does not send the answers of hidden fields, so closing a group drops its picks.
+    .map(field => asks(field.key) ? { ...field, help: names[field.key].join(', ') + '.' }
+      : asks(groupOf[field.key]) ? { ...field, display_if: [{ key: groupOf[field.key], value_regex: 'choose' }] } : field)
     .map(field => field.key === SHELL ? { ...field, options: field.options.filter(({ value }) => !missing.includes(value)) } : field)
     // Bash alone is not a choice, unless a feature brings another shell.
     .filter(({ key, options }) => key !== SHELL || options.filter(({ value }) => value !== 'default').length > 1 ||
@@ -84,7 +99,7 @@ module.exports = images => {
       const { form, picks } = findImage(image)
       const features = Object.values(picks)
       // Build the fields that depend on the offered features again. The others come with the catalog entry.
-      const rebuilt = new Set(features.flatMap(({ key, fields, shell }) => [key, ...fields, ...(shell ? [SHELL] : [])]))
+      const rebuilt = new Set([...groupKeys(picks), ...features.flatMap(({ key, fields, shell }) => [key, ...fields, ...(shell ? [SHELL] : [])])])
       const offered = launchForm({ form, picks }, name => merged[picks[name].key] === 'true' ? 'everyone'
         : merged[switches[picks[name].key]] === 'true' ? 'users' : undefined).map(field => {
         // Without a choice for the workspace default, such as for the theme, the form starts with the administrator's value.

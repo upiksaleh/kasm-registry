@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import json
+import shutil
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -73,7 +74,8 @@ for path in Path("features").glob("*/feature.json"):
         assert set(rule) == {"npm"} and set(rule["npm"]) == set(feature["sha256"]), path
         assert all("@" in spec[1:] and spec.count("{version}") == 1 for spec in rule["npm"].values()), path
         continue
-    assert {"repository", "download"} <= set(rule) <= {"repository", "download", "checksum"}, path
+    assert {"repository", "download"} <= set(rule) <= {"repository", "download", "checksum", "major"}, path
+    assert rule.get("major") in (None, feature["version"].split(".")[0]), path
     downloads = rule["download"] if isinstance(rule["download"], dict) else {"": rule["download"]}
     if "" not in downloads:
         assert set(downloads) == set(feature["sha256"]), path
@@ -136,6 +138,12 @@ with patch.object(updater, "request", request):
         assert run(root)[:2] == ([], {})
         write(root, "wrong", **dict(tool, releases={**tool["releases"], "checksum": "{download}.sum"}))
         assert "Cannot read" in run(root, only=["wrong"], check=True)[1]["wrong"]
+        # A tool can stay on one major version, such as the one with long-term support.
+        for major, new in (("1", ["1.10.0"]), ("3", [])):
+            shutil.rmtree(root / "features/tool")
+            write(root, "tool", **dict(tool, releases={**tool["releases"], "major": major}))
+            updates, failed, log = run(root, only=["tool"])
+            assert [item.new for item in updates] == new and ("skipped 3.0.0" in log) == (major == "3")
 
     # A download that differs from its published checksum changes nothing, and the others go on.
     with TemporaryDirectory() as tmp:

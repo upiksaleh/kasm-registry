@@ -1,7 +1,7 @@
 {
   "name": "Codex CLI",
   "description": "OpenAI's coding agent for the terminal. Needs your own ChatGPT account or API key.",
-  "category": "tool",
+  "category": "ai",
   "on_demand": true,
   "version": "0.180.0",
   "sha256": {

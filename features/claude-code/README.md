@@ -4,7 +4,7 @@ Anthropic's [coding agent](https://code.claude.com/docs/en/overview) for the ter
 
 ## Use it
 
-1. Choose **Yes** for **Install Claude Code** in the launch form and wait for the notification.
+1. Choose **AI coding tools** in the launch form, then **Yes** for **Install Claude Code** and wait for the notification.
 2. Open a terminal in your project and run `claude`.
 3. Choose how to sign in. You need your own paid Claude plan or a Claude Console account. The free plan does not include Claude Code.
 4. If no browser opens, press `c` to copy the link and open it in any browser, such as the one on your own computer. Paste the code
