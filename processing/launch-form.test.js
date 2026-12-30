@@ -56,8 +56,8 @@ test('every entry offers what its image does not have', () => {
   const groups = {
     EVERYDAY: ['BASIC_TOOLS', 'DATABASE_CLIENTS', 'GITHUB_CLI', 'LAZYGIT', 'NETWORK_TOOLS'],
     LANGUAGES: ['NODE', 'UV'],
-    KUBERNETES: ['HELM', 'K9S', 'KUBECTL'],
-    INFRASTRUCTURE: ['ANSIBLE', 'OPENTOFU', 'TERRAFORM'],
+    KUBERNETES: ['HELM', 'HELMFILE', 'K9S', 'KUBECTL', 'KUBECTX', 'STERN'],
+    INFRASTRUCTURE: ['AGE', 'ANSIBLE', 'OPENTOFU', 'RCLONE', 'RESTIC', 'SOPS', 'TERRAFORM', 'TERRAGRUNT', 'TFLINT', 'TRIVY'],
     AI: ['CLAUDE_CODE', 'CODEX_CLI'],
     NETWORKS: ['CLOUDFLARED', 'NETBIRD', 'TAILSCALE']
   }
@@ -87,7 +87,7 @@ test('every entry offers what its image does not have', () => {
       // Kasm 1.17 to 1.19 compares value_regex with the answer as plain text. A pattern there hides the field from everyone.
       assert.deepEqual(display_if, group ? [{ key: 'CODEUP_GROUP_' + group, value_regex: 'choose' }] : null)
     }
-    assert.equal(launch_form.find(({ key }) => key === 'CODEUP_GROUP_KUBERNETES').help, 'Helm, k9s, kubectl.')
+    assert.equal(launch_form.find(({ key }) => key === 'CODEUP_GROUP_KUBERNETES').help, 'Helm, Helmfile, k9s, kubectl, kubectx, Stern.')
   }
 })
 

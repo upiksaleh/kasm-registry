@@ -1,0 +1,15 @@
+{
+  "name": "age",
+  "description": "Encrypts files with short keys. Often used with SOPS.",
+  "category": "infrastructure",
+  "on_demand": true,
+  "version": "1.4.0",
+  "sha256": {
+    "amd64": "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd",
+    "arm64": "2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436"
+  },
+  "releases": {
+    "repository": "FiloSottile/age",
+    "download": "https://github.com/FiloSottile/age/releases/download/v{version}/age-v{version}-linux-{arch}.tar.gz"
+  }
+}
