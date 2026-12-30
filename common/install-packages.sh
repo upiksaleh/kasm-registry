@@ -16,11 +16,19 @@ components=main
 sed "s/^Components: .*/Components: $components/" "/etc/apt/sources.list.d/$ID.sources" > "$folder/apt.sources"
 # APT's own user cannot open this folder. APT checks the signatures of what it downloads. The user may run APT at the same time.
 apt=(apt-get -o Dir::Etc::SourceList="$folder/apt.sources" -o Dir::Etc::SourceParts=/dev/null -o Dir::State::Lists="$folder/lists"
-    -o Dir::Cache="$folder/cache" -o APT::Architectures="$(dpkg --print-architecture)" -o APT::Sandbox::User=root
+    -o Dir::Cache="$folder/cache" -o APT::Sandbox::User=root
     -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false -o DPkg::Lock::Timeout=300)
-if [[ ! -e $folder/updated ]]; then
-    "${apt[@]}" -o APT::Update::Error-Mode=any update 8>&-
-    touch "$folder/updated"
-fi
-"${apt[@]}" install -y --no-install-recommends "$@" 8>&-
+install() {
+    if [[ ! -e $folder/updated-$1 ]]; then
+        "${apt[@]}" -o APT::Architectures="$1" -o APT::Update::Error-Mode=any update 8>&- || return
+        touch "$folder/updated-$1"
+    fi
+    "${apt[@]}" -o APT::Architectures="$1" install -y --no-install-recommends "${@:2}" 8>&-
+}
+
+arch=$(dpkg --print-architecture)
+# Kasm's images on AMD64 also have some libraries for i386. A new version of such a library needs both, but their package
+# lists take as long again, so read them only if the packages cannot be installed without.
+others=$(dpkg-query -W -f '${Architecture}\n' | grep -vxE "all|$arch" | sort -u | paste -sd,)
+install "$arch" "$@" || { [[ -n $others ]] && install "$arch,$others" "$@"; }
 "${apt[@]}" clean 8>&-
