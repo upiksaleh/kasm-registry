@@ -21,7 +21,7 @@ REFERENCE = r"[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9._-]+)*:[A-Za-z0-9_][A-Za-z0-9_.
 # These repositories hold images on Kasm's small core from before the rename. Installed workspaces can still use them.
 RETIRED = ("kasm-ubuntu-noble-desktop-zsh", "kasm-ubuntu-noble-desktop-zsh-omz")
 REQUIRED = {"name", "description", "category"}
-FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "releases", "shell", "settings", "on_demand"}
+FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "releases", "shell", "settings", "on_demand", "opt_in"}
 SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
 # The username and shell belong to every image. common/entrypoint.sh applies them.
 BASE = "common"
@@ -145,6 +145,8 @@ def load_feature(root, name):
         # The file of a setting does not exist yet when the session checks the value.
         check(all("pattern" in setting for setting in data["settings"].values() if "file" in setting),
               "on_demand needs a pattern for a setting with file")
+    # Only the catalog reads it. An image installs what its workspace asks for.
+    check("opt_in" not in data or (data["opt_in"] is True and "on_demand" in data), "opt_in must be true and needs on_demand")
     return data
 
 

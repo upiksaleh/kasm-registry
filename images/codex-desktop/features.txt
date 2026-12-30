@@ -1,5 +1,6 @@
 git
 ssh
+repository
 dotfiles
 sudo
 codex-desktop

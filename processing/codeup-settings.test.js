@@ -162,7 +162,26 @@ test('lets administrators choose the shells that users can pick', () => {
   assert.deepEqual(off.launch_config.launch_form.map(({ key }) => key), ['CODEUP_USERNAME', 'CODEUP_GIT_NAME', 'CODEUP_GIT_EMAIL'])
   const tools = Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith('CODEUP_INSTALL_')))
   assert.deepEqual(applySettings(off, tools, core).launch_config.launch_form,
-    published.launch_config.launch_form.filter(({ key }) => !['CODEUP_SSH_KEY', 'CODEUP_DOTFILES', 'CODEUP_SUDO'].includes(key)))
+    published.launch_config.launch_form.filter(({ key }) => !['CODEUP_SSH_KEY', 'CODEUP_REPOSITORY', 'CODEUP_DOTFILES', 'CODEUP_SUDO'].includes(key)))
+})
+
+test('leaves extra packages to the administrator', () => {
+  const publish = codeup_settings => addSessionSettings({ friendly_name: 'Example', compatibility: [{ image: core }], codeup_settings })
+  const extra = ({ run_config, launch_config }) => [
+    launch_config.launch_form.filter(({ key }) => key.endsWith('EXTRA_PACKAGES')).map(({ key, display_if }) => [key.replace('CODEUP_', ''), display_if]),
+    Object.keys(run_config.environment).filter(key => key.endsWith('EXTRA_PACKAGES'))
+  ]
+  const published = publish(true)
+  assert.deepEqual(extra(published), [[], []])
+  // The names follow a yes. An entry of someone else's catalog can offer them too.
+  const offered = [[['INSTALL_EXTRA_PACKAGES', null],
+    ['EXTRA_PACKAGES', [{ key: 'CODEUP_INSTALL_EXTRA_PACKAGES', value_regex: 'true' }]]], ['CODEUP_FORM_INSTALL_EXTRA_PACKAGES']]
+  assert.deepEqual(extra(publish({ features: ['extra-packages'] })), offered)
+  const apply = change => extra(applySettings(published, { ...readSettings(published, core), ...change }, core))
+  assert.deepEqual(apply({ CODEUP_INSTALL_EXTRA_PACKAGES: 'form' }), offered)
+  // The image ignores other names when everyone gets those of the administrator, so the form does not ask.
+  assert.deepEqual(apply({ CODEUP_INSTALL_EXTRA_PACKAGES: 'true', CODEUP_EXTRA_PACKAGES: 'nano' }),
+    [[], ['CODEUP_INSTALL_EXTRA_PACKAGES', 'CODEUP_EXTRA_PACKAGES']])
 })
 
 test('tells what an image does on its own', () => {

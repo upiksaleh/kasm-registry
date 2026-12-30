@@ -1,0 +1,14 @@
+{
+  "CODEUP_EXTRA_PACKAGES": {
+    "form": {
+      "label": "Extra packages",
+      "placeholder": "gimp sqlitebrowser",
+      "help": "Names from the package servers of Ubuntu or Debian, with spaces between them.",
+      "validator_regex_description": "Enter package names, such as gimp sqlitebrowser. Versions and options do not work."
+    },
+    "page": {
+      "label": "Extra Packages",
+      "help": "Installed for everyone, or for users who choose Yes and name none."
+    }
+  }
+}
