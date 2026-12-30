@@ -21,7 +21,7 @@ test('every feature has a guide and a place on the Features page', () => {
     for (const [, anchor] of guide.matchAll(/href="#([^"]+)"/g)) assert.ok(guide.includes(`id="${anchor}"`), `${id}#${anchor}`)
   }
   assert.equal(groupFeatures(features).flatMap(group => group.features).length, features.length)
-  assert.ok(!groupFeatures(features).some(({ title }) => title === 'Other'), 'Add the category to site/lib/features.js')
+  assert.ok(!groupFeatures(features).some(({ title }) => title === 'Other'), 'Add the category to site/feature-groups.json')
 })
 
 test('says which workspaces have a feature or can add it', () => {

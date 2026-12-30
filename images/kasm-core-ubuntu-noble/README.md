@@ -55,7 +55,7 @@ Start a new session after changing the settings.
 | `CODEUP_FORM_SSH` | `false` | Set to `true` to let users enter their own key in the [launch form](#launch-form). |
 | `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
 | `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
-| `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is `ANSIBLE`, `CLOUDFLARED`, `HELM`, `K9S`, `KUBECTL`, `NETBIRD`, `OPENTOFU`, `TAILSCALE`, `TERRAFORM`, `ZSH` or `OH_MY_ZSH`. A shell for everyone is the default of `CODEUP_SHELL=auto`. |
+| `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is the name of a [feature](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md) in capitals with `_` for `-`, such as `KUBECTL`, `GITHUB_CLI` or `ZSH`. A shell for everyone is the default of `CODEUP_SHELL=auto`. |
 | `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). They pick Zsh as their shell. |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
@@ -159,16 +159,26 @@ unless your script installs its own. Your `.zshrc` then sets the theme, not the 
 
 ## Tools for a session
 
-Users can add Zsh, Oh My Zsh, Ansible, Helm, k9s, kubectl, OpenTofu, Terraform, Claude Code, Codex CLI, cloudflared, NetBird and Tailscale when they
-start a session, without a separate image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
+Users can add Zsh, Oh My Zsh and the tools below when they start a session, without a separate image. Installation starts once the desktop is open and runs in the background. A notification says which tools are ready. If one
 fails, the desktop and the other tools still work, and `/var/lib/codeup-features` holds its log.
+
+| Group in the form | Tools |
+| --- | --- |
+| Everyday tools | Basic tools such as jq, unzip and tmux, network tools, database clients, GitHub CLI, lazygit |
+| Languages | Node.js, uv for Python |
+| Kubernetes | Helm, k9s, kubectl |
+| Infrastructure | Ansible, OpenTofu, Terraform |
+| AI coding tools | Claude Code, Codex CLI |
+| Networks and tunnels | cloudflared, NetBird, Tailscale |
+
+Choose **Choose tools** for a group to see its tools. Going back to **None** drops what you picked there.
 
 - **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
 - **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`,
-  `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `pkgs.tailscale.com` and the package servers of
+  `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `nodejs.org`, `pkgs.tailscale.com` and the package servers of
   Ubuntu or Debian, whichever the picked tools need. Each
-  tool has 5 minutes.
-- **Versions are fixed** by the image and checked against a checksum. Zsh comes from Ubuntu or Debian, whose signature APT checks.
+  tool has 10 minutes.
+- **Versions are fixed** by the image and checked against a checksum. Zsh, the basic and network tools and the database clients come from Ubuntu or Debian, whose signature APT checks.
   Users can pick only the tools listed here and need no sudo.
 - **Dotfiles wait for the tools**, so an install script can use them.
 

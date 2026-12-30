@@ -53,7 +53,15 @@ test('only the Docker and GNOME entries give their container more permissions', 
 })
 
 test('every entry offers what its image does not have', () => {
-  const tools = ['ANSIBLE', 'CLAUDE_CODE', 'CLOUDFLARED', 'CODEX_CLI', 'HELM', 'K9S', 'KUBECTL', 'NETBIRD', 'OPENTOFU', 'TAILSCALE', 'TERRAFORM']
+  const groups = {
+    EVERYDAY: ['BASIC_TOOLS', 'DATABASE_CLIENTS', 'GITHUB_CLI', 'LAZYGIT', 'NETWORK_TOOLS'],
+    LANGUAGES: ['NODE', 'UV'],
+    KUBERNETES: ['HELM', 'K9S', 'KUBECTL'],
+    INFRASTRUCTURE: ['ANSIBLE', 'OPENTOFU', 'TERRAFORM'],
+    AI: ['CLAUDE_CODE', 'CODEX_CLI'],
+    NETWORKS: ['CLOUDFLARED', 'NETBIRD', 'TAILSCALE']
+  }
+  const tools = Object.values(groups).flat()
   for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     const { launch_config: { launch_form }, run_config: { environment } } = addSessionSettings(definition)
     const image = definition.compatibility[0].image
@@ -71,9 +79,25 @@ test('every entry offers what its image does not have', () => {
     const theme = launch_form.find(({ key }) => key === 'CODEUP_OMZ_THEME')
     assert.equal(theme.value, framework ? 'default' : 'robbyrussell')
     assert.equal(theme.options.some(({ value }) => value === 'default'), framework)
-    // Kasm 1.17 to 1.19 compares value_regex with the answer as plain text. A pattern there hides the field from everyone.
-    assert.ok(launch_form.every(({ display_if }) => display_if === null))
+    // The tools follow the question of their group, which shows them once the answer is "choose".
+    assert.deepEqual(keys.slice(keys.indexOf('GROUP_EVERYDAY')),
+      Object.entries(groups).flatMap(([group, names]) => ['GROUP_' + group, ...names.map(name => 'INSTALL_' + name)]))
+    for (const { key, display_if } of launch_form) {
+      const [group] = Object.entries(groups).find(([, names]) => names.includes(key.replace('CODEUP_INSTALL_', ''))) || []
+      // Kasm 1.17 to 1.19 compares value_regex with the answer as plain text. A pattern there hides the field from everyone.
+      assert.deepEqual(display_if, group ? [{ key: 'CODEUP_GROUP_' + group, value_regex: 'choose' }] : null)
+    }
+    assert.equal(launch_form.find(({ key }) => key === 'CODEUP_GROUP_KUBERNETES').help, 'Helm, k9s, kubectl.')
   }
+})
+
+test('a group asks only when it has more than one tool to offer', () => {
+  const form = features => addSessionSettings(example(omz, { codeup_settings: { features } })).launch_config.launch_form
+    .filter(({ key }) => /_(GROUP|INSTALL)_/.test(key)).map(({ key, help, display_if }) => [key.replace('CODEUP_', ''), Boolean(display_if), help])
+  assert.deepEqual(form(['kubectl', 'uv']).map(([key, hidden]) => [key, hidden]), [['INSTALL_UV', false], ['INSTALL_KUBECTL', false]])
+  assert.deepEqual(form(['kubectl', 'helm', 'uv']).map(([key, hidden]) => [key, hidden]),
+    [['INSTALL_UV', false], ['GROUP_KUBERNETES', false], ['INSTALL_HELM', true], ['INSTALL_KUBECTL', true]])
+  assert.equal(form(['kubectl', 'helm'])[0][2], 'Helm, kubectl.')
 })
 
 test('an entry can limit which features users can pick', () => {
@@ -153,6 +177,7 @@ for (const definition of definitions.filter(entry => entry.codeup_settings)) {
       assert.ok(field.label && field.help)
       assert.equal(field.required, false)
       assert.equal(field.value, /^CODEUP_(SUDO|INSTALL_)/.test(field.key) ? 'false'
+        : field.key.startsWith('CODEUP_GROUP_') ? 'none'
         : field.key === 'CODEUP_OMZ_THEME' && installsTheme ? 'robbyrussell' : field.input_type === 'select' ? 'default' : null)
       if (field.input_type === 'select') assert.ok(field.options.some(option => option.value === field.value))
       for (const option of field.options) assert.deepEqual(Object.keys(option), ['label', 'value'])

@@ -1,7 +1,7 @@
 {
   "name": "Terraform",
   "description": "Infrastructure as code command-line tool.",
-  "category": "tool",
+  "category": "infrastructure",
   "on_demand": true,
   "version": "1.17.3",
   "sha256": {

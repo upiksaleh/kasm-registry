@@ -1,0 +1,20 @@
+{
+  "name": "Node.js",
+  "description": "JavaScript on the command line, with npm. The long-term support release.",
+  "category": "language",
+  "on_demand": true,
+  "version": "26.15.1",
+  "sha256": {
+    "amd64": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae",
+    "arm64": "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420"
+  },
+  "releases": {
+    "repository": "nodejs/node",
+    "major": "26",
+    "download": {
+      "amd64": "https://nodejs.org/dist/v{version}/node-v{version}-linux-x64.tar.xz",
+      "arm64": "https://nodejs.org/dist/v{version}/node-v{version}-linux-arm64.tar.xz"
+    },
+    "checksum": "https://nodejs.org/dist/v{version}/SHASUMS256.txt"
+  }
+}

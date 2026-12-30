@@ -4,7 +4,7 @@
 
 ## Use it
 
-Choose **Yes** for **Install k9s** in the launch form. A notification says when it is ready.
+Choose **Kubernetes** in the launch form, then **Yes** for **Install k9s**. A notification says when it is ready.
 
 ```sh
 k9s

@@ -16,14 +16,21 @@ ready from the start.
 | [`zsh`](zsh/) | shell | Zsh with the recommended defaults of Ubuntu and Debian |
 | [`fish`](fish/) | shell | Fish |
 | [`oh-my-zsh`](oh-my-zsh/) | prompt | Oh My Zsh with the Git plugin and selectable themes |
-| [`ansible`](ansible/) | tool | [Ansible](ansible/README.md) with its community collections |
-| [`kubectl`](kubectl/) | tool | Kubernetes command-line client |
-| [`helm`](helm/) | tool | Kubernetes package manager |
-| [`k9s`](k9s/) | tool | Kubernetes clusters in the terminal |
-| [`opentofu`](opentofu/) | tool | [OpenTofu](opentofu/README.md), also next to Terraform |
-| [`terraform`](terraform/) | tool | Terraform |
-| [`claude-code`](claude-code/) | tool | [Claude Code](claude-code/README.md), signed in by the user |
-| [`codex-cli`](codex-cli/) | tool | [Codex CLI](codex-cli/README.md), signed in by the user |
+| [`basic-tools`](basic-tools/) | everyday | [Small terminal tools](basic-tools/README.md), such as jq, unzip, tmux and ripgrep |
+| [`network-tools`](network-tools/) | everyday | [Network checks](network-tools/README.md), such as dig, ping and nmap |
+| [`database-clients`](database-clients/) | everyday | [Clients](database-clients/README.md) for PostgreSQL, MariaDB, MySQL, Redis and SQLite |
+| [`github-cli`](github-cli/) | everyday | [GitHub](github-cli/README.md) in the terminal, signed in by the user |
+| [`lazygit`](lazygit/) | everyday | Git repositories on one screen in the terminal |
+| [`node`](node/) | language | [Node.js](node/README.md) with npm, the long-term support release |
+| [`uv`](uv/) | language | [Python](uv/README.md) versions, projects and packages |
+| [`ansible`](ansible/) | infrastructure | [Ansible](ansible/README.md) with its community collections |
+| [`kubectl`](kubectl/) | kubernetes | Kubernetes command-line client |
+| [`helm`](helm/) | kubernetes | Kubernetes package manager |
+| [`k9s`](k9s/) | kubernetes | Kubernetes clusters in the terminal |
+| [`opentofu`](opentofu/) | infrastructure | [OpenTofu](opentofu/README.md), also next to Terraform |
+| [`terraform`](terraform/) | infrastructure | Terraform |
+| [`claude-code`](claude-code/) | ai | [Claude Code](claude-code/README.md), signed in by the user |
+| [`codex-cli`](codex-cli/) | ai | [Codex CLI](codex-cli/README.md), signed in by the user |
 | [`cloudflared`](cloudflared/) | network | Cloudflare Tunnel client |
 | [`netbird`](netbird/) | network | NetBird, signed in by the user |
 | [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |
@@ -36,7 +43,7 @@ ready from the start.
 | [`claude-desktop`](claude-desktop/) | desktop | [Anthropic's Claude app](claude-desktop/README.md) as the only app on the screen. Ubuntu 24.04 only |
 
 Every image has `git`, `ssh`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
-`zsh`, `oh-my-zsh` and every `tool` and `network` feature for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
+`zsh`, `oh-my-zsh` and every feature between `basic-tools` and `tailscale` for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
 [the images themselves](../common/settings.json), because every session needs them.
 
 ## Files
@@ -62,7 +69,7 @@ a `files/` folder, are available to `install.sh` next to it, in `$(dirname "$0")
 {
   "name": "kubectl",
   "description": "Kubernetes command-line client.",
-  "category": "tool",
+  "category": "kubernetes",
   "on_demand": true,
   "version": "1.38.0",
   "sha256": {
@@ -81,7 +88,7 @@ a `files/` folder, are available to `install.sh` next to it, in `$(dirname "$0")
 | --- | --- | --- |
 | `name` | Yes | Display name |
 | `description` | Yes | One sentence about what it adds |
-| `category` | Yes | Group, such as `shell`, `prompt` or `tool` |
+| `category` | Yes | Group, such as `shell` or `kubernetes`. [`feature-groups.json`](../site/feature-groups.json) has them all with their names |
 | `depends` | No | Features to install first, such as `["zsh"]` |
 | `without` | No | Features to turn off in images with this one, such as `["sudo"]`. Their settings and session scripts are not used. Only for features without an `install.sh` |
 | `version` | No | Version to download. Omit it for APT packages |
@@ -119,6 +126,7 @@ images. The next run refreshes a pull request that is still open. A feature with
 | --- | --- |
 | `repository` | GitHub repository with the releases. Previews and drafts are left out |
 | `download` | Address that `install.sh` downloads. `{version}` has the numbers without a `v`, `{arch}` is `amd64` or `arm64`. For other names, use an object with one address per architecture |
+| `major` | Stay on this major version, such as `26` for the Node.js release with long-term support. Omit it to get every version |
 | `checksum` | Address of the maker's checksum file, for one download or a list of them. `{download}` is the address above. Omit it for a file on GitHub's release page, because GitHub publishes its checksum |
 
 - **A version waits 3 days**, because makers withdraw most broken releases by then.
@@ -184,12 +192,13 @@ A tool that installs in a few seconds does not need an image of its own. Add `"o
 [`kubectl`](kubectl/). Every CodeUP workspace whose image lacks the feature then offers it, unless its
 [catalog entry](../docs/registry.md#session-settings) limits the list.
 
-- It needs `install.sh`. A download needs `version` and `sha256`. APT checks packages of the distribution itself. Python packages
+- It needs `install.sh`. A download needs `version` and `sha256`. APT checks packages of the distribution itself. Get those with
+  [`install-packages.sh`](../common/install-packages.sh), as [`basic-tools`](basic-tools/install.sh) does. Python packages
   need a `requirements.txt` with their checksums, as [`ansible`](ansible/install.sh) has.
 - It cannot have `without` or `start.sh`. Its `session.sh` runs once it is installed.
 - Every feature in `depends` needs `on_demand` too. It is installed first if the image lacks it.
-- `install.sh` must work a second time after it failed, and while the user works. Use APT as [`zsh`](zsh/install.sh) does, with its
-  own package lists.
+- `install.sh` must work a second time after it failed, and while the user works.
+- Programs that users install with the tool itself, such as with `npm install -g`, belong in `~/.local/bin`. It is in the `PATH` of the desktop.
 
 Every image gets the `install.sh` and two variables, named after the feature.
 
@@ -201,8 +210,19 @@ Every image gets the `install.sh` and two variables, named after the feature.
 Administrators set both on the **New** page. The label and help in the form come from `name` and `description`.
 
 [`install-features.sh`](../common/install-features.sh) runs the same `install.sh` as root once the desktop is
-open. Picks install side by side and stop after 5 minutes. Shells follow one after another. The `session.sh` scripts wait for them, so `dotfiles` can use
+open. Picks install side by side and stop after 10 minutes. Shells follow one after another, and so do packages from APT. The `session.sh` scripts wait for them, so `dotfiles` can use
 the tools. A notification says what is ready and what failed. The logs are in `/var/lib/codeup-features`.
+
+### Groups in the form
+
+The launch form asks once for each group of tools, such as **Kubernetes**. The tools of the group appear after **Choose tools**. The group
+follows from `category`, and [`feature-groups.json`](../site/feature-groups.json) says which categories have such a question. The **New** page
+shows the same groups. If a workspace offers only one tool of a group, the form asks for that tool directly.
+
+- **Kasm hides the tools** with `display_if` and does not send the answers of hidden fields. Closing a group therefore drops its picks.
+- **Use plain words in `value_regex`.** Kasm 1.17 to 1.19 compares it with the answer as text. A pattern such as `^choose$` never matches and
+  hides the field from everyone.
+- **A new category** needs a line in `feature-groups.json`. The tests fail without it.
 
 ### Offer a shell
 
@@ -213,8 +233,6 @@ feature uses its shell, unless `CODEUP_SHELL` or the user names another one.
 - **Settings** of the feature, such as the theme, appear whenever the form offers it. A setting with `file` also needs a `pattern`,
   because the file does not exist yet when the session checks the answer. For the same reason, its form has no **Workspace default** and
   starts with the value from the **New** page or the default in `feature.json`.
-- **Every field is always visible.** Kasm can hide a field with `display_if`, but versions 1.17 to 1.19 compare its `value_regex` as plain
-  text. A pattern such as `^zsh$` never matches and hides the field from everyone.
 - **Terminals wait for the shell.** Until it is installed, the account has
   [`waiting-shell.sh`](../common/waiting-shell.sh) as its login shell. If the installation fails, the account gets Bash.
 - **`CODEUP_INSTALL_ZSH=true`** installs Zsh in every session and makes it the default, unless `CODEUP_SHELL` names another one.

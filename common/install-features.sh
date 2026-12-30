@@ -4,7 +4,7 @@
 set -uo pipefail
 session=/opt/codeup-kasm/session
 state=/var/lib/codeup-features
-limit=300
+limit=600
 umask 022
 
 # Each line has the name of a feature, its shell, the features to install first and its label. The first ones come first.
@@ -27,6 +27,8 @@ mkdir -p "$state"
 # session.sh waits for this lock, then shows the message.
 exec 9> "$state/lock"
 flock 9
+# install-packages.sh keeps its package lists here while the features install. Those of a restarted container are old.
+rm -rf "$state/apt"
 
 install_feature() {
     local work status=0
@@ -40,7 +42,7 @@ install_feature() {
     esac
 }
 
-# Oh My Zsh needs Zsh, and APT cannot run twice at the same time, so shells install one after another.
+# Oh My Zsh needs Zsh, so shells install one after another.
 install_shells() {
     local feature user shell=/bin/bash
     for feature in "$@"; do install_feature "$feature"; done
@@ -67,6 +69,7 @@ join() {
         install_feature "$feature" 9>&- &
     done
     wait
+    rm -rf "$state/apt"
     ready=() failed=()
     for i in "${!names[@]}"; do
         if [[ -e $state/${names[i]}.done ]]; then ready+=("${labels[i]}"); else failed+=("${labels[i]}"); fi

@@ -1,0 +1,13 @@
+[
+  { "title": "Personal", "categories": ["personal"] },
+  { "title": "Access", "categories": ["access"] },
+  { "title": "Shells", "categories": ["shell", "prompt"] },
+  { "title": "Everyday tools", "categories": ["everyday"], "key": "CODEUP_GROUP_EVERYDAY" },
+  { "title": "Languages", "categories": ["language"], "key": "CODEUP_GROUP_LANGUAGES" },
+  { "title": "Kubernetes", "categories": ["kubernetes"], "key": "CODEUP_GROUP_KUBERNETES" },
+  { "title": "Infrastructure", "categories": ["infrastructure"], "key": "CODEUP_GROUP_INFRASTRUCTURE" },
+  { "title": "AI coding tools", "categories": ["ai"], "key": "CODEUP_GROUP_AI" },
+  { "title": "Networks and tunnels", "categories": ["network"], "key": "CODEUP_GROUP_NETWORKS" },
+  { "title": "Containers", "categories": ["container"] },
+  { "title": "Desktops", "categories": ["desktop"] }
+]

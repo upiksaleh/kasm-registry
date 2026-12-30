@@ -4,7 +4,7 @@
 
 ## Use it
 
-Choose **Yes** for **Install Terraform** in the launch form. A notification says when it is ready.
+Choose **Infrastructure** in the launch form, then **Yes** for **Install Terraform**. A notification says when it is ready.
 
 ```sh
 terraform version

@@ -4,7 +4,7 @@
 
 ## Use it
 
-Choose **Yes** for **Install Ansible** in the launch form. A notification says when it is ready.
+Choose **Infrastructure** in the launch form, then **Yes** for **Install Ansible**. A notification says when it is ready.
 
 ```sh
 ansible --version

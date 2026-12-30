@@ -4,7 +4,7 @@ Connects the session to your [Tailscale](https://tailscale.com/kb) network, with
 
 ## Use it
 
-1. Choose **Yes** for **Install Tailscale** in the launch form and wait for the notification.
+1. Choose **Networks and tunnels** in the launch form, then **Yes** for **Install Tailscale** and wait for the notification.
 2. Run `tailscale up` in a terminal. It shows a link.
 3. Open the link in any browser, such as the one on your own computer, and approve the session.
 4. Send a program's traffic through the proxy at `127.0.0.2:1055`, which accepts SOCKS5 and HTTP.

@@ -256,12 +256,13 @@ export default function New({ workspace }) {
               {openTab === 'features' && (
                 <FeatureTable
                   key={image}
+                  features={features}
                   fields={fields.filter(isFeature)}
                   builtIn={features.filter(({ id, category }) => installed(image).includes(id) && category !== 'personal' &&
-                    !fields.some(field => field.feature === id && isFeature(field)))}
+                    !fields.some(field => field.feature === id && isFeature(field))).map(({ id }) => id)}
                   settings={settings}
                   canAsk={key => canAsk(entry, key, image)}
-                  onChange={updateSetting}
+                  onChange={changes => setSettings({ ...settings, ...changes })}
                 />
               )}
               {openTab === 'defaults' && (

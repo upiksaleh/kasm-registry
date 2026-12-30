@@ -4,7 +4,7 @@
 
 ## Use it
 
-Choose **Yes** for **Install Helm** in the launch form. A notification says when it is ready.
+Choose **Kubernetes** in the launch form, then **Yes** for **Install Helm**. A notification says when it is ready.
 
 ```sh
 helm version --short

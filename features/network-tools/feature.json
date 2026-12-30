@@ -1,0 +1,6 @@
+{
+  "name": "Network tools",
+  "description": "dig, ping, traceroute, mtr, nmap, whois, netcat and tcpdump.",
+  "category": "everyday",
+  "on_demand": true
+}

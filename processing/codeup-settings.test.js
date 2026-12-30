@@ -111,6 +111,13 @@ test('lets administrators choose which features users can pick', () => {
   assert.deepEqual([username.key, terraform.key, terraform.value, rest], ['CODEUP_USERNAME', 'CODEUP_INSTALL_TERRAFORM', 'false', []])
   assert.equal(workspace.launch_config.launch_form.length, 2)
 
+  // A second tool of its group brings the question of the group, and without it the question is gone.
+  const both = applySettings(workspace, { CODEUP_INSTALL_HELM: 'form', CODEUP_INSTALL_KUBECTL: 'form', CODEUP_INSTALL_K9S: 'true' }, core)
+  const [, group, helm, kubectl] = both.launch_config.launch_form
+  assert.deepEqual([group.key, group.help, helm.key, kubectl.key], ['CODEUP_GROUP_KUBERNETES', 'Helm, kubectl.', 'CODEUP_INSTALL_HELM', 'CODEUP_INSTALL_KUBECTL'])
+  assert.deepEqual(helm.display_if, [{ key: 'CODEUP_GROUP_KUBERNETES', value_regex: 'choose' }])
+  assert.deepEqual(applySettings(both, { CODEUP_INSTALL_HELM: 'form' }, core), workspace)
+
   // Other fields and entries without a launch form cannot get one here.
   assert.equal(canAsk(workspace, 'CODEUP_INSTALL_TERRAFORM', core), true)
   assert.equal(canAsk(workspace, 'CODEUP_SUDO', core), false)

@@ -1,0 +1,6 @@
+{
+  "name": "Basic tools",
+  "description": "jq, unzip, zip, tmux, htop, nano, rsync, ripgrep, fzf and other small terminal tools.",
+  "category": "everyday",
+  "on_demand": true
+}
