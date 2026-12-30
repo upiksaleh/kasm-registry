@@ -1,0 +1,19 @@
+{
+  "name": "kubectx",
+  "description": "Switches between Kubernetes clusters with one short command.",
+  "category": "kubernetes",
+  "on_demand": true,
+  "version": "0.11.0",
+  "sha256": {
+    "amd64": "08e031c54fbffb3f100e904e4eae94bba2730fedf4869921fda79e4d7a8f5d4c",
+    "arm64": "1dac2072216689e773325cb7587b858ea7415706ebcf04e23bf80e7e70555340"
+  },
+  "releases": {
+    "repository": "ahmetb/kubectx",
+    "download": {
+      "amd64": "https://github.com/ahmetb/kubectx/releases/download/v{version}/kubectx_v{version}_linux_x86_64.tar.gz",
+      "arm64": "https://github.com/ahmetb/kubectx/releases/download/v{version}/kubectx_v{version}_linux_arm64.tar.gz"
+    },
+    "checksum": "https://github.com/ahmetb/kubectx/releases/download/v{version}/checksums.txt"
+  }
+}

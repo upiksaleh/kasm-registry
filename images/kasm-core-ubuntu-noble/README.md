@@ -166,8 +166,8 @@ fails, the desktop and the other tools still work, and `/var/lib/codeup-features
 | --- | --- |
 | Everyday tools | Basic tools such as jq, unzip and tmux, network tools, database clients, GitHub CLI, lazygit |
 | Languages | Node.js, uv for Python |
-| Kubernetes | Helm, k9s, kubectl |
-| Infrastructure | Ansible, OpenTofu, Terraform |
+| Kubernetes | Helm, Helmfile, k9s, kubectl, kubectx, Stern |
+| Infrastructure | age, Ansible, OpenTofu, rclone, restic, SOPS, Terraform, Terragrunt, TFLint, Trivy |
 | AI coding tools | Claude Code, Codex CLI |
 | Networks and tunnels | cloudflared, NetBird, Tailscale |
 

@@ -27,8 +27,18 @@ ready from the start.
 | [`kubectl`](kubectl/) | kubernetes | Kubernetes command-line client |
 | [`helm`](helm/) | kubernetes | Kubernetes package manager |
 | [`k9s`](k9s/) | kubernetes | Kubernetes clusters in the terminal |
+| [`kubectx`](kubectx/) | kubernetes | Switches between clusters |
+| [`stern`](stern/) | kubernetes | Logs of many pods at once |
+| [`helmfile`](helmfile/) | kubernetes | [Many Helm releases](helmfile/README.md) in one file, with Helm |
 | [`opentofu`](opentofu/) | infrastructure | [OpenTofu](opentofu/README.md), also next to Terraform |
 | [`terraform`](terraform/) | infrastructure | Terraform |
+| [`terragrunt`](terragrunt/) | infrastructure | [Many OpenTofu or Terraform folders](terragrunt/README.md) together |
+| [`tflint`](tflint/) | infrastructure | Mistakes in Terraform and OpenTofu files |
+| [`sops`](sops/) | infrastructure | [Encrypted secrets](sops/README.md) in Git |
+| [`age`](age/) | infrastructure | File encryption, also for SOPS |
+| [`trivy`](trivy/) | infrastructure | [Vulnerabilities](trivy/README.md) in images, folders and clusters |
+| [`rclone`](rclone/) | infrastructure | [Files](rclone/README.md) in S3 and other storages |
+| [`restic`](restic/) | infrastructure | [Encrypted backups](restic/README.md) |
 | [`claude-code`](claude-code/) | ai | [Claude Code](claude-code/README.md), signed in by the user |
 | [`codex-cli`](codex-cli/) | ai | [Codex CLI](codex-cli/README.md), signed in by the user |
 | [`cloudflared`](cloudflared/) | network | Cloudflare Tunnel client |

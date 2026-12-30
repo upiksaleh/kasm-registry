@@ -1,0 +1,19 @@
+{
+  "name": "Trivy",
+  "description": "Finds known vulnerabilities, secrets and wrong settings in images, folders and clusters.",
+  "category": "infrastructure",
+  "on_demand": true,
+  "version": "0.77.0",
+  "sha256": {
+    "amd64": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6",
+    "arm64": "fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595"
+  },
+  "releases": {
+    "repository": "aquasecurity/trivy",
+    "download": {
+      "amd64": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_Linux-64bit.tar.gz",
+      "arm64": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_Linux-ARM64.tar.gz"
+    },
+    "checksum": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_checksums.txt"
+  }
+}
