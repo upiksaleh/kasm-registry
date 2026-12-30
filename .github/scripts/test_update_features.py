@@ -98,7 +98,7 @@ for version in ("1.9.0", "1.10.0", "1.11.0", "2.0.0"):
         pages[url] = f"{version} {arch}".encode()
         pages[url + ".sha256"] = digest(pages[url]).encode()
 old = {arch: digest(f"1.9.0 {arch}".encode()) for arch in updater.ARCHES}
-api = "https://api.github.com/repos/example/tool/releases?per_page=100"
+api = "https://api.github.com/repos/example/tool/releases?per_page=25&page=1"
 tool = {"version": "1.9.0", "sha256": old, "releases": {"repository": "example/tool", "download": site, "checksum": "{download}.sha256"}}
 
 with patch.object(updater, "request", request):
@@ -127,6 +127,33 @@ with patch.object(updater, "request", request):
         after = (root / "features/tool/feature.json").read_text()
         assert sum(a != b for a, b in zip(before.splitlines(), after.splitlines(), strict=True)) == 3
         assert run(root)[:2] == ([], {})
+
+    # The list of a big project comes in parts, up to the current version. A part that breaks off is read again, and one that
+    # never arrives stops only its own tool.
+    with TemporaryDirectory() as tmp, patch.object(updater.time, "sleep"):
+        root = Path(tmp)
+        write(root, "tool", **tool)
+        write(root, "zone", version="1.0.0", sha256=one, releases={"repository": "example/zone", "download": "https://example.com/{version}"})
+        parts = {api: [release(f"v1.10.0-rc.{count}") for count in range(24)] + [release("v1.10.0")],
+                 api[:-1] + "2": [release("v1.9.0")] * 25}
+        broken = {api: 2, api.replace("tool", "zone"): 99}
+
+        class Broken(Response):
+            def read(self, *_):
+                raise updater.HTTPException("the rest is missing")
+
+        def unreliable(url, method="GET"):
+            if broken.get(url):
+                broken[url] -= 1
+                return Broken()
+            return request(url, method)
+
+        with patch.dict(pages, {url: json.dumps(items).encode() for url, items in parts.items()}), \
+                patch.object(updater, "request", unreliable):
+            assert run(root, check=True, only=["tool"])[:2] == ([], {})
+            broken[api] = 2
+            updates, failed, _ = run(root)
+        assert [item.new for item in updates] == ["1.10.0"] and set(failed) == {"zone"} and "the rest is missing" in failed["zone"]
 
     # A release without files for Linux gives way to the one before it, or to none.
     with TemporaryDirectory() as tmp, patch.dict(pages, {api: json.dumps([

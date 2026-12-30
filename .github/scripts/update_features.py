@@ -15,6 +15,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from http.client import HTTPException
 from pathlib import Path
 from typing import NamedTuple
 from urllib.error import HTTPError, URLError
@@ -58,8 +59,25 @@ def request(url, method="GET"):
 
 
 def read(url):
-    with request(url) as response:
-        return response.read()
+    # GitHub sometimes closes the connection in the middle of a long answer.
+    for wait in (2, 10, None):
+        try:
+            with request(url) as response:
+                return response.read()
+        except (HTTPException, OSError) as error:
+            if wait is None:
+                raise RuntimeError(f"Cannot read all of {url}: {error}") from error
+        time.sleep(wait)
+
+
+def newest_releases(repository, current):
+    """List the newest 100 releases, but only as far as the current one. Some projects have 27 MB of them."""
+    for page in range(1, 5):
+        releases = json.loads(read(f"https://api.github.com/repos/{repository}/releases?per_page=25&page={page}"))
+        yield from releases
+        if len(releases) < 25 or any(
+                re.fullmatch(rf"[A-Za-z-]*{re.escape(current)}", release["tag_name"]) for release in releases):
+            return
 
 
 def digests(url, *algorithms):
@@ -85,7 +103,7 @@ def find_releases(repository, current, limit, check=False, major=None):
     With major, only versions that start with that number count.
     """
     found = {}
-    for release in json.loads(read(f"https://api.github.com/repos/{repository}/releases?per_page=100")):
+    for release in newest_releases(repository, current):
         # Tags look like v1.2.3, 1.2.3 or rust-v1.2.3. Anything after the numbers marks a preview.
         tag = re.fullmatch(rf"[A-Za-z-]*({NUMBERS})", release["tag_name"])
         if tag and not release["draft"] and not release["prerelease"] and major in (None, tag[1].split(".")[0]):
@@ -317,7 +335,7 @@ def update_features(root, limit, check=False, only=()):
             updates += found
             print(f"{name}: " + (", ".join(f"{item.label} {item.old} -> {item.new}" for item in found)
                                  or ("matches the maker's release" if check else "up to date")))
-        except (KeyError, IndexError, OSError, RuntimeError, ValueError) as error:
+        except (KeyError, IndexError, HTTPException, OSError, RuntimeError, ValueError) as error:
             failed[name] = f"{type(error).__name__} {error}" if isinstance(error, (KeyError, IndexError)) else str(error)
             print(f"::error::{name}: {failed[name]}")
     if manual:
