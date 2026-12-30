@@ -93,7 +93,8 @@ For an entry with its own values, remove that line and add both objects.
 
 The form offers [every feature that a session can install](../features/README.md#let-users-pick-a-feature) and that the image
 does not have already, [in groups](../features/README.md#groups-in-the-form). Zsh is a choice in its **Shell** field. Oh My Zsh and its theme have fields of their own.
-To offer fewer in the published catalog, list the ones to keep. An empty list offers none.
+[Extra packages](../features/extra-packages/README.md) stays out, because it can give users root access inside the session.
+To offer fewer in the published catalog, or that one too, list the ones to offer. An empty list offers none.
 
 ```json
 "codeup_settings": { "features": ["kubectl", "tailscale", "terraform"] }

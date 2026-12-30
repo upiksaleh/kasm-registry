@@ -1,6 +1,7 @@
 # The images built on this one inherit these. List one name from features/ per line.
 git
 ssh
+repository
 dotfiles
 sudo
 kasmos

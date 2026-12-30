@@ -48,7 +48,9 @@ def load_form(folder, settings):
         listed = "values" in setting and not {"pattern", "file"} & setting.keys()
         for option in choices + [option["value"] for option in page.get("options", [])]:
             check(not listed or option in [*setting["values"], "default", "form"], f"The image rejects {option}")
-        check(("switch" in page or "form" in [option["value"] for option in page.get("options", [])]) == ("switch" in setting),
+        # A setting of a feature that sessions install can share the switch of that choice, which the page has already.
+        shared = setting.get("switch") == on_demand_setting(folder.name)[1]["switch"]
+        check(("switch" in page or "form" in [option["value"] for option in page.get("options", [])]) == ("switch" in setting and not shared),
               "A setting with a switch needs one on the page, and only then")
     return form
 
@@ -118,8 +120,10 @@ def image_settings(root, features):
     for (name, label, _, shell), feature in offered:
         key, _ = on_demand_setting(name)
         owners[key] = name
-        picks[name] = {"key": key, "fields": add(name, feature)}
-        without_default.update(field for field in picks[name]["fields"] if "file" in feature["settings"][field])
+        picks[name] = {"key": key, "fields": []}
+        if "opt_in" in feature:
+            picks[name]["opt_in"] = True
+        without_default.update(field for field, setting in feature["settings"].items() if "file" in setting)
         if "shell" in feature:
             shells.append({"label": label, "value": name})
             in_shell_field.add(key)
@@ -129,6 +133,8 @@ def image_settings(root, features):
             picks[name]["group"] = GROUPS[feature["category"]]["key"]
         entry = key, pick_form(feature, next((item["label"] for item in shells if item["value"] == shell), None))
         (installs if shell else entries).append(entry)
+        # What to install follows the choice to install it.
+        picks[name]["fields"] += add(name, feature)
     # What brings a shell belongs next to it.
     place = [key for key, _ in entries].index("CODEUP_SHELL") + 1
     entries[place:place] = installs

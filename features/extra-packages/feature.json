@@ -1,0 +1,13 @@
+{
+  "name": "Extra packages",
+  "description": "Packages of Ubuntu or Debian that you name.",
+  "category": "personal",
+  "on_demand": true,
+  "opt_in": true,
+  "settings": {
+    "CODEUP_EXTRA_PACKAGES": {
+      "pattern": "[a-z0-9][a-z0-9.+-]*[a-z0-9+]([ ,]+[a-z0-9][a-z0-9.+-]*[a-z0-9+])*",
+      "switch": "CODEUP_FORM_INSTALL_EXTRA_PACKAGES"
+    }
+  }
+}
