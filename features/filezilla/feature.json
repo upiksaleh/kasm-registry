@@ -1,0 +1,6 @@
+{
+  "name": "FileZilla",
+  "description": "Copies files over SFTP, FTPS and FTP.",
+  "category": "app",
+  "on_demand": true
+}

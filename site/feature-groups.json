@@ -8,6 +8,7 @@
   { "title": "Infrastructure", "categories": ["infrastructure"], "key": "CODEUP_GROUP_INFRASTRUCTURE" },
   { "title": "AI coding tools", "categories": ["ai"], "key": "CODEUP_GROUP_AI" },
   { "title": "Networks and tunnels", "categories": ["network"], "key": "CODEUP_GROUP_NETWORKS" },
+  { "title": "Desktop apps", "categories": ["app"], "key": "CODEUP_GROUP_APPS" },
   { "title": "Containers", "categories": ["container"] },
   { "title": "Desktops", "categories": ["desktop"] }
 ]

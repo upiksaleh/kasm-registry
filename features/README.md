@@ -44,6 +44,13 @@ ready from the start.
 | [`cloudflared`](cloudflared/) | network | Cloudflare Tunnel client |
 | [`netbird`](netbird/) | network | NetBird, signed in by the user |
 | [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |
+| [`firefox`](firefox/) | app | [Firefox](firefox/README.md), also for signing in to tools |
+| [`vscodium`](vscodium/) | app | [VSCodium](vscodium/README.md), the open source build of Visual Studio Code |
+| [`dbeaver`](dbeaver/) | app | [Desktop client](dbeaver/README.md) for many databases |
+| [`remmina`](remmina/) | app | Remote desktops over RDP and VNC |
+| [`filezilla`](filezilla/) | app | Files over SFTP and FTP |
+| [`keepassxc`](keepassxc/) | app | Passwords in one encrypted file |
+| [`libreoffice`](libreoffice/) | app | Documents, spreadsheets and presentations |
 | [`docker`](docker/) | container | [Docker, Compose and Buildx](docker/README.md) without root. Needs more container permissions |
 | [`plasma`](plasma/) | desktop | KDE Plasma in place of XFCE. Ubuntu 26.04 only |
 | [`kasmos`](kasmos/) | desktop | The terminal shortcut for Kasm's KasmOS, which has KDE Plasma already. KasmOS only |
@@ -53,7 +60,7 @@ ready from the start.
 | [`claude-desktop`](claude-desktop/) | desktop | [Anthropic's Claude app](claude-desktop/README.md) as the only app on the screen. Ubuntu 24.04 only |
 
 Every image has `git`, `ssh`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
-`zsh`, `oh-my-zsh` and every feature between `basic-tools` and `tailscale` for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
+`zsh`, `oh-my-zsh` and every feature between `basic-tools` and `libreoffice` for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
 [the images themselves](../common/settings.json), because every session needs them.
 
 ## Files

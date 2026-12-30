@@ -1,0 +1,6 @@
+{
+  "name": "Firefox",
+  "description": "The Firefox browser, for web pages and for signing in to tools.",
+  "category": "app",
+  "on_demand": true
+}
