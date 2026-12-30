@@ -12,6 +12,7 @@ All images target Kasm 1.19 on Linux amd64 and arm64, are built the same way and
 | [`kasm-core-ubuntu-noble-docker`](../images/kasm-core-ubuntu-noble-docker/README.md) | `kasm-core-ubuntu-noble` | Zsh with Oh My Zsh |
 | [`kasm-core-kasmos`](../images/kasm-core-kasmos/README.md) | `kasmweb/core-kasmos` | Bash |
 | [`kasm-kasmos-desktop`](../images/kasm-kasmos-desktop/README.md) | `kasmweb/kasmos-desktop` | Bash |
+| [`ubuntu-noble-plain`](../images/ubuntu-noble-plain/README.md) | `ubuntu:24.04` | Bash |
 | [`ubuntu-resolute-xfce`](../images/ubuntu-resolute-xfce/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
 | [`ubuntu-resolute-kde`](../images/ubuntu-resolute-kde/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
 | [`ubuntu-resolute-gnome`](../images/ubuntu-resolute-gnome/README.md) | `kasmweb/core-ubuntu-resolute:develop-rolling` | Bash |
@@ -93,7 +94,8 @@ CI finds the folder by itself. See [adding a feature](../features/README.md#add-
 
 ### Use your own Dockerfile
 
-An image with a name of its own can replace the shared Dockerfile, for example to build a desktop from plain `ubuntu:24.04`.
+An image with a name of its own can replace the shared Dockerfile. [`ubuntu-noble-plain`](../images/ubuntu-noble-plain/) builds a small
+desktop from plain `ubuntu:24.04` and is a good start to copy.
 
 - Add a `Dockerfile` instead of `features.txt`. Start it with `FROM base`, which is the image in `from`. `COPY --from=common` reads
   files from [`common/`](../common/).

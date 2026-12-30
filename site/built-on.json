@@ -8,6 +8,7 @@
   "Ubuntu 24 Docker": "Minimal + OMZ, Docker",
   "Ubuntu 24 Minimal": "Kasm 24.04 core",
   "Ubuntu 24 OMZ": "Minimal + Oh My Zsh",
+  "Ubuntu 24 Plain": "Plain Ubuntu + KasmVNC",
   "Ubuntu 24 Tools": "Minimal + Oh My Zsh",
   "Ubuntu 24 Zsh": "Minimal + Zsh",
   "Ubuntu 26 GNOME": "26.04 core + GNOME",

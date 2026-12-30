@@ -1,0 +1,5 @@
+{
+  "title": "Ubuntu Noble Plain",
+  "description": "Small XFCE desktop on plain Ubuntu 24.04 with KasmVNC, without a Kasm base image. Experimental.",
+  "from": "ubuntu:24.04"
+}

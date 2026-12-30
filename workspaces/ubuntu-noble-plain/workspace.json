@@ -1,0 +1,28 @@
+{
+  "friendly_name": "Ubuntu 24 Plain",
+  "description": "A small XFCE desktop built from plain Ubuntu 24.04 and KasmVNC, without a Kasm image. No sound, file transfer or session form. Experimental.",
+  "image_src": "ubuntu-noble-plain.png",
+  "icon": {
+    "source": "distros/ubuntu.png"
+  },
+  "categories": [
+    "Desktop"
+  ],
+  "architecture": [
+    "amd64",
+    "arm64"
+  ],
+  "docker_registry": "https://index.docker.io/v1/",
+  "compatibility": [
+    {
+      "version": "1.19.x",
+      "image": "codeupid/ubuntu-noble-plain:1.19.0-rolling-weekly",
+      "available_tags": [
+        "1.19.0-rolling-weekly",
+        "1.19.0-rolling-daily",
+        "develop"
+      ],
+      "uncompressed_size_mb": 646
+    }
+  ]
+}

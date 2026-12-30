@@ -1,0 +1,10 @@
+# What Kasm expects of a desktop. The other settings keep the defaults of KasmVNC.
+network:
+  websocket_port: 6901
+  ssl:
+    pem_certificate: ${HOME}/.vnc/self.pem
+    pem_key: ${HOME}/.vnc/self.pem
+security:
+  brute_force_protection:
+    # All users come from the address of Kasm's proxy, so one with a wrong password would lock out everyone.
+    blacklist_threshold: 0
