@@ -1,0 +1,18 @@
+{
+  "name": "Neovim",
+  "description": "The current release of the editor for the terminal.",
+  "category": "everyday",
+  "on_demand": true,
+  "version": "0.13.0",
+  "sha256": {
+    "amd64": "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0",
+    "arm64": "2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8"
+  },
+  "releases": {
+    "repository": "neovim/neovim",
+    "download": {
+      "amd64": "https://github.com/neovim/neovim/releases/download/v{version}/nvim-linux-x86_64.tar.gz",
+      "arm64": "https://github.com/neovim/neovim/releases/download/v{version}/nvim-linux-arm64.tar.gz"
+    }
+  }
+}

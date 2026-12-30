@@ -8,11 +8,13 @@ import argparse
 import base64
 import gzip
 import hashlib
+import io
 import json
 import os
 import re
 import sys
 import time
+import zipfile
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
@@ -240,6 +242,46 @@ def update_npm(folder, feature, limit, check):
     return [Update(feature["name"], old, version, link)], write_version(folder, feature, version, checksums)
 
 
+def update_go(folder, feature, limit, check):
+    """Follow Go, whose toolchains are also modules. Its checksum database has a hash of the files in each one."""
+    platforms, old = feature["releases"]["go"], feature["version"]
+    if set(platforms) != set(feature["sha256"]):
+        raise ValueError("go needs one platform for each checksum")
+    module = "golang.org/toolchain"
+    proxy = f"https://proxy.golang.org/{module}/@v/"
+
+    def published(version):
+        info = json.loads(read(f"{proxy}v0.0.1-go{version}.{next(iter(platforms.values()))}.info"))
+        return datetime.fromisoformat(info["Time"].replace("Z", "+00:00"))
+
+    if check:
+        version = old
+    else:
+        # Previews such as 1.28rc1 do not match.
+        listed = read(proxy + "list").decode().split()
+        known = [set(re.findall(rf"^v0\.0\.1-go({NUMBERS})\.{re.escape(item)}$", "\n".join(listed), re.M)) for item in platforms.values()]
+        newer = sorted((item for item in set.intersection(*known) if number(item) > number(old)), key=number, reverse=True)
+        version = next((item for item in newer if published(item) <= limit), None)
+        if version is None:
+            return [], {}
+    checksums = {}
+    for arch, item in platforms.items():
+        full = f"v0.0.1-go{version}.{item}"
+        data = read(f"{proxy}{full}.zip")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            files = "".join(f"{hashlib.sha256(archive.read(name)).hexdigest()}  {name}\n" for name in sorted(archive.namelist()))
+        expected = "h1:" + base64.b64encode(hashlib.sha256(files.encode()).digest()).decode()
+        if f"{module} {full} {expected}" not in read(f"https://sum.golang.org/lookup/{module}@{full}").decode().splitlines():
+            raise ValueError(f"The checksum database of Go does not match {full}")
+        checksums[arch] = hashlib.sha256(data).hexdigest()
+    if check:
+        if checksums != feature["sha256"]:
+            raise ValueError(f"The checksums of {version} differ from feature.json")
+        return [], {}
+    return ([Update(feature["name"], old, version, f"https://go.dev/doc/devel/release#go{version}")],
+            write_version(folder, feature, version, checksums))
+
+
 def update_branch(folder, feature, limit, check):
     """Follow a branch of a project without releases. GitHub publishes no checksum for it, but the commit fixes the content."""
     source, old = feature["source"], feature["version"]
@@ -323,7 +365,7 @@ def update_features(root, limit, check=False, only=()):
             if "source" in feature:
                 follow = update_branch
             elif "releases" in feature:
-                follow = next((rule for field, rule in (("apt", update_packages), ("npm", update_npm))
+                follow = next((rule for field, rule in (("apt", update_packages), ("npm", update_npm), ("go", update_go))
                                if field in feature["releases"]), update_release)
             else:
                 if "version" in feature:
@@ -354,7 +396,7 @@ def describe(updates, failed):
         rows.append(f"| {label} | {old} | {f'[{new}]({link})' if link else new}{' (new major version)' if major else ''} |")
     lines = ["| Tool | From | To |", "| --- | --- | --- |", *rows, "",
              f"Each version has been out for at least {MINIMUM_AGE.days} days. Every download matches the checksum that its maker, "
-             "GitHub or npm publishes. APT checks the packages of Docker. Oh My Zsh has no releases, so it is pinned to a commit.", "",
+             "GitHub, npm or the Go project publishes. APT checks the packages of Docker. Oh My Zsh has no releases, so it is pinned to a commit.", "",
              "Merging rebuilds the images. The next run replaces this branch, so do not add commits to it."]
     if failed:
         lines += ["", "Not updated because of a problem:", "", *(f"- `{name}`: {reason}" for name, reason in failed.items())]

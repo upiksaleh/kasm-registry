@@ -13,4 +13,15 @@ if [[ -o interactive && -o rcs && $EUID == 1000 && ${ZDOTDIR:-$HOME} == /home/ka
         /usr/bin/cp -T /opt/codeup-kasm/share/zsh/zshrc ~/.zshrc
     fi
 fi
+
+# Tools such as Starship and mise add to every shell here. They start after ~/.zshrc, which would replace their prompt.
+if [[ -o interactive && -o rcs ]]; then
+    codeup_tools() {
+        local tool
+        precmd_functions=(${precmd_functions:#codeup_tools})
+        for tool in /opt/codeup-kasm/share/shell/*.zsh(N); do source $tool; done
+        unfunction codeup_tools
+    }
+    precmd_functions+=(codeup_tools)
+fi
 ZSH

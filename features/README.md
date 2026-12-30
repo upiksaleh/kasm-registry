@@ -21,8 +21,15 @@ ready from the start.
 | [`database-clients`](database-clients/) | everyday | [Clients](database-clients/README.md) for PostgreSQL, MariaDB, MySQL, Redis and SQLite |
 | [`github-cli`](github-cli/) | everyday | [GitHub](github-cli/README.md) in the terminal, signed in by the user |
 | [`lazygit`](lazygit/) | everyday | Git repositories on one screen in the terminal |
+| [`neovim`](neovim/) | everyday | [Editor](neovim/README.md) for the terminal, in its current release |
+| [`starship`](starship/) | everyday | [Prompt](starship/README.md) for Bash and Zsh |
 | [`node`](node/) | language | [Node.js](node/README.md) with npm, the long-term support release |
 | [`uv`](uv/) | language | [Python](uv/README.md) versions, projects and packages |
+| [`go`](go/) | language | [Go](go/README.md) |
+| [`java`](java/) | language | [OpenJDK](java/README.md) with Maven |
+| [`php`](php/) | language | [PHP](php/README.md) with Composer |
+| [`mise`](mise/) | language | [Languages and tools](mise/README.md) in the version that a project names |
+| [`build-tools`](build-tools/) | language | [Compilers](build-tools/README.md) for C and C++, make and CMake |
 | [`ansible`](ansible/) | infrastructure | [Ansible](ansible/README.md) with its community collections |
 | [`kubectl`](kubectl/) | kubernetes | Kubernetes command-line client |
 | [`helm`](helm/) | kubernetes | Kubernetes package manager |
@@ -41,6 +48,8 @@ ready from the start.
 | [`restic`](restic/) | infrastructure | [Encrypted backups](restic/README.md) |
 | [`claude-code`](claude-code/) | ai | [Claude Code](claude-code/README.md), signed in by the user |
 | [`codex-cli`](codex-cli/) | ai | [Codex CLI](codex-cli/README.md), signed in by the user |
+| [`copilot-cli`](copilot-cli/) | ai | [GitHub Copilot CLI](copilot-cli/README.md), signed in by the user |
+| [`opencode`](opencode/) | ai | [OpenCode](opencode/README.md), with the user's own provider |
 | [`cloudflared`](cloudflared/) | network | Cloudflare Tunnel client |
 | [`netbird`](netbird/) | network | NetBird, signed in by the user |
 | [`tailscale`](tailscale/) | network | Tailscale, signed in by the user |
@@ -152,6 +161,7 @@ images. The next run refreshes a pull request that is still open. A feature with
 - **A version without a download** for Linux is skipped with a warning, because some releases are only for other systems.
 - **Programs from npm** have only `npm`, with one package per architecture, such as
   `"npm": {"amd64": "@openai/codex@{version}-linux-x64", "arm64": "@openai/codex@{version}-linux-arm64"}`.
+- **Go** has only `go`, with the platform for each architecture. The checksum comes from the checksum database of the Go project.
 - **Docker** has `apt` and `suite` instead, for the maker's package repository. The packages in its
   [`install.sh`](docker/install.sh) are updated too. A new signing key stops the update until someone checks it.
 - **To hold a tool back**, remove its `releases`.
@@ -216,6 +226,8 @@ A tool that installs in a few seconds does not need an image of its own. Add `"o
 - Every feature in `depends` needs `on_demand` too. It is installed first if the image lacks it.
 - `install.sh` must work a second time after it failed, and while the user works.
 - Programs that users install with the tool itself, such as with `npm install -g`, belong in `~/.local/bin`. It is in the `PATH` of the desktop.
+- A tool that has to start in every terminal, such as [`starship`](starship/install.sh), adds a line to `/etc/bash.bashrc` and a file to
+  `/opt/codeup-kasm/share/shell/`, which Zsh reads. The files in the home folder belong to the user.
 
 Every image gets the `install.sh` and two variables, named after the feature.
 
