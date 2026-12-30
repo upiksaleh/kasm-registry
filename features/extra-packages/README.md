@@ -21,7 +21,7 @@ says which one.
 ## For administrators
 
 Turn it on in the **Features** tab of the **New** page. **Users choose** adds both fields to the launch form. With **Everyone**, each session installs the
-names that you enter under **Extra Packages**, and users cannot change them.
+names that you enter under **Extra Packages** in the **Defaults** tab, and users cannot change them.
 
 **Whoever chooses packages can become root in the session.** Root installs them, and some packages bring programs that run as root. Give the choice only
 to users who may also have [sudo](../sudo/README.md). They get no more access to the server than sudo gives them, because the container stays the same.
