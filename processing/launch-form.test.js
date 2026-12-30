@@ -53,20 +53,24 @@ test('only the Docker and GNOME entries give their container more permissions', 
 })
 
 test('every entry offers what its image does not have', () => {
-  const groups = {
+  const all = {
     EVERYDAY: ['BASIC_TOOLS', 'DATABASE_CLIENTS', 'GITHUB_CLI', 'LAZYGIT', 'NETWORK_TOOLS'],
     LANGUAGES: ['NODE', 'UV'],
     KUBERNETES: ['HELM', 'HELMFILE', 'K9S', 'KUBECTL', 'KUBECTX', 'STERN'],
     INFRASTRUCTURE: ['AGE', 'ANSIBLE', 'OPENTOFU', 'RCLONE', 'RESTIC', 'SOPS', 'TERRAFORM', 'TERRAGRUNT', 'TFLINT', 'TRIVY'],
     AI: ['CLAUDE_CODE', 'CODEX_CLI'],
-    NETWORKS: ['CLOUDFLARED', 'NETBIRD', 'TAILSCALE']
+    NETWORKS: ['CLOUDFLARED', 'NETBIRD', 'TAILSCALE'],
+    APPS: ['DBEAVER', 'FILEZILLA', 'FIREFOX', 'KEEPASSXC', 'LIBREOFFICE', 'REMMINA', 'VSCODIUM']
   }
-  const tools = Object.values(groups).flat()
   for (const definition of definitions.filter(entry => entry.codeup_settings)) {
     const { launch_config: { launch_form }, run_config: { environment } } = addSessionSettings(definition)
     const image = definition.compatibility[0].image
     const zsh = image.includes('-zsh') || image.includes('-docker')
     const framework = image.includes('-omz') || image.includes('-docker')
+    // The images with one app have Firefox already.
+    const firefox = /(codex|claude)-desktop/.test(image)
+    const groups = { ...all, APPS: all.APPS.filter(name => !firefox || name !== 'FIREFOX') }
+    const tools = Object.values(groups).flat()
     const keys = launch_form.map(({ key }) => key.replace('CODEUP_', ''))
     assert.deepEqual(keys.filter(key => key.startsWith('INSTALL_')), [...framework ? [] : ['OH_MY_ZSH'], ...tools].map(name => 'INSTALL_' + name))
     // Oh My Zsh is not a shell. Its field and the theme follow the shell.

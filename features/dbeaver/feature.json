@@ -1,0 +1,18 @@
+{
+  "name": "DBeaver",
+  "description": "Desktop client for PostgreSQL, MySQL, SQLite and many other databases.",
+  "category": "app",
+  "on_demand": true,
+  "version": "26.3.1",
+  "sha256": {
+    "amd64": "3de6a4d26b847809701ba2c78bffb2691716b4ae73e8b59d9ad401462e465899",
+    "arm64": "245634213d6278d4acd2f39a46b713a82171d42393cbbc35bc9a6ebc52f612ca"
+  },
+  "releases": {
+    "repository": "dbeaver/dbeaver",
+    "download": {
+      "amd64": "https://github.com/dbeaver/dbeaver/releases/download/{version}/dbeaver-ce-{version}-linux-x86_64.tar.gz",
+      "arm64": "https://github.com/dbeaver/dbeaver/releases/download/{version}/dbeaver-ce-{version}-linux-aarch64.tar.gz"
+    }
+  }
+}

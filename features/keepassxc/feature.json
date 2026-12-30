@@ -1,0 +1,6 @@
+{
+  "name": "KeePassXC",
+  "description": "Passwords in one encrypted file.",
+  "category": "app",
+  "on_demand": true
+}

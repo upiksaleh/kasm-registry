@@ -170,12 +170,13 @@ fails, the desktop and the other tools still work, and `/var/lib/codeup-features
 | Infrastructure | age, Ansible, OpenTofu, rclone, restic, SOPS, Terraform, Terragrunt, TFLint, Trivy |
 | AI coding tools | Claude Code, Codex CLI |
 | Networks and tunnels | cloudflared, NetBird, Tailscale |
+| Desktop apps | DBeaver, FileZilla, Firefox, KeePassXC, LibreOffice, Remmina, VSCodium |
 
 Choose **Choose tools** for a group to see its tools. Going back to **None** drops what you picked there.
 
 - **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
 - **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`,
-  `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `nodejs.org`, `pkgs.tailscale.com` and the package servers of
+  `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `nodejs.org`, `ppa.launchpadcontent.net`, `pkgs.tailscale.com` and the package servers of
   Ubuntu or Debian, whichever the picked tools need. Each
   tool has 10 minutes.
 - **Versions are fixed** by the image and checked against a checksum. Zsh, the basic and network tools and the database clients come from Ubuntu or Debian, whose signature APT checks.
