@@ -2,6 +2,7 @@
 # Start the complete desktop and check it from inside the container. Usage: desktop.sh <image>
 set -euo pipefail
 image=${1:?Pass the image to test}
+source "$(dirname "$0")/mirror.sh"
 VNC_PW=$(openssl rand -hex 16)
 export VNC_PW
 
@@ -22,7 +23,7 @@ key=$(docker run --rm --entrypoint bash "$image" -ec 'ssh-keygen -q -t ed25519 -
 public_key=$(docker run --rm -i --entrypoint bash "$image" -ec 'umask 077; cat > /tmp/key; ssh-keygen -y -f /tmp/key' <<< "$key")
 # An image with one app would download and open it. This variable of Kasm leaves the app out.
 container=$(docker run -d --shm-size=512m -e DISABLE_CUSTOM_STARTUP=1 -e VNC_PW -e CODEUP_SSH_KEY="$public_key" \
-    -e CODEUP_DOTFILES=https://localhost:9/dotfiles -e CODEUP_INSTALL_ZSH=true -e CODEUP_SHELL=zsh ${options[@]+"${options[@]}"} "$image")
+    -e CODEUP_DOTFILES=https://localhost:9/dotfiles -e CODEUP_INSTALL_ZSH=true -e CODEUP_SHELL=zsh "${options[@]}" "${mirror[@]}" "$image")
 trap 'docker rm -f "$container" >/dev/null' EXIT
 
 docker exec -i --user 1000 -e desktop=$desktop -e terminal=$terminal -e unprivileged=$unprivileged "$container" timeout 90 bash -eu <<'CHECK'
