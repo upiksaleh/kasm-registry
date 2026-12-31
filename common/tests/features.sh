@@ -18,8 +18,18 @@ done <<< "$features"
 # on ours run the same installers, so test them once. Only a shell can find other prerequisites there.
 offered=$(docker run --rm --entrypoint cat "$image" /opt/codeup-kasm/session/on_demand.txt)
 grep -q '"from": "kasmweb/' "$root/images/$name/image.json" || offered=$(awk '$2 != "."' <<< "$offered")
+mirror=()
+sources=$(docker run --rm --entrypoint cat "$image" /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null) || sources=
+if [[ ${GITHUB_ACTIONS:-} == true && $sources == *//archive.ubuntu.com/* ]]; then
+    # Ubuntu's own server is sometimes too slow for GitHub's runners to finish within a session's time limit. They have
+    # a mirror nearby.
+    file=$(mktemp)
+    sed -E 's#//(archive|security)\.ubuntu\.com/#//azure.archive.ubuntu.com/#' <<< "$sources" > "$file"
+    chmod 644 "$file"
+    mirror=(-v "$file:/etc/apt/sources.list.d/ubuntu.sources:ro")
+fi
 session_profile() {
-    docker run --rm -i --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init -e DISABLE_CUSTOM_STARTUP=1 \
+    docker run --rm -i "${mirror[@]}" --hostname localhost --entrypoint /opt/codeup-kasm/bin/codeup-init -e DISABLE_CUSTOM_STARTUP=1 \
         -e "$pick=true" "$@" "$image" /dockerstartup/kasm_default_profile.sh bash -euc '
             SECONDS=0
             /opt/codeup-kasm/bin/session.sh </dev/null
