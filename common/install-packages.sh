@@ -27,6 +27,11 @@ sed "s/^Components: .*/Components: $components/" "/etc/apt/sources.list.d/$ID.so
 apt=(apt-get -o Dir::Etc::SourceList="$folder/apt.sources" -o Dir::Etc::SourceParts=/dev/null -o Dir::State::Lists="$folder/lists"
     -o Dir::Cache="$folder/cache" -o APT::Sandbox::User=root
     -o Dir::Etc::Preferences="$PWD/extra.preferences" -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false -o DPkg::Lock::Timeout=300)
+# Compilers can bring a newer C library, whose update would build every locale of Kasm's images again for two minutes. Those
+# that exist keep working.
+mkdir -p "$folder/bin"
+ln -sf /bin/true "$folder/bin/locale-gen"
+apt+=(-o DPkg::Path="$folder/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 install() {
     if [[ ! -e $folder/updated-$1 ]]; then
         "${apt[@]}" -o APT::Architectures="$1" -o APT::Update::Error-Mode=any update 8>&- || return

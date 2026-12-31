@@ -1,0 +1,19 @@
+{
+  "name": "mise",
+  "description": "Installs the languages and tools of each project in the version that it needs.",
+  "category": "language",
+  "on_demand": true,
+  "version": "2026.12.21",
+  "sha256": {
+    "amd64": "2faaf2ca717f18a97600f3801a168ac8d8de44f0190e529937e0b917b874f132",
+    "arm64": "ecc1d979f75d7d055c3416231582c9322f8327f3597f66a352ce5b240dcfc44d"
+  },
+  "releases": {
+    "repository": "jdx/mise",
+    "download": {
+      "amd64": "https://github.com/jdx/mise/releases/download/v{version}/mise-v{version}-linux-x64.tar.gz",
+      "arm64": "https://github.com/jdx/mise/releases/download/v{version}/mise-v{version}-linux-arm64.tar.gz"
+    },
+    "checksum": "https://github.com/jdx/mise/releases/download/v{version}/SHASUMS256.txt"
+  }
+}

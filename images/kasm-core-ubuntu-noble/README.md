@@ -164,11 +164,11 @@ fails, the desktop and the other tools still work, and `/var/lib/codeup-features
 
 | Group in the form | Tools |
 | --- | --- |
-| Everyday tools | Basic tools such as jq, unzip and tmux, network tools, database clients, GitHub CLI, lazygit |
-| Languages | Node.js, uv for Python |
+| Everyday tools | Basic tools such as jq, unzip and tmux, network tools, database clients, GitHub CLI, lazygit, Neovim, Starship |
+| Languages | Build tools for C and C++, Go, Java, mise, Node.js, PHP, uv for Python |
 | Kubernetes | Helm, Helmfile, k9s, kubectl, kubectx, Stern |
 | Infrastructure | age, Ansible, OpenTofu, rclone, restic, SOPS, Terraform, Terragrunt, TFLint, Trivy |
-| AI coding tools | Claude Code, Codex CLI |
+| AI coding tools | Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode |
 | Networks and tunnels | cloudflared, NetBird, Tailscale |
 | Desktop apps | DBeaver, FileZilla, Firefox, KeePassXC, LibreOffice, Remmina, VSCodium |
 
@@ -176,10 +176,10 @@ Choose **Choose tools** for a group to see its tools. Going back to **None** dro
 
 - **Each session installs them again**, even with a persistent profile. The tools live in the container, not in the home folder.
 - **The server needs internet access** to `get.helm.sh`, `dl.k8s.io`, `releases.hashicorp.com`, `github.com`,
-  `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `nodejs.org`, `ppa.launchpadcontent.net`, `pkgs.tailscale.com` and the package servers of
+  `codeload.github.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `nodejs.org`, `proxy.golang.org`, `ppa.launchpadcontent.net`, `pkgs.tailscale.com` and the package servers of
   Ubuntu or Debian, whichever the picked tools need. Each
   tool has 10 minutes.
-- **Versions are fixed** by the image and checked against a checksum. Zsh, the basic and network tools and the database clients come from Ubuntu or Debian, whose signature APT checks.
+- **Versions are fixed** by the image and checked against a checksum. Zsh, the basic and network tools, the database clients, PHP, Java, the build tools and most desktop apps come from Ubuntu or Debian, whose signature APT checks.
   Users can pick only the tools listed here and need no sudo.
 - **Dotfiles wait for the tools**, so an install script can use them.
 

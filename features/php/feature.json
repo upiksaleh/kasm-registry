@@ -1,0 +1,6 @@
+{
+  "name": "PHP",
+  "description": "PHP on the command line with common extensions and Composer.",
+  "category": "language",
+  "on_demand": true
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Go",
+  "description": "The Go language with its compiler and tools.",
+  "category": "language",
+  "on_demand": true,
+  "version": "1.27.5",
+  "sha256": {
+    "amd64": "4759eb3a2fe575e774414e1d470f4ba6306dabcd41721064d788ef09836a1476",
+    "arm64": "925e6c32e83fc4081e5728484cfb43feefb530e39d38ee355a9753dba7d0993e"
+  },
+  "releases": {
+    "go": {
+      "amd64": "linux-amd64",
+      "arm64": "linux-arm64"
+    }
+  }
+}

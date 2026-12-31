@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import shutil
+import zipfile
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -73,6 +74,9 @@ for path in Path("features").glob("*/feature.json"):
     if "npm" in rule:
         assert set(rule) == {"npm"} and set(rule["npm"]) == set(feature["sha256"]), path
         assert all("@" in spec[1:] and spec.count("{version}") == 1 for spec in rule["npm"].values()), path
+        continue
+    if "go" in rule:
+        assert set(rule) == {"go"} and set(rule["go"]) == set(feature["sha256"]), path
         continue
     assert {"repository", "download"} <= set(rule) <= {"repository", "download", "checksum", "major"}, path
     assert rule.get("major") in (None, feature["version"].split(".")[0]), path
@@ -237,6 +241,33 @@ with patch.object(updater, "request", request):
         assert load_feature(root, "cli")["sha256"]["arm64"] == digest(b"@example/cli 2.1.0-arm64")
         npm("@example/agent-x64", "1.1.0", ("1.1.0", 9), integrity="sha512-wrong")
         assert "does not match" in run(root, only=["agent"], check=True)[1]["agent"]
+
+    # Go publishes its toolchains as modules. The hash of their files is in its checksum database.
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        proxy, lookup = "https://proxy.golang.org/golang.org/toolchain/@v/", "https://sum.golang.org/lookup/golang.org/toolchain@"
+        platforms = {arch: f"linux-{arch}" for arch in updater.ARCHES}
+        archives = {}
+        for version, days in (("1.27.5", 30), ("1.27.10", 9), ("1.28.0", 1)):
+            for platform in platforms.values():
+                full = f"v0.0.1-go{version}.{platform}"
+                with zipfile.ZipFile(buffer := io.BytesIO(), "w") as archive:
+                    archive.writestr("b", version)
+                    archive.writestr("a", platform)
+                files = f"{digest(platform.encode())}  a\n{digest(version.encode())}  b\n"
+                hashed = base64.b64encode(hashlib.sha256(files.encode()).digest()).decode()
+                archives[version, platform] = pages[f"{proxy}{full}.zip"] = buffer.getvalue()
+                pages[f"{proxy}{full}.info"] = json.dumps({"Time": release("", days)["published_at"]}).encode()
+                pages[f"{lookup}{full}"] = f"1\ngolang.org/toolchain {full} h1:{hashed}\n".encode()
+        pages[proxy + "list"] = "\n".join([f"v0.0.1-go{version}.{platform}" for version, platform in archives] + [
+            "v0.0.1-go1.28rc1.linux-amd64", "v0.0.1-go1.28rc1.linux-arm64", "v0.0.1-go1.27.11.linux-amd64"]).encode()
+        write(root, "go", version="1.27.5", releases={"go": platforms},
+              sha256={arch: digest(archives["1.27.5", platform]) for arch, platform in platforms.items()})
+        assert run(root, check=True)[:2] == ([], {})
+        assert [item.new for item in run(root)[0]] == ["1.27.10"]
+        assert load_feature(root, "go")["sha256"]["arm64"] == digest(archives["1.27.10", "linux-arm64"])
+        pages[f"{lookup}v0.0.1-go1.27.10.linux-arm64"] = b"golang.org/toolchain v0.0.1-go1.27.10.linux-arm64 h1:wrong\n"
+        assert "does not match" in run(root, check=True)[1]["go"]
 
     # Packages of one APT repository. The ones that share $FEATURE_VERSION need every package in every architecture.
     with TemporaryDirectory() as tmp:
