@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -8,7 +9,7 @@ from urllib.error import HTTPError, URLError
 
 import changed_images as selector
 from changed_images import batches, can_promote, changed_images, git, select_images
-from resolve_features import load_feature, load_images, resolve_features
+from resolve_features import load_feature, load_images, on_demand_features, resolve_features, session_features
 
 
 # Features without an image never reach a build, so check them all here.
@@ -139,6 +140,16 @@ with TemporaryDirectory() as repo:
     before = snapshot()
     Path("features/kubectl/README.md").touch()
     assert changed_images(before, snapshot()) == []
+    # A feature in the image can turn it off there.
+    root = Path.cwd()
+    feature("locked", without=["kubectl"])
+    assert session_features(root, ["locked"]) == ["locked"]
+    assert [[item.name for item in on_demand_features(root, installed)] for installed in ([], ["locked"])] == [["kubectl"], []]
+    feature("kustomize", "kubectl", on_demand=True).with_name("install.sh").touch()
+    with TestCase().assertRaisesRegex(ValueError, "kubectl is turned off here"):
+        on_demand_features(root, ["locked"])
+    shutil.rmtree("features/kustomize")
+    shutil.rmtree("features/locked")
     feature("kubectl")
     assert changed_images(before, snapshot()) == []
 

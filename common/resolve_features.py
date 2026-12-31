@@ -21,7 +21,7 @@ REFERENCE = r"[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9._-]+)*:[A-Za-z0-9_][A-Za-z0-9_.
 # These repositories hold images on Kasm's small core from before the rename. Installed workspaces can still use them.
 RETIRED = ("kasm-ubuntu-noble-desktop-zsh", "kasm-ubuntu-noble-desktop-zsh-omz")
 REQUIRED = {"name", "description", "category"}
-FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "releases", "shell", "settings", "on_demand"}
+FIELDS = REQUIRED | {"depends", "without", "version", "sha256", "source", "releases", "shell", "settings", "on_demand", "opt_in"}
 SCRIPTS = ("install.sh", "start.sh", "session.sh", "test.sh")
 # The username and shell belong to every image. common/entrypoint.sh applies them.
 BASE = "common"
@@ -145,6 +145,8 @@ def load_feature(root, name):
         # The file of a setting does not exist yet when the session checks the value.
         check(all("pattern" in setting for setting in data["settings"].values() if "file" in setting),
               "on_demand needs a pattern for a setting with file")
+    # Only the catalog reads it. An image installs what its workspace asks for.
+    check("opt_in" not in data or (data["opt_in"] is True and "on_demand" in data), "opt_in must be true and needs on_demand")
     return data
 
 
@@ -158,11 +160,14 @@ class OnDemand(NamedTuple):
 
 
 def on_demand_features(root, installed=()):
-    """List what a session can add to an image, prerequisites first. Features in the image are not offered."""
+    """List what a session can add to an image, prerequisites first. Leave out what the image has or turns off."""
     found = {}
+    off = {name for feature in installed for name in load_feature(root, feature)["without"]}
 
     def visit(name):
         feature = load_feature(root, name)
+        if name in off:
+            raise ValueError(f"{name} is turned off here, but a feature that sessions can install depends on it")
         if "on_demand" not in feature:
             raise ValueError(f"{name} needs on_demand too, because a feature that sessions can install depends on it")
         depends, shell = [], feature.get("shell")
@@ -178,7 +183,7 @@ def on_demand_features(root, installed=()):
 
     for path in sorted((root / FOLDER).glob("*/feature.json")):
         name = path.parent.name
-        if name not in installed and name not in found and read_json(path).get("on_demand"):
+        if name not in installed and name not in off and name not in found and read_json(path).get("on_demand"):
             visit(name)
     return list(found.values())
 
@@ -324,7 +329,10 @@ def session_features(root, features):
     """Leave out the features that others in the image turn off. Their settings and session scripts are not used."""
     off = {name for feature in features for name in load_feature(root, feature)["without"]}
     for name in sorted(off):
-        if load_feature(root, name)["depends"] or (root / FOLDER / name / "install.sh").exists():
+        feature = load_feature(root, name)
+        if name not in features and "on_demand" in feature:
+            continue
+        if feature["depends"] or (root / FOLDER / name / "install.sh").exists():
             raise ValueError(f"Only features without an install.sh or depends can be turned off, not {name}")
     return [feature for feature in features if feature not in off]
 

@@ -1,0 +1,18 @@
+{
+  "CODEUP_REPOSITORY": {
+    "form": {
+      "label": "Git repository",
+      "placeholder": "https://github.com/you/my-app",
+      "help": "Public repository to clone into ~/projects. Nothing in it runs by itself.",
+      "validator_regex_description": "Enter a public https:// repository address without a username, password or token."
+    },
+    "page": {
+      "label": "Git Repository",
+      "help": "Cloned for every user. Leave blank unless your team shares one project.",
+      "switch": {
+        "label": "Personal Git Repository",
+        "help": "Choose whether users can enter their own repository in the launch form."
+      }
+    }
+  }
+}

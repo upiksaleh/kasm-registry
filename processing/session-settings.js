@@ -14,12 +14,13 @@ const file_mapping = {
   is_executable: false
 }
 
-// The features that users can pick: all that the image can install for a session, or those that the entry lists.
+// The features that users can pick: those that the entry lists, or all that the image can install for a session and that need no
+// decision of the administrator.
 // Features that the image already has are not offered again.
 function offeredFeatures({ picks, installed }, features, friendlyName) {
   const unknown = (features || []).filter(name => !Object.hasOwn(picks, name) && !installed.includes(name))
   if (unknown.length) throw new Error(`The image of ${friendlyName} cannot install ${unknown.join(', ')} for a session`)
-  return Object.keys(picks).filter(name => !features || features.includes(name))
+  return Object.keys(picks).filter(name => features ? features.includes(name) : !picks[name].opt_in)
 }
 
 // Settings that an entry may ask for on top of Kasm's defaults. All but tmpfs weaken the isolation from the server.

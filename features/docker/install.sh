@@ -18,7 +18,10 @@ rm -rf /var/lib/apt/lists/* "$source" "$key"
 
 # Root in a container with these permissions could take over the server, so the desktop user must never become root.
 # No program may switch to root. The two that Docker needs get only the capability they use.
-find / -xdev -type f -perm -4000 -exec chmod u-s {} +
+# That includes programs in the packages that sessions install.
+harmless='find / -xdev -ignore_readdir_race -type f -perm -4000 -exec chmod u-s {} +'
+echo "DPkg::Post-Invoke { \"$harmless\"; };" > /etc/apt/apt.conf.d/99codeup-docker
+eval "$harmless"
 setcap cap_setuid=ep /usr/bin/newuidmap
 setcap cap_setgid=ep /usr/bin/newgidmap
 # Kasm runs these as root for its printer and web filter. Users could edit them or the folder one of them works in.

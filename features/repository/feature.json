@@ -1,0 +1,11 @@
+{
+  "name": "Git repository",
+  "description": "Clones a public Git repository, so the session starts with your project.",
+  "category": "personal",
+  "settings": {
+    "CODEUP_REPOSITORY": {
+      "pattern": "https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9._~+-]+)+/?",
+      "switch": "CODEUP_FORM_REPOSITORY"
+    }
+  }
+}

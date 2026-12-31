@@ -12,6 +12,8 @@ ready from the start.
 | [`git`](git/) | personal | Name and email for Git commits |
 | [`dotfiles`](dotfiles/) | personal | A user's dotfiles repository |
 | [`ssh`](ssh/) | access | [SSH login](ssh/README.md) with the user's own key |
+| [`repository`](repository/) | personal | A [Git repository](repository/README.md) to work on |
+| [`extra-packages`](extra-packages/) | personal | [Any package](extra-packages/README.md) of Ubuntu or Debian. Off until an administrator turns it on |
 | [`sudo`](sudo/) | access | Root commands without a password, when turned on |
 | [`zsh`](zsh/) | shell | Zsh with the recommended defaults of Ubuntu and Debian |
 | [`fish`](fish/) | shell | Fish |
@@ -68,7 +70,7 @@ ready from the start.
 | [`codex-desktop`](codex-desktop/) | desktop | [OpenAI's Codex app](codex-desktop/README.md) as the only app on the screen. Ubuntu 24.04 only |
 | [`claude-desktop`](claude-desktop/) | desktop | [Anthropic's Claude app](claude-desktop/README.md) as the only app on the screen. Ubuntu 24.04 only |
 
-Every image has `git`, `ssh`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
+Every image has `git`, `ssh`, `repository`, `dotfiles` and `sudo`. The Zsh desktops add `zsh` or `oh-my-zsh`, and the Docker desktop adds `docker` and leaves out `sudo`. Users can pick
 `zsh`, `oh-my-zsh` and every feature between `basic-tools` and `libreoffice` for a session. `fish` is ready for new images. The Linux username and the shell choice belong to
 [the images themselves](../common/settings.json), because every session needs them.
 
@@ -116,13 +118,14 @@ a `files/` folder, are available to `install.sh` next to it, in `$(dirname "$0")
 | `description` | Yes | One sentence about what it adds |
 | `category` | Yes | Group, such as `shell` or `kubernetes`. [`feature-groups.json`](../site/feature-groups.json) has them all with their names |
 | `depends` | No | Features to install first, such as `["zsh"]` |
-| `without` | No | Features to turn off in images with this one, such as `["sudo"]`. Their settings and session scripts are not used. Only for features without an `install.sh` |
+| `without` | No | Features to turn off in images with this one, such as `["sudo"]`. Their settings and session scripts are not used. Only for features without an `install.sh`, or those that sessions would install |
 | `version` | No | Version to download. Omit it for APT packages |
 | `sha256` | No | Checksum of the download, or one checksum per architecture. Needs `version` |
 | `releases` | No | Where CI finds [new versions](#get-new-versions) and their checksums. Needs `version` and `sha256` |
 | `source` | No | GitHub branch to follow. Needs a commit as `version` and one `sha256` |
 | `shell` | No | Login shell in `/usr/bin` that the feature installs, such as `zsh`. The launch form offers it, and `CODEUP_SHELL=auto` picks the first one in the image |
 | `on_demand` | No | `true` if a session can [install the feature](#let-users-pick-a-feature) when its image does not have it |
+| `opt_in` | No | `true` if the catalog leaves the feature out of the launch form, because administrators should decide first. Needs `on_demand` |
 | `settings` | No | [Settings](#add-a-setting) that administrators and users can change for a session |
 
 An unknown or misspelled field stops the build.
@@ -229,6 +232,8 @@ A tool that installs in a few seconds does not need an image of its own. Add `"o
 - Programs that users install with the tool itself, such as with `npm install -g`, belong in `~/.local/bin`. It is in the `PATH` of the desktop.
 - A tool that has to start in every terminal, such as [`starship`](starship/install.sh), adds a line to `/etc/bash.bashrc` and a file to
   `/opt/codeup-kasm/share/shell/`, which Zsh reads. The files in the home folder belong to the user.
+- A setting that says what to install, as in [`extra-packages`](extra-packages/feature.json), has the variable `CODEUP_FORM_INSTALL_<NAME>` as its
+  `switch`. The form then shows it after a **Yes**, and only users who may choose the feature can answer it.
 
 Every image gets the `install.sh` and two variables, named after the feature.
 

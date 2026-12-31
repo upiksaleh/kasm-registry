@@ -23,7 +23,7 @@ test('each desktop offers the settings its image supports', () => {
   const fields = image => addSessionSettings(example(image, { codeup_settings: { features: [] } })).launch_config.launch_form
   const keys = image => fields(image).map(field => field.key.replace('CODEUP_', ''))
   const shells = image => fields(image).find(field => field.key === 'CODEUP_SHELL').options.map(option => option.value)
-  const personal = ['GIT_NAME', 'GIT_EMAIL', 'SSH_KEY', 'DOTFILES', 'SUDO']
+  const personal = ['GIT_NAME', 'GIT_EMAIL', 'SSH_KEY', 'REPOSITORY', 'DOTFILES', 'SUDO']
   assert.deepEqual(keys('codeupid/kasm-core-ubuntu-noble:develop'), ['USERNAME', ...personal])
   assert.deepEqual(keys('codeupid/kasm-core-ubuntu-noble-zsh:develop'), ['USERNAME', 'SHELL', ...personal])
   assert.deepEqual(keys(omz), ['USERNAME', 'SHELL', 'OMZ_THEME', ...personal])

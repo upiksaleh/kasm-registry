@@ -48,6 +48,7 @@ The registry entry sets these in **Docker Run Config Override**. It does not use
 can take over the Kasm server and see every other session on it. The image therefore closes the ways to root:
 
 - `sudo` is not available, whatever `CODEUP_SUDO` says, and no program can switch to root.
+- [Extra packages](../extra-packages/README.md) are not available either, because root installs them.
 - Docker and everything it starts have the rights of the desktop user, even with `docker run --privileged`.
 - Scripts that Kasm runs as root for its printer and web filter no longer read files that users can change.
 

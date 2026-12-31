@@ -54,9 +54,12 @@ Start a new session after changing the settings.
 | `CODEUP_SSH_KEY` | Unset | Public key that can [log in with SSH](#ssh-access). In the workspace settings it opens the sessions of all users. |
 | `CODEUP_FORM_SSH` | `false` | Set to `true` to let users enter their own key in the [launch form](#launch-form). |
 | `CODEUP_DOTFILES` | Unset | Public `https://` address of a Git repository to [set up in the home folder](#dotfiles) of every user. An unsupported address is logged and skipped. |
+| `CODEUP_REPOSITORY` | Unset | Public `https://` address of a Git repository to [clone into `~/projects`](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/repository/README.md) for every user. |
+| `CODEUP_FORM_REPOSITORY` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
 | `CODEUP_FORM_DOTFILES` | `false` | Set to `true` to let users enter their own repository in the [launch form](#launch-form). |
 | `CODEUP_INSTALL_<TOOL>` | `false` | Set to `true` to [install the tool](#tools-for-a-session) in every session. `<TOOL>` is the name of a [feature](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/README.md) in capitals with `_` for `-`, such as `KUBECTL`, `GITHUB_CLI` or `ZSH`. A shell for everyone is the default of `CODEUP_SHELL=auto`. |
 | `CODEUP_FORM_INSTALL_<TOOL>` | `false` | Set to `true` to let users pick the tool in the [launch form](#launch-form). They pick Zsh as their shell. |
+| `CODEUP_EXTRA_PACKAGES` | Unset | Names of [extra packages](https://github.com/upiksaleh/kasm-registry/blob/1.1/features/extra-packages/README.md) of the distribution. Needs `CODEUP_INSTALL_EXTRA_PACKAGES=true`, or users who choose them. |
 | `CODEUP_FORM_WAIT` | `0` | Seconds to wait for the [launch form](#launch-form) file, up to 99. |
 | `TZ` | `Etc/UTC` | Time zone name, such as `Asia/Makassar`. |
 
@@ -69,7 +72,7 @@ startup. Use a fixed name for staged sessions where assignment happens later.
 ## Launch form
 
 The CodeUP registry entries include a [Kasm launch form](https://docs.kasm.com/docs/how-to/workspaces-sessions/container-workspace/workspace-launch-form).
-Users can choose a Linux username, shell, Git identity, SSH key, dotfiles, sudo access and
+Users can choose a Linux username, shell, Git identity, SSH key, Git repository, dotfiles, sudo access and
 [tools for the session](#tools-for-a-session) before a session starts. Every CodeUP desktop has the same choices,
 whatever its image has built in. Only Ubuntu 24 Docker leaves out sudo. Administrators
 [decide which ones appear](https://github.com/upiksaleh/kasm-registry/blob/1.1/docs/registry.md#session-settings).
@@ -86,9 +89,11 @@ reads only the settings of the image's features and checks them like the variabl
 - `CODEUP_GIT_NAME`
 - `CODEUP_GIT_EMAIL`
 - `CODEUP_SSH_KEY`, only when the administrator sets `CODEUP_FORM_SSH=true`
+- `CODEUP_REPOSITORY`, only when the administrator sets `CODEUP_FORM_REPOSITORY=true`
 - `CODEUP_DOTFILES`, only when the administrator sets `CODEUP_FORM_DOTFILES=true`
 - `CODEUP_SUDO`, only when the administrator sets `CODEUP_FORM_SUDO=true`
 - `CODEUP_INSTALL_<TOOL>`, only when the administrator sets `CODEUP_FORM_INSTALL_<TOOL>=true`
+- `CODEUP_EXTRA_PACKAGES`, only when the administrator sets `CODEUP_FORM_INSTALL_EXTRA_PACKAGES=true`
 
 Other keys are ignored. The form also rejects names that appear in a sudo rule, such as
 `admin`. A rejected answer is logged and the workspace value is used. Without the
@@ -99,7 +104,7 @@ can choose root access inside their own container. The answer defaults to **Disa
 To take the choice away, remove `CODEUP_FORM_SUDO` from Docker Run Config Override and
 delete the `CODEUP_SUDO` field from **Launch Config**. `CODEUP_SUDO` then applies to everyone.
 
-They also set `CODEUP_FORM_DOTFILES=true` and `CODEUP_FORM_SSH=true`. To stop users from entering a repository or an SSH key,
+They also set `CODEUP_FORM_DOTFILES=true`, `CODEUP_FORM_REPOSITORY=true` and `CODEUP_FORM_SSH=true`. To stop users from entering a repository or an SSH key,
 remove the variable and delete the `CODEUP_DOTFILES` or `CODEUP_SSH_KEY` field in the same way.
 
 If answers never apply, first check that the workspace's image tag
