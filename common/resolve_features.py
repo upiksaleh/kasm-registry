@@ -160,11 +160,14 @@ class OnDemand(NamedTuple):
 
 
 def on_demand_features(root, installed=()):
-    """List what a session can add to an image, prerequisites first. Features in the image are not offered."""
+    """List what a session can add to an image, prerequisites first. Leave out what the image has or turns off."""
     found = {}
+    off = {name for feature in installed for name in load_feature(root, feature)["without"]}
 
     def visit(name):
         feature = load_feature(root, name)
+        if name in off:
+            raise ValueError(f"{name} is turned off here, but a feature that sessions can install depends on it")
         if "on_demand" not in feature:
             raise ValueError(f"{name} needs on_demand too, because a feature that sessions can install depends on it")
         depends, shell = [], feature.get("shell")
@@ -180,7 +183,7 @@ def on_demand_features(root, installed=()):
 
     for path in sorted((root / FOLDER).glob("*/feature.json")):
         name = path.parent.name
-        if name not in installed and name not in found and read_json(path).get("on_demand"):
+        if name not in installed and name not in off and name not in found and read_json(path).get("on_demand"):
             visit(name)
     return list(found.values())
 
@@ -326,7 +329,10 @@ def session_features(root, features):
     """Leave out the features that others in the image turn off. Their settings and session scripts are not used."""
     off = {name for feature in features for name in load_feature(root, feature)["without"]}
     for name in sorted(off):
-        if load_feature(root, name)["depends"] or (root / FOLDER / name / "install.sh").exists():
+        feature = load_feature(root, name)
+        if name not in features and "on_demand" in feature:
+            continue
+        if feature["depends"] or (root / FOLDER / name / "install.sh").exists():
             raise ValueError(f"Only features without an install.sh or depends can be turned off, not {name}")
     return [feature for feature in features if feature not in off]
 

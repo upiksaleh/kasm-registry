@@ -54,16 +54,18 @@ CHECK
 
 # With a network: names from the DNS server of the session, a pull and packages. The user's settings are added.
 # Tools that the user picks are installed as root, which must not open a way to root either.
+source "$folder/../../common/tests/mirror.sh"
 network=codeup-docker-test-$$
 docker network create "$network" >/dev/null
 trap 'docker network rm "$network" >/dev/null; rm -rf "$work"' EXIT
-docker run --rm -i --network "$network" --entrypoint /opt/codeup-kasm/bin/codeup-init "${allowed[@]}" \
-    -e CODEUP_INSTALL_KUBECTL=true -e CODEUP_INSTALL_NETBIRD=true "$image" \
+docker run --rm -i --network "$network" --entrypoint /opt/codeup-kasm/bin/codeup-init "${allowed[@]}" "${mirror[@]}" \
+    -e CODEUP_INSTALL_KUBECTL=true -e CODEUP_INSTALL_NETBIRD=true -e CODEUP_INSTALL_VSCODIUM=true \
+    -e CODEUP_INSTALL_EXTRA_PACKAGES=true -e CODEUP_EXTRA_PACKAGES=sudo "$image" \
     /dockerstartup/kasm_default_profile.sh bash -eu <<CHECK
 mkdir -p ~/.config/docker
 echo '{"features": {"example": true}, "registry-mirrors": ["https://mirror.gcr.io"]}' > ~/.config/docker/daemon.json
 $start
-[[ \$(< /var/lib/codeup-features/message) == "Ready to use: kubectl, NetBird." ]]
+[[ \$(< /var/lib/codeup-features/message) == "Ready to use: kubectl, NetBird, VSCodium." ]]
 kubectl version --client=true
 [[ ! -w /usr/local/bin/kubectl && ! -w /usr/local/lib/netbird/netbird && -z \$(pgrep -u 0 -f install-features) ]]
 [[ -z \$(find / -xdev -type f -perm -4000 2>/dev/null) ]]

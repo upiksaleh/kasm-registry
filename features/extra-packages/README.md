@@ -25,6 +25,7 @@ names that you enter under **Extra Packages** in the **Defaults** tab, and users
 
 **Whoever chooses packages can become root in the session.** Root installs them, and some packages bring programs that run as root. Give the choice only
 to users who may also have [sudo](../sudo/README.md). They get no more access to the server than sudo gives them, because the container stays the same.
+The [Docker](../docker/README.md) desktop never offers it, because root in that container could take over the server.
 
 APT checks the signature of each package. The session needs access to the package servers of Ubuntu or Debian.
 

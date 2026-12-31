@@ -118,7 +118,7 @@ a `files/` folder, are available to `install.sh` next to it, in `$(dirname "$0")
 | `description` | Yes | One sentence about what it adds |
 | `category` | Yes | Group, such as `shell` or `kubernetes`. [`feature-groups.json`](../site/feature-groups.json) has them all with their names |
 | `depends` | No | Features to install first, such as `["zsh"]` |
-| `without` | No | Features to turn off in images with this one, such as `["sudo"]`. Their settings and session scripts are not used. Only for features without an `install.sh` |
+| `without` | No | Features to turn off in images with this one, such as `["sudo"]`. Their settings and session scripts are not used. Only for features without an `install.sh`, or those that sessions would install |
 | `version` | No | Version to download. Omit it for APT packages |
 | `sha256` | No | Checksum of the download, or one checksum per architecture. Needs `version` |
 | `releases` | No | Where CI finds [new versions](#get-new-versions) and their checksums. Needs `version` and `sha256` |

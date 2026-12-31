@@ -46,7 +46,8 @@ test('keeps the permissions of the Docker entry and leaves sudo out', () => {
   const docker = 'codeupid/kasm-core-ubuntu-noble-docker:develop'
   const container = { cap_add: ['SYS_ADMIN'], security_opt: ['apparmor=unconfined'], devices: ['/dev/fuse'] }
   const workspace = { run_config: { user: 'root', ...container, environment: { CODEUP_SUDO: 'true', CODEUP_FORM_SUDO: 'true' } } }
-  assert.equal(pageFields(docker).some(field => field.key === 'CODEUP_SUDO'), false)
+  // Root in its container could take over the server.
+  assert.deepEqual(pageFields(docker).map(({ key }) => key).filter(key => key === 'CODEUP_SUDO' || key.endsWith('EXTRA_PACKAGES')), [])
   assert.deepEqual(applySettings(workspace, { ...readSettings(workspace, docker), CODEUP_USERNAME: 'dev' }, docker),
     { run_config: { user: 'root', ...container, environment: { CODEUP_USERNAME: 'dev' } } })
 })
