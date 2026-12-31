@@ -1,0 +1,6 @@
+{
+  "name": "Remmina",
+  "description": "Remote desktops over RDP and VNC, and SSH, in one window.",
+  "category": "app",
+  "on_demand": true
+}

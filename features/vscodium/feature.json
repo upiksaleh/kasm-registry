@@ -1,0 +1,16 @@
+{
+  "name": "VSCodium",
+  "description": "The open source build of Visual Studio Code, without Microsoft's tracking.",
+  "category": "app",
+  "on_demand": true,
+  "version": "1.143.17232",
+  "sha256": {
+    "amd64": "988330df203f4d2dbfb9ee0052a0356a27af7c0a2a7ff606424c531ae4a7b538",
+    "arm64": "7b0c60ea1592287d44669a63ac09092790f05bbd119e3bccc3f94d7722dcef79"
+  },
+  "releases": {
+    "repository": "VSCodium/vscodium",
+    "download": "https://github.com/VSCodium/vscodium/releases/download/{version}/codium_{version}_{arch}.deb",
+    "checksum": "{download}.sha256"
+  }
+}
