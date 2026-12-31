@@ -144,9 +144,10 @@ builds install the commit in `version`. Stable releases keep the version they we
 
 ### Get new versions
 
-[Update features](../.github/workflows/update-features.yml) looks for new versions every Thursday at 08:23 Asia/Makassar and puts
-all of them in one pull request, on the branch `updates/features`. Merge it by Saturday evening to have them in Sunday's weekly
-images. The next run refreshes a pull request that is still open. A feature with `releases` or `source` takes part.
+[Update features](../.github/workflows/update-features.yml) looks for new versions every Thursday and puts all of them in one pull
+request, on the branch `updates/features`. The run is due at 03:23 Asia/Makassar, but GitHub starts scheduled runs hours late and
+may drop one. If Thursday's run is missing, Friday's replaces it. Merge the pull request by Saturday evening to have the versions
+in Sunday's weekly images. The next run refreshes a pull request that is still open. A feature with `releases` or `source` takes part.
 
 | Field in `releases` | Purpose |
 | --- | --- |

@@ -2,8 +2,9 @@ name: Update features
 
 on:
   schedule:
-    # Thursday 08:23 Asia/Makassar, so that a merge by Saturday evening reaches Sunday's weekly images.
-    - cron: '23 0 * * 4'
+    # Thursday and Friday 03:23 Asia/Makassar, so that a merge by Saturday evening reaches Sunday's weekly images.
+    # GitHub starts scheduled runs hours late and may drop one. Friday's run only replaces a missing one.
+    - cron: '23 19 * * 3,4'
   # On the default branch this opens the pull request. On another one it only shows what it would update.
   workflow_dispatch:
   # Pushes check the rules in feature.json and never write anything.
@@ -21,7 +22,31 @@ concurrency:
   group: update-features-${{ github.ref }}
 
 jobs:
+  due:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      done: ${{ steps.earlier.outputs.done }}
+    steps:
+      - name: Look for an earlier scheduled run of this week
+        id: earlier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          earlier=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/update-features.yml/runs" \
+            -f event=schedule -f created=">=$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+            --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID and .conclusion != \"cancelled\") | .html_url][0] // empty")
+          if [[ -n $earlier ]]; then
+            echo "::notice::This week's check already ran: $earlier"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
   find:
+    needs: due
+    # Pushes and manual runs skip the job above. If that job fails, the check still runs.
+    if: ${{ !cancelled() && needs.due.outputs.done != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
