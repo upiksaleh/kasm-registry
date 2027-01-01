@@ -4,8 +4,8 @@
   "category": "prompt",
   "on_demand": true,
   "depends": ["zsh"],
-  "version": "85eb471f60886ff4344dc7ede65b247640ccb287",
-  "sha256": "ce7c42a5ae3fdc5fc5942e2eb5cd6934c8263932bd0ce7ea56058285c5faa721",
+  "version": "e6e7b7e896247a4069081ed339c941a956b296e9",
+  "sha256": "0f5a26c17567980521962cd1f8f4c86390d37ebd72f54051fc0f7fc24ab63957",
   "source": {
     "type": "github-archive",
     "repository": "ohmyzsh/ohmyzsh",
